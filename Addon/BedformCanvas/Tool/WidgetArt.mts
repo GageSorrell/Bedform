@@ -17,6 +17,8 @@ import { ParticleDefinition, ParticleVariants } from "./Particle.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
+import { VisualAssets } from "./WidgetVisual.mts";
+import { WidgetTarget } from "../Public/WidgetTarget.ts";
 import { createHash } from "node:crypto";
 import path from "node:path";
 
@@ -395,12 +397,18 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
         index++;
     }
 
+    VisualAssets(outputs, images);
     const entityTypes = { InteractionProxy: "bedform_canvas:interaction_proxy",
         ItemHolder: "bedform_canvas:item_holder",
         MobAnchor: "bedform_canvas:mob_anchor" };
-    for (const [ kind, identifier ] of Object.entries(entityTypes))
+    const targets = Object.values(WidgetTarget);
+    const actors = { ...entityTypes,
+        Cell: WidgetTarget.Cell.Type,
+        Panel: WidgetTarget.Panel.Type };
+    for (const [ kind, identifier ] of Object.entries(actors))
     {
         const slug = identifier.split(":")[1];
+        const target = targets.find((shape: typeof targets[number]) => shape.Type === identifier);
         text(`${Behavior}/entities/${slug}.json`, { format_version: "1.26.50",
             "minecraft:entity": {
                 description: { identifier,
@@ -409,8 +417,8 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
                     ...kind === "ItemHolder" ? { runtime_identifier: "minecraft:armor_stand" } : {} },
                 components: {
                     "minecraft:type_family": { family: [ "bedform_canvas_presentation", "inanimate" ] },
-                    "minecraft:collision_box": { width: 0.1,
-                        height: 0.1 },
+                    "minecraft:collision_box": { width: target?.Width ?? 0.1,
+                        height: target?.Height ?? 0.1 },
                     "minecraft:physics": { has_collision: false,
                         has_gravity: false },
                     "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
@@ -421,6 +429,7 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
                     "minecraft:damage_sensor": { triggers: [ { cause: "all",
                         deals_damage: "no" } ] },
                     "minecraft:loot": { table: "loot_tables/bedform_canvas/empty.json" },
+                    ...target ? { "minecraft:persistent": {} } : {},
                     ...kind === "ItemHolder" ? {
                         "minecraft:inventory": { inventory_size: 1,
                             container_type: "inventory",

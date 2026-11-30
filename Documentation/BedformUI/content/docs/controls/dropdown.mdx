@@ -1,0 +1,117 @@
+---
+title: Dropdown
+description: Select an option from a menu.
+---
+
+import { DropdownStory } from "@/components/stories/dropdown.story";
+
+<DropdownStory />
+
+## Usage
+
+```tsx
+import { Button } from "@bedform/ui/button";
+import { Dropdown } from "@bedform/ui/dropdown";
+import { useState } from "react";
+
+export function GameModeDropdown() {
+  const [value, setValue] = useState("creative");
+
+  return (
+    <Dropdown
+      value={value}
+      variant="bordered"
+      onChange={(event) => setValue(event.detail.value)}
+    >
+      <Button className="ore-dropdown-trigger" type="button" color="secondary">
+        <span className="ore-dropdown-trigger-label">Game mode</span>
+      </Button>
+      <div className="ore-dropdown-menu">
+        <button
+          className="ore-dropdown-item"
+          type="button"
+          data-value="survival"
+        >
+          Survival
+        </button>
+        <button
+          className="ore-dropdown-item"
+          type="button"
+          data-value="creative"
+        >
+          Creative
+        </button>
+        <button
+          className="ore-dropdown-item"
+          type="button"
+          data-value="adventure"
+        >
+          Adventure
+        </button>
+        <button
+          className="ore-dropdown-item"
+          type="button"
+          data-value="spectator"
+          disabled
+        >
+          Spectator
+        </button>
+      </div>
+    </Dropdown>
+  );
+}
+```
+
+The trigger, menu and items have no components of their own; give them the [public classes](#public-classes) below.
+
+## Variants
+
+`borderless` shows item borders on interaction, while `bordered` keeps them visible.
+
+## Events
+
+| Event    | Detail                                        |
+| -------- | --------------------------------------------- |
+| `change` | `{ item: HTMLButtonElement; value: string }`  |
+| `toggle` | Standard Popover event dispatched by the menu |
+
+Use `onChange` for `change`; its `event.detail` is typed as `OreDropdownChangeDetail`, which `@bedform/ui` exports. Add an `onToggle` handler to the menu when its open state matters.
+
+## API
+
+`Dropdown` renders a `div` and accepts every `div` attribute. It forwards its ref to the `div`.
+
+| Prop       | Type                                                  | Default        |
+| ---------- | ----------------------------------------------------- | -------------- |
+| `onChange` | `(event: CustomEvent<OreDropdownChangeDetail>) => void` | —              |
+| `value`    | `string`                                              | `""`           |
+| `variant`  | `"bordered" \| "borderless"`                          | `"borderless"` |
+
+## Public classes
+
+| Class                         | Purpose                             |
+| ----------------------------- | ----------------------------------- |
+| `.ore-dropdown-trigger`       | Button that opens the menu          |
+| `.ore-dropdown-trigger-label` | Text updated from the selected item |
+| `.ore-dropdown-menu`          | Popover menu                        |
+| `.ore-dropdown-item`          | Selectable menu item                |
+
+## CSS variables
+
+The menu's scrollable area also accepts all [Scrollbar CSS variables](../../navigation/scrollbar#css-variables).
+
+| Variable                               | Purpose                        |
+| -------------------------------------- | ------------------------------ |
+| `--ore-dropdown-unit`                  | Base size unit                 |
+| `--ore-dropdown-menu-background`       | Menu background color          |
+| `--ore-dropdown-menu-outline`          | Menu outline color             |
+| `--ore-dropdown-item-background`       | Item background                |
+| `--ore-dropdown-item-background-hover` | Hovered item background        |
+| `--ore-dropdown-item-border`           | Divider color between items    |
+| `--ore-dropdown-foreground`            | Item text and icon color       |
+| `--ore-dropdown-visible-items`         | Items visible before scrolling |
+
+## Accessibility
+
+Dropdown manages menu roles, selection state, focus, and `Arrow`, `Home`, `End`, `Enter`, `Space`, `Esc`, and `Tab` keys.  
+Use native `disabled` on unavailable items.

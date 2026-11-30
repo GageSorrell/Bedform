@@ -44,6 +44,15 @@ the proxy, aim at the button and enter `/scriptevent widget_demo:activate` to
 exercise the direct route. A direct activation does not produce a proxy event
 in the console.
 
+For the focus and Use latency trial, see [WidgetDemo latency capture](Documentation/Latency.md).
+Compare fixed per-control cells and a panel-sized native target using the
+[stationary target trial](Documentation/AnchoredTargets.md).
+
+To compare the entity-backed Buttons and Toggle with the default particle art,
+see the [widget actor prototype](Documentation/WidgetActors.md).
+The [camera focus trial](Documentation/CameraFocus.md) tests independent
+hover on the near-spawn Buttons with up to two viewers.
+
 WidgetDemo uses 28 layout pixels per block, so its 128-pixel panels are about 4.57
 blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
 is beyond the Gallery on the left and Text calibration is beyond the private
@@ -54,7 +63,9 @@ Status panel on the right. Between them are these panels:
    legacy-computing and octant glyph particles. The glyph textures are white
    and are tinted per glyph; the marquee scrolls inside a clipping viewport.
 2. **Controls.** A counter with − and + buttons, a toggle and a click-to-set
-   slider. Use the slider where you want the value. **No line** hides your
+   slider. The toggle thumb hits the opposite edge in 150 ms at 20 server ticks
+   per second, then rebounds twice and settles flush. The track color and state
+   marks transition during the slide. Use the slider where you want the value. **No line** hides your
    pointer line but still works. **Near only** has a five-block maximum
    distance: walk closer for it to become usable.
 3. **Access.** **Take a turn** sits under an access controller that admits one
@@ -150,7 +161,7 @@ Run it after stopping WidgetDemo because both use port 19133. Its
 - **Panel backgrounds.** Light gray backgrounds use persistent flat entity
   geometry, colored `#C6C6C6` with an emissive material. Each player has a
   private status title and readout on the same shared blank backing plate.
-  The controls and scrolling gallery art still use particles.
+  The controls use particles by default, and the scrolling gallery always uses particles.
 - **Client checks.** Hand placement, line thickness and text scale are tracked
   in `ty2k.18`.
 

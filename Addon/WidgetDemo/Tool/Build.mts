@@ -12,7 +12,8 @@
 /* Pack content retains authored Bedrock key ordering. */
 /* eslint-disable sort-keys */
 
-import { EntityProperty, Item, PanelEntity } from "../Script/Keys.ts";
+import { DepthSuffix, OrientedSuffix, Rectangle } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Build as BuildCanvas } from "../../BedformCanvas/Tool/Build.mts";
@@ -199,6 +200,19 @@ export async function Build(): Promise<Packs>
         const manifest = JSON.parse(Buffer.from(files["manifest.json"]).toString());
         references[archive] = { uuid: manifest.header.uuid,
             version: manifest.header.version };
+    }
+
+    // Each pose replaces the previous one on the next tick. Reuse the Canvas rectangle texture
+    // and both materials, with a shorter lifetime so old thumb positions do not overlap it.
+    for (const suffix of [ OrientedSuffix, OrientedSuffix + DepthSuffix ])
+    {
+        const sourceName = Rectangle.Particle.split(":")[1] + suffix;
+        const targetName = ToggleFill.split(":")[1] + suffix;
+        const definition = JSON.parse(await readFile(path.join(packs.CanvasResource,
+            `particles/${sourceName}.json`), "utf8"));
+        definition.particle_effect.description.identifier = ToggleFill + suffix;
+        definition.particle_effect.components["minecraft:particle_lifetime_expression"].max_lifetime = 0.05;
+        await Json(path.join(packs.Resource, `particles/${targetName}.json`), definition);
     }
 
     const version = JSON.parse(await readFile(path.join(Root, "package.json"), "utf8")).version

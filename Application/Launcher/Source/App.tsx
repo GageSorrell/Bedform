@@ -173,7 +173,7 @@ export function App(): ReactElement
                             <dt><Caption1Strong>Compiler</Caption1Strong></dt>
                             <dd><Body1>{ core.compiler }</Body1></dd>
                             <dt><Caption1Strong>State</Caption1Strong></dt>
-                            <dd><Body1>{ core.stateDirectory }</Body1></dd>
+                            <dd><Text font="monospace">{ core.stateDirectory }</Text></dd>
                             <dt><Caption1Strong>Schema</Caption1Strong></dt>
                             <dd><Body1>{ String(core.stateSchemaVersion) }</Body1></dd>
                         </dl>

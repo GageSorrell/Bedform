@@ -1,0 +1,24 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.bedform_canvas.widget_visual_toggle": {
+      "loop": true,
+      "bones": {
+        "size": {
+          "scale": [
+            "q.property('bedform_canvas:widget_width')",
+            "q.property('bedform_canvas:widget_height')",
+            1
+          ]
+        },
+        "thumb": {
+          "position": [
+            "7.5 - 15 * v.thumb",
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

@@ -12,10 +12,13 @@
  */
 
 import * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
+import * as AnchoredTargets from "./AnchoredTargets.js";
 import * as App from "./App.js";
 import * as Backend from "./Backend.js";
+import * as CameraFocus from "./CameraFocus.js";
 import * as Gallery from "./Gallery.js";
 import * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
+import * as Latency from "./Latency.js";
 import type * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as PanelQuads from "./PanelQuads.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
@@ -23,27 +26,41 @@ import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Text from "../../../Package/Bedform/Source/Spatial/Text.js";
 import * as TextFlip from "./TextFlip.js";
+import * as WidgetActors from "./WidgetActors.js";
 import { CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
     TickingArea } from "./Keys.js";
 import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
-    ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
+    InputMode, ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
 import type {
     CustomCommandOrigin,
     CustomCommandResult,
     Dimension,
     DimensionLocation,
     Entity,
+    PlayerDimensionChangeAfterEvent,
+    PlayerInteractWithBlockBeforeEvent,
     PlayerInteractWithEntityBeforeEvent,
     PlayerSpawnAfterEvent,
     ScriptEventCommandMessageAfterEvent,
-    StartupEvent
+    StartupEvent,
+    Vector3
 } from "@minecraft/server";
-import { Floor, Pillar, RowZ, Strip } from "./Scene.js";
+import { Floor, Pillar, Practice, RowZ, Strip } from "./Scene.js";
 import type { Rgba } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 
 const SceneVersion = 2;
 const Sources: Map<number, Renderer.Root> = new Map();
 const Statuses: Map<string, Renderer.Root> = new Map();
+const FocusViewers = new Set<string>();
+const TargetViewers = new Set<string>();
+const TargetTypes: ReadonlyArray<string> = [ WidgetTarget.Cell.Type, WidgetTarget.Panel.Type ];
+let Visuals: WidgetActors.Visuals | undefined;
+let VisualMode: "particles" | "entities" | "focus" = "particles";
+let TargetMode: AnchoredTargets.Mode | undefined;
+let Anchors: AnchoredTargets.Anchors | undefined;
+
+Latency.Configure((): number => system.currentTick);
 
 system.beforeEvents.startup.subscribe(({ customCommandRegistry }: StartupEvent) =>
 {
@@ -95,6 +112,29 @@ function Report(where: string, error: unknown): void
 }
 
 /**
+ * Removes the opted-in camera override and clears its crash-recovery marker after success.
+ *
+ * @category ResourceManagement
+ * @since 1.0.8
+ */
+function RestoreCamera(player: Player): void
+{
+    FocusViewers.delete(player.id);
+    try
+    {
+        if (player.getDynamicProperty(DynamicProperty.FocusCamera) === true)
+        {
+            player.camera.clear();
+            player.setDynamicProperty(DynamicProperty.FocusCamera, undefined);
+        }
+    }
+    catch (error)
+    {
+        Report("focus camera cleanup", error);
+    }
+}
+
+/**
  * A fresh Molang variable map for particle emission.
  *
  * @category Constructor
@@ -112,8 +152,12 @@ const Runtime = Renderer.Start({
         Backend.Create({
             CreateVariables: Variables,
             DepthWrite: (): boolean => Depth.Write,
+            HasVisual: (item: number): boolean => Visuals?.Has(item) === true,
             OnError: (error: unknown): void => Report("surface", error),
+            Pressed: (source: Pointer.Source, id: number): ReadonlyArray<string> =>
+                Router.Pressed(source, id),
             Source: (rootId: number): Pointer.Source | undefined => Sources.get(rootId),
+            Tick: (): number => system.currentTick,
             Tracker: (): Pointer.Tracker => Tracker
         }),
         Text.CreateSurface({
@@ -152,12 +196,72 @@ const Tracker = Pointer.Start({
     World: world as unknown as Pointer.Players
 });
 
+world.beforeEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWithEntityBeforeEvent) =>
+{
+    const viewer = event.player.id;
+    if (!Latency.Active(viewer))
+    {
+        return;
+    }
+
+    const type = event.target.typeId;
+    if (type === Interaction.ProxyType)
+    {
+        Latency.Native(viewer, event.target.id, Router.Proxy(viewer)?.id ?? null, Tracker.Get(viewer));
+    }
+    else if (TargetTypes.includes(type))
+    {
+        const anchor = Anchors?.Find(Shared.Layout, event.target.id);
+        Latency.Native(viewer, event.target.id, Router.Proxy(viewer)?.id ?? null, Tracker.Get(viewer), {
+            anchor: anchor?.Key ?? null,
+            item: anchor?.Item ?? null,
+            mode: type === WidgetTarget.Cell.Type ? "region" : "panel"
+        });
+        const fresh = Tracker.Probe(event.player as unknown as Pointer.Player);
+        Latency.Record(viewer, "anchor-probe", { target: Latency.Target(fresh) });
+    }
+    else
+    {
+        Latency.Record(viewer, "world-entity-use", { type });
+    }
+});
+world.beforeEvents.playerInteractWithBlock.subscribe((event: PlayerInteractWithBlockBeforeEvent) =>
+{
+    const viewer = event.player.id;
+    if (Latency.Active(viewer))
+    {
+        Latency.Record(viewer, "world-block-use", { type: event.block.typeId });
+    }
+});
 const Router = Interaction.Start({
+    FollowProxy: (state: Pointer.State): boolean => state.Hit.Source !== Shared ||
+        state.Hit.Control === undefined || Anchors?.Covers(Shared.Layout, state.Hit.Control.Id) !== true,
     Items: [ Item.Bow ],
     OnError: (error: Error): void => Report("interaction", error),
-    Pointer: Tracker,
+    Pointer: { ...Tracker,
+        get Disposed(): boolean
+        {
+            return Tracker.Disposed;
+        },
+        Probe: (player: Pointer.Player): Pointer.State | undefined =>
+        {
+            const state = Tracker.Probe(player);
+            if (Latency.Active(player.id))
+            {
+                Latency.Record(player.id, "probe", { target: Latency.Target(state) });
+            }
+
+            return state;
+        } },
     System: system,
     World: world as unknown as Interaction.World
+});
+Tracker.Subscribe((states: ReadonlyMap<string, Pointer.State>) =>
+{
+    for (const viewer of Latency.Viewers())
+    {
+        Latency.Sample(viewer, states.get(viewer), Router.Proxy(viewer)?.id ?? null);
+    }
 });
 
 /**
@@ -197,6 +301,11 @@ function Equip(player: Player): void
  */
 function Welcome(player: Player): void
 {
+    if (!FocusViewers.has(player.id))
+    {
+        RestoreCamera(player);
+    }
+
     Equip(player);
     if (Statuses.has(player.id))
     {
@@ -262,6 +371,74 @@ function Build(dimension: Dimension): void
 }
 
 /**
+ * Updates the stationary target comparison from committed geometry and the shared trial envelope.
+ *
+ * @category Running
+ * @since 1.0.9
+ */
+function PrepareTargets(dimension: Dimension): void
+{
+    const anchors = AnchoredTargets.Create(dimension);
+    Anchors = anchors;
+    let active: AnchoredTargets.Mode | undefined;
+    let staged: AnchoredTargets.Plan | undefined;
+    let stagedMode: AnchoredTargets.Mode | undefined;
+    system.runInterval(() =>
+    {
+        try
+        {
+            const mode = TargetMode;
+            const layout = Shared.Layout;
+            let plan: AnchoredTargets.Plan | undefined;
+            if (mode && layout)
+            {
+                const players = world.getAllPlayers();
+                const supported = players.length > 0 && players.length <= 2 &&
+                    players.every((player: Player) => player.dimension.id === dimension.id &&
+                        TargetViewers.has(player.id) && Shared.Audience.includes(player.id) &&
+                        CameraFocus.InLane(player.getHeadLocation()) &&
+                        Pointer.HeldItem(player as unknown as Pointer.Player) === undefined);
+                const clear = supported && CameraFocus.Clear((cell: Vector3) =>
+                    dimension.getBlock(cell)?.isAir === true,
+                AnchoredTargets.Shape(mode).Width + AnchoredTargets.Inset) &&
+                    dimension.getEntities({ excludeTypes: [ ...TargetTypes, Interaction.ProxyType,
+                        PanelEntity, "minecraft:player" ],
+                    location: { x: Practice.X,
+                        y: Practice.Top - 1,
+                        z: Practice.Z },
+                    maxDistance: 4 }).length === 0;
+                const pair = clear ? CameraFocus.Pair(Shared, Sources.values(), dimension.id) : undefined;
+                if (pair)
+                {
+                    if (staged?.Layout !== layout || stagedMode !== mode)
+                    {
+                        staged = AnchoredTargets.Build(layout, pair, mode);
+                        stagedMode = mode;
+                    }
+
+                    plan = staged;
+                }
+            }
+
+            anchors.Sync(plan);
+            const next = plan ? mode : undefined;
+            if (active !== next)
+            {
+                active = next;
+                console.warn(`${Marker.Targets} ${JSON.stringify({ mode: next ?? "follow",
+                    targets: plan?.Targets.length ?? 0,
+                    tick: system.currentTick })}`);
+            }
+        }
+        catch (error)
+        {
+            TargetMode = undefined;
+            Report("stationary targets", error);
+        }
+    }, 1);
+}
+
+/**
  * Waits for the scene chunks, builds the scene once, then reports readiness.
  *
  * @category Running
@@ -295,12 +472,88 @@ function Prepare(): void
         }
 
         const syncPlates = PanelQuads.Create(dimension);
+        try
+        {
+            PrepareTargets(dimension);
+        }
+        catch (error)
+        {
+            Report("stationary targets startup", error);
+        }
+
+        try
+        {
+            Visuals = WidgetActors.Create(dimension);
+        }
+        catch (error)
+        {
+            Report("widget visual startup", error);
+        }
+
+        let localFocusLive = false;
         system.runInterval(() =>
         {
             const layout = Shared.Layout;
             if (layout)
             {
                 syncPlates(layout);
+            }
+
+            try
+            {
+                const players = VisualMode === "particles" ? [] : world.getAllPlayers();
+                const viewer = players.length === 1 ? players[0] : undefined;
+                let active = false;
+                if (VisualMode === "focus")
+                {
+                    const supported = players.length > 0 && players.length <= 2 &&
+                        players.every((player: Player) => player.dimension.id === dimension.id &&
+                            FocusViewers.has(player.id) && Shared.Audience.includes(player.id) &&
+                            player.inputInfo.lastInputModeUsed === InputMode.KeyboardAndMouse &&
+                            CameraFocus.InLane(player.getHeadLocation()));
+                    const clear = supported && CameraFocus.Clear((cell: Vector3) =>
+                        dimension.getBlock(cell)?.isAir === true);
+                    const pair = clear
+                        ? CameraFocus.Pair(Shared, Sources.values(), dimension.id) : undefined;
+                    if (pair && Visuals)
+                    {
+                        Visuals.Sync(layout, { CameraFocus: pair,
+                            Pressed: (): boolean => false });
+                        active = true;
+                    }
+                    else
+                    {
+                        Visuals?.Sync();
+                    }
+
+                }
+                else if (viewer?.dimension.id === dimension.id && Shared.Audience.includes(viewer.id))
+                {
+                    const target = Tracker.Get(viewer.id);
+                    Visuals?.Sync(layout, { Hovered: target?.Eligible && target.Hit.Source === Shared
+                        ? target.Hit.Control?.Id : undefined,
+                    Pressed: (item: number): boolean => Router.Pressed(Shared, item).includes(viewer.id) });
+                }
+                else
+                {
+                    Visuals?.Sync();
+                }
+
+                if (active !== localFocusLive)
+                {
+                    localFocusLive = active;
+                    console.warn(`${Marker.CameraFocus} tick=${system.currentTick} active=${active}`);
+                }
+            }
+            catch (error)
+            {
+                VisualMode = "particles";
+                for (const player of world.getAllPlayers())
+                {
+                    RestoreCamera(player);
+                }
+
+                Report("widget visual update", error);
             }
         }, 1);
 
@@ -338,6 +591,9 @@ world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAf
 });
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
 {
+    FocusViewers.delete(playerId);
+    TargetViewers.delete(playerId);
+    Latency.End(playerId, "disconnect");
     const root = Statuses.get(playerId);
     Statuses.delete(playerId);
     if (root)
@@ -345,6 +601,11 @@ world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
         Sources.delete(root.Id);
         void root.Unmount().catch((error: unknown) => Report("unmount", error));
     }
+});
+world.afterEvents.playerDimensionChange.subscribe(({ player }: PlayerDimensionChangeAfterEvent) =>
+{
+    TargetViewers.delete(player.id);
+    RestoreCamera(player);
 });
 world.beforeEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWithEntityBeforeEvent) =>
 {
@@ -355,6 +616,14 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWith
 });
 Router.Subscribe((event: Interaction.Event) =>
 {
+    if (event.Kind === "activate")
+    {
+        Latency.Record(event.ViewerId, "route", { item: event.TargetId,
+            kind: event.Type,
+            part: event.Part,
+            viaItem: event.Item ?? null });
+    }
+
     const player = world.getEntity(event.ViewerId);
     if (player instanceof Player)
     {
@@ -375,9 +644,27 @@ const Art = Gallery.Start({
     System: system
 });
 Art.SetDepthWrite(Depth.Write);
-system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity }: ScriptEventCommandMessageAfterEvent) =>
+system.afterEvents.scriptEventReceive.subscribe((event: ScriptEventCommandMessageAfterEvent) =>
 {
-    if (id === ScriptEvent.Activate && sourceEntity instanceof Player)
+    const { id, message, sourceEntity } = event;
+    if (id === ScriptEvent.Latency && sourceEntity instanceof Player)
+    {
+        if (message === "off")
+        {
+            Latency.End(sourceEntity.id, "manual");
+            sourceEntity.onScreenDisplay.setActionBar("Latency trial ended");
+        }
+        else if (/^[a-z0-9-]{1,32}$/u.test(message))
+        {
+            const trial = Latency.Begin(sourceEntity.id, message);
+            sourceEntity.onScreenDisplay.setActionBar(`Latency trial ${trial} ${message}`);
+        }
+        else
+        {
+            sourceEntity.onScreenDisplay.setActionBar("Supply a trial label such as empty-pause, or off");
+        }
+    }
+    else if (id === ScriptEvent.Activate && sourceEntity instanceof Player)
     {
         const activated = Router.Activate(sourceEntity as unknown as Interaction.Player);
         sourceEntity.sendMessage(activated ? "Direct activation routed." : "No eligible control in reach.");
@@ -385,6 +672,62 @@ system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity }: ScriptEve
     else if (id === ScriptEvent.TextFlip)
     {
         world.sendMessage(`Widget text flip is now ${TextFlip.Toggle() ? "on" : "off"}.`);
+    }
+    else if (id === ScriptEvent.Targets && sourceEntity instanceof Player)
+    {
+        if (message === "follow")
+        {
+            TargetMode = undefined;
+            TargetViewers.clear();
+            sourceEntity.sendMessage("Following proxy selected.");
+        }
+        else if (message === "region" || message === "panel")
+        {
+            if (TargetMode !== message)
+            {
+                TargetViewers.clear();
+            }
+
+            TargetMode = message;
+            TargetViewers.add(sourceEntity.id);
+            sourceEntity.sendMessage(`Stationary ${message} target comparison armed. ` +
+                "Keep an empty hand in the lane.");
+        }
+    }
+    else if (id === ScriptEvent.Visuals && message === "focus" && sourceEntity instanceof Player)
+    {
+        if (sourceEntity.inputInfo.lastInputModeUsed !== InputMode.KeyboardAndMouse)
+        {
+            sourceEntity.sendMessage("The focus trial uses keyboard and mouse.");
+            return;
+        }
+
+        try
+        {
+            sourceEntity.setDynamicProperty(DynamicProperty.FocusCamera, true);
+            sourceEntity.camera.setCamera("minecraft:first_person");
+            FocusViewers.add(sourceEntity.id);
+            VisualMode = "focus";
+            sourceEntity.sendMessage("Camera focus armed. Face the practice buttons from the spawn lane. " +
+                "Each viewer must arm focus. Select particles to release the camera.");
+        }
+        catch (error)
+        {
+            RestoreCamera(sourceEntity);
+            Report("focus camera setup", error);
+        }
+    }
+    else if (id === ScriptEvent.Visuals && (message === "entities" || message === "particles"))
+    {
+        VisualMode = message;
+        for (const player of world.getAllPlayers())
+        {
+            RestoreCamera(player);
+        }
+
+        world.sendMessage(message === "entities"
+            ? "Widget actor prototype enabled for a single overworld viewer."
+            : "Widget particles enabled.");
     }
     else if (id === ScriptEvent.Depth)
     {

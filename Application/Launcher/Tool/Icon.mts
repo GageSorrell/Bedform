@@ -1,8 +1,8 @@
 /**
  * Generates the Bedform logo and the launcher's Tauri icon set from a 9 by 9 pixel definition: a
  * bedrock-style noise texture in Bedrock's three greys with a centred 5 by 5 off-white creeper face whose
- * pixels each replace exactly one texture pixel. Large outputs are scaled with nearest-neighbour sampling, so
- * texels stay crisp; small ones average each pixel's texel coverage, so the face keeps its proportions.
+ * pixels each replace exactly one texture pixel. Every output is scaled with nearest-neighbour sampling, so
+ * texels stay crisp at all sizes.
  *
  * @module @bedform/application/Tool/Icon
  *
@@ -19,9 +19,6 @@ import { writeFile } from "node:fs/promises";
 
 const IconDirectory = fileURLToPath(new URL("../Host/icons/", import.meta.url));
 const Resolution = 9;
-
-/** The smallest output size scaled by nearest neighbour; there, texel widths differ by under a sixth. */
-const CrispSize = 64;
 
 /** The texture's colours, darkest first, followed by the face's off-white; indices match {@link Texture}. */
 const Palette: ReadonlyArray<string> = Object.freeze([ "#333333", "#575757", "#979797", "#ece8df" ]);
@@ -76,7 +73,14 @@ const IcnsTypes: ReadonlyArray<readonly [ string, number ]> = Object.freeze([
     [ "ic10", 1024 ]
 ] as const);
 
-const IcoSizes: ReadonlyArray<number> = Object.freeze([ 16, 24, 32, 48, 64, 256 ]);
+/**
+ * ICO frame sizes. Besides the usual sizes, they include every small (16 px) and taskbar (24 px) icon size
+ * at the display scales Windows offers up to 300%, so that Windows finds an exact frame instead of
+ * resampling a neighbouring one.
+ */
+const IcoSizes: ReadonlyArray<number> = Object.freeze([
+    16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 54, 56, 60, 64, 72, 96, 256
+]);
 
 /**
  * Returns the palette index of every logo pixel in row-major order, placing the face over the texture.
@@ -147,70 +151,20 @@ function chunk(type: string, data: Buffer): Buffer
 }
 
 /**
- * Converts an sRGB channel byte to linear light between 0 and 1.
- *
- * @category Tools
- * @since 1.0.0
- */
-function linear(channel: number): number
-{
-    const value = channel / 255;
-    return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-}
-
-/**
- * Converts linear light between 0 and 1 to an sRGB channel byte.
- *
- * @category Tools
- * @since 1.0.0
- */
-function encoded(value: number): number
-{
-    const channel = value <= 0.003_130_8 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
-    return Math.round(Math.min(1, Math.max(0, channel)) * 255);
-}
-
-/**
- * Returns the colour of one output pixel of a logo rendered at the given size. Sizes that are a multiple
- * of the resolution, or at least {@link CrispSize}, take the texel under the pixel's centre; smaller sizes
- * average every texel the pixel covers in linear light, weighted by the area it covers.
+ * Returns the colour of one output pixel of the logo rendered at the given size: the texel under the
+ * pixel's centre. Because the resolution is odd and the face is centred, texel widths at any size are
+ * symmetric about the centre, so the face stays symmetric and crisp even where the size is not a multiple
+ * of the resolution.
  *
  * @category Tools
  * @since 1.0.0
  */
 function sample(pixels: ReadonlyArray<number>, size: number, x: number, y: number): ReadonlyArray<number>
 {
-    const colours = Palette.map(channels);
-    const texelColour = (texelX: number, texelY: number): ReadonlyArray<number> =>
-        colours[pixels[texelY * Resolution + texelX] ?? 0] ?? [ 0, 0, 0 ];
+    const texelX = Math.floor((x + 0.5) * Resolution / size);
+    const texelY = Math.floor((y + 0.5) * Resolution / size);
 
-    if (size % Resolution === 0 || size >= CrispSize)
-    {
-        return texelColour(
-            Math.floor((x + 0.5) * Resolution / size),
-            Math.floor((y + 0.5) * Resolution / size));
-    }
-
-    const scale = Resolution / size;
-    const total = [ 0, 0, 0 ];
-
-    for (let texelY = Math.floor(y * scale); texelY < Math.min(Resolution, Math.ceil((y + 1) * scale)); ++texelY)
-    {
-        const height = Math.min(texelY + 1, (y + 1) * scale) - Math.max(texelY, y * scale);
-
-        for (let texelX = Math.floor(x * scale); texelX < Math.min(Resolution, Math.ceil((x + 1) * scale)); ++texelX)
-        {
-            const width = Math.min(texelX + 1, (x + 1) * scale) - Math.max(texelX, x * scale);
-            const weight = width * height / (scale * scale);
-
-            texelColour(texelX, texelY).forEach((channel: number, index: number): void =>
-            {
-                total[index] = (total[index] ?? 0) + linear(channel) * weight;
-            });
-        }
-    }
-
-    return total.map(encoded);
+    return channels(Palette[pixels[texelY * Resolution + texelX] ?? 0] ?? "#000000");
 }
 
 /**

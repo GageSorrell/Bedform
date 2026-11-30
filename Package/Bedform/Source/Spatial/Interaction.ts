@@ -273,6 +273,8 @@ export interface ProxyBackend {
  * and may depend on the player. HeldItem should match the tracker's held-item reader. Proxies false
  * disables proxy placement, leaving Activate as the only route for ordinary Use. Sweep lists the
  * dimensions searched once at startup for stale proxies; an empty list disables it.
+ * FollowProxy can suppress the crosshair-following proxy for a sampled hit supplied by another
+ * native targeting backend. It leaves the gesture routes and direct activation available.
  *
  * @category Configuration
  * @since 1.0.0
@@ -285,6 +287,7 @@ export interface Configuration {
     readonly Reach?: number | ((player: Player) => number);
     readonly PressTicks?: number;
     readonly HeldItem?: (player: Player) => string | undefined;
+    readonly FollowProxy?: (state: Pointer.State) => boolean;
     readonly Proxies?: false | ProxyBackend;
     readonly ProxyType?: string;
     readonly Sweep?: ReadonlyArray<string>;
@@ -636,6 +639,11 @@ export function Start(configuration: Configuration): Router
     if (backend !== undefined && backend !== false && typeof backend?.Spawn !== "function")
     {
         throw new TypeError("Interaction Proxies must be false or a backend with Spawn.");
+    }
+
+    if (configuration.FollowProxy !== undefined && typeof configuration.FollowProxy !== "function")
+    {
+        throw new TypeError("Interaction FollowProxy must be a function.");
     }
 
     const proxyType = configuration.ProxyType ?? ProxyType;
@@ -1076,7 +1084,8 @@ export function Start(configuration: Configuration): Router
                     state.Eligible &&
                     !gestures.has(id) &&
                     !registered(state.Input.HeldItem) &&
-                    state.Hit.Distance <= reach(player);
+                    state.Hit.Distance <= reach(player) &&
+                    options.FollowProxy?.(state) !== false;
                 if (!wanted)
                 {
                     removeProxy(id);

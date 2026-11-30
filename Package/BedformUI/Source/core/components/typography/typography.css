@@ -270,6 +270,27 @@
   --ore-text-font: var(--ore-font-monospace);
 }
 
+/*
+ * Monocraft's only OpenType features are ccmp (glyph composition) and liga,
+ * which draws its programming ligatures: arrows such as -> and <==, operators
+ * such as != and >=, <!--, NOTE: and TODO:, and runs of +, -, = and ^. Request
+ * both explicitly so that an inherited font-variant-ligatures: none cannot
+ * switch them off, and keep normal letter spacing, because browsers drop
+ * optional ligatures from letter-spaced text.
+ */
+:where(
+  code,
+  kbd,
+  pre,
+  samp,
+  .ore-text[data-font="monospace"],
+  .ore-body[data-font="monospace"]
+) {
+  font-variant-ligatures: common-ligatures;
+  font-feature-settings: "liga" 1, "ccmp" 1;
+  letter-spacing: normal;
+}
+
 /* The label and display faces have one weight; never fake a bolder one. */
 :where(
   .ore-text[data-font="label"],

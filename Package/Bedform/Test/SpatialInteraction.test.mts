@@ -493,6 +493,46 @@ test("proxies follow eligible hits within reach and are removed otherwise", () =
     run.Tracker.Dispose();
 });
 
+test("stationary coverage suppresses following proxies and preserves direct Use and gestures", () =>
+{
+    const spy = Spy();
+    const button = N(Kind.Button, { Height: 16,
+        Width: 32,
+        ...spy.Props });
+    const source = new Source([ V([ button ]) ], [ "p" ]);
+    let anchored = false;
+    const run = Setup([ source ], {
+        FollowProxy: (state) => !anchored || state.Hit.Control?.Id !== button.Id
+    });
+    const p = run.Native.Join("p", source.At(button));
+    try
+    {
+        run.Step();
+        const previous = run.Router.Proxy("p")!;
+        assert.ok(previous.isValid);
+        anchored = true;
+        run.Step();
+        assert.equal(run.Router.Proxy("p"), undefined);
+        assert.equal(previous.isValid, false);
+        assert.equal(run.Router.Activate(p), true);
+        assert.equal(spy.Calls[0].Event.TargetId, button.Id);
+        p.Held = Wand;
+        run.Native.Start(p);
+        assert.equal(run.Router.Gesture("p")?.TargetId, button.Id);
+        run.Native.Release(p);
+        assert.equal(run.Router.Gesture("p"), undefined);
+        p.Held = undefined;
+        anchored = false;
+        run.Step();
+        assert.ok(run.Router.Proxy("p")?.isValid);
+    }
+    finally
+    {
+        run.Router.Dispose();
+        run.Tracker.Dispose();
+    }
+});
+
 test("proxy Use revalidates targeting, reach and access, suppresses native handling, never releases",
     async () =>
     {

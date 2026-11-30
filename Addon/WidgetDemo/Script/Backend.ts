@@ -12,6 +12,8 @@
  * @license   MIT
  */
 
+import type * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
+import * as Latency from "./Latency.js";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
@@ -20,6 +22,7 @@ import type { Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { PanelColor } from "./Scene.js";
+import { ToggleFill } from "./Keys.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 
 /**
@@ -51,12 +54,13 @@ export type Art = keyof typeof WidgetImages;
 export type Border = number | readonly [ number, number, number, number ];
 
 /**
- * The hover and press state of one viewer's pointer on this root.
+ * The hover and press state of one viewer's pointer, plus routed presses on this root.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface Hover {
+    readonly Active?: (control: number) => boolean;
     readonly Control?: number;
     readonly Pressed: boolean;
 }
@@ -120,8 +124,8 @@ export interface Group {
 }
 
 /**
- * Backend services: the pointer tracker (if started), the pointer source of each root, whether to
- * spawn depth-writing particle variants, Molang maps and error reporting.
+ * Backend services for pointer and routed press state, particle emission, animation timing and
+ * error reporting.
  *
  * @category Configuration
  * @since 1.0.0
@@ -129,8 +133,11 @@ export interface Group {
 export interface Options {
     readonly Tracker: () => Pointer.Tracker | undefined;
     readonly Source: (rootId: number) => Pointer.Source | undefined;
+    readonly Pressed?: Interaction.Router["Pressed"];
     readonly DepthWrite: () => boolean;
     readonly CreateVariables: () => Variables;
+    readonly HasVisual?: (item: number) => boolean;
+    readonly Tick: () => number;
     readonly OnError: (error: unknown) => void;
 }
 
@@ -229,16 +236,81 @@ export function Picture(art: Art, bounds: Layout.Box, layer: number, tint: TintI
     };
 }
 
-// Fit the control's three paint planes between its committed depth and the next overlapping item.
-const PaintLayersPerItem = 3;
+// Leave room for the thumb to cover the back and its state marks at every position.
+const PaintLayersPerItem = 6;
+const SlideTicks = 3; // 150 ms at 20 ticks per second.
+const Rebound = [ 0, 0.12, 0, 0.04, 0 ] as const;
 
 /**
- * Paints a two-part switch with a raised thumb and one baseline for both halves.
+ * Tracks the last committed toggle state and the pose from which its current slide began.
+ *
+ * @category Model
+ * @since 1.0.6
+ */
+interface ToggleMotion {
+    readonly Target: number;
+    readonly Start: number;
+    readonly From: TogglePose;
+}
+
+/**
+ * Normalized thumb position and amount of the on-state track color.
+ *
+ * @category Model
+ * @since 1.0.6
+ */
+export interface TogglePose {
+    readonly Thumb: number;
+    readonly Track: number;
+}
+
+/**
+ * Samples an accelerating slide followed by two inward rebounds at the destination edge.
+ *
+ * @category Getter
+ * @since 1.0.6
+ */
+function ToggleAt(motion: ToggleMotion, tick: number): TogglePose
+{
+    const elapsed = tick - motion.Start;
+    const progress = Math.min(1, elapsed / SlideTicks);
+    const { From, Target } = motion;
+    if (progress < 1)
+    {
+        return { Thumb: From.Thumb + (Target - From.Thumb) * progress ** 2,
+            Track: From.Track + (Target - From.Track) * progress };
+    }
+
+    const rebound = Rebound[elapsed - SlideTicks] ?? 0;
+    return { Thumb: Target + (Target === 1 ? -rebound : rebound) * Math.abs(Target - From.Thumb),
+        Track: Target };
+}
+
+const TrackColors = [ Tint("#808184"), Tint("#39732D") ] as const;
+const TrackRimColors = [ Tint("#A0A1A4"), Tint("#65964E") ] as const;
+const TrackMarkColors = [ Tint("#393A3C"), Tint("#E6F2DE") ] as const;
+
+/**
+ * Interpolates opaque colors for both Canvas particle materials.
+ *
+ * @category Mapping
+ * @since 1.0.6
+ */
+function Mix(from: Rgba, to: Rgba, amount: number): Rgba
+{
+    return { alpha: 1,
+        blue: from.blue + (to.blue - from.blue) * amount,
+        green: from.green + (to.green - from.green) * amount,
+        red: from.red + (to.red - from.red) * amount };
+}
+
+/**
+ * Paints the stationary back and its state marks beneath the raised, sliding thumb.
  *
  * @category Constructor
- * @since 1.0.5
+ * @since 1.0.6
  */
-function Toggle(item: Layout.Item, hovered: boolean, layer: number): Array<Sprite>
+function Toggle(item: Layout.Item, active: boolean, layer: number, pose?: TogglePose): Array<Sprite>
 {
     const { X, Y, Width, Height } = item.Bounds;
     const scale = Math.min(1, Width / 30, Height / 16);
@@ -247,45 +319,50 @@ function Toggle(item: Layout.Item, hovered: boolean, layer: number): Array<Sprit
         return [];
     }
 
-    const checked = item.Props.Checked === true;
-    const active = hovered && item.Props.Disabled !== true;
-    const thumb = checked ? 15 : 0;
-    const track = 15 - thumb;
+    const checked = Number(item.Props.Checked === true);
+    const thumb = 15 * (pose?.Thumb ?? checked);
+    const track = pose?.Track ?? checked;
     const left = X + Math.min(3, (Width - 30 * scale) / 2);
     const top = Y + (Height - 16 * scale) / 2;
     const sprites: Array<Sprite> = [];
     const draw = (x: number, y: number, width: number, height: number, tint: TintInput,
         offset: number): void =>
     {
-        sprites.push(Fill({
+        sprites.push({ ...Fill({
             Height: height * scale,
             Width: width * scale,
             X: left + x * scale,
             Y: top + y * scale
-        }, tint, { Layer: layer + offset }));
+        }, tint, { Layer: layer + offset }),
+        Particle: ToggleFill });
     };
 
-    const outline = active ? "#F2F2F2" : "#242424";
-    draw(track, 2, 15, 14, outline, 0);
-    draw(thumb, 0, 15, 16, outline, 0);
-    draw(track + 1, 3, 13, 12, checked ? "#39732D" : "#808184", 1);
-    draw(thumb + 1, 1, 13, 14, active ? "#E2E5E1" : "#C6C8CA", 1);
-    draw(track + 1, 3, 13, 1, checked ? "#65964E" : "#A0A1A4", 2);
-    draw(thumb + 1, 1, 13, 1, "#F0F1F2", 2);
-    draw(thumb + 1, 13, 13, 2, "#696D71", 2);
-    if (checked)
+    const face = Mix(...TrackColors, track);
+    const rim = Mix(...TrackRimColors, track);
+    draw(0, 2, 30, 14, "#242424", 0);
+    draw(1, 3, 28, 12, face, 1);
+    draw(1, 3, 28, 1, rim, 2);
+    draw(1, 14, 28, 1, rim, 2);
+    draw(1, 4, 1, 10, rim, 2);
+    draw(28, 4, 1, 10, rim, 2);
+    if (track > 0)
     {
-        draw(track + 7, 6, 1, 6, "#E6F2DE", 2);
-    }
-    else
-    {
-        const mark = "#393A3C";
-        draw(track + 6, 6, 3, 1, mark, 2);
-        draw(track + 6, 11, 3, 1, mark, 2);
-        draw(track + 5, 7, 1, 4, mark, 2);
-        draw(track + 9, 7, 1, 4, mark, 2);
+        draw(7, 6, 1, 6, Mix(face, TrackMarkColors[1], track), 2);
     }
 
+    if (track < 1)
+    {
+        const mark = Mix(face, TrackMarkColors[0], 1 - track);
+        draw(21, 6, 3, 1, mark, 2);
+        draw(21, 11, 3, 1, mark, 2);
+        draw(20, 7, 1, 4, mark, 2);
+        draw(24, 7, 1, 4, mark, 2);
+    }
+
+    draw(thumb, 0, 15, 16, active ? "#1E1E1F" : "#242424", 3);
+    draw(thumb + 1, 1, 13, 14, active ? "#E6E8EB" : "#F0F1F2", 4);
+    draw(thumb + 2, 2, 11, 10, active ? "#ADAFB0" : "#C6C8CA", 5);
+    draw(thumb + 1, 13, 13, 2, active ? "#58585A" : "#696D71", 5);
     return sprites;
 }
 
@@ -364,12 +441,14 @@ function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>
 
 /**
  * Converts a committed layout into clipped sprites per View for one viewer's hover state. Pure: the
- * scrollbar callback decides per item whether a scrollbar is shown.
+ * scrollbar callback decides per item whether a scrollbar is shown, and the optional toggle pose
+ * supplies the current animation frame. Items with a live visual actor skip particle paint.
  *
  * @category Converting
  * @since 1.0.0
  */
-export function Paint(layout: Layout.Result, hover: Hover, scrollbar: (item: Layout.Item) => boolean):
+export function Paint(layout: Layout.Result, hover: Hover, scrollbar: (item: Layout.Item) => boolean,
+    togglePose?: (item: Layout.Item) => TogglePose | undefined, hasVisual?: (item: number) => boolean):
 ReadonlyArray<Group>
 {
     const byId = new Map(layout.Items.map((item: Layout.Item) => [ item.Id, item ] as const));
@@ -377,7 +456,7 @@ ReadonlyArray<Group>
     const groups = new Map<number, Array<Placed>>();
     for (const item of layout.Items)
     {
-        if (item.Hidden)
+        if (item.Hidden || hasVisual?.(item.Id))
         {
             continue;
         }
@@ -403,7 +482,8 @@ ReadonlyArray<Group>
 
                 break;
             case Kind.Toggle:
-                sprites.push(...Toggle(item, hovered, layer));
+                sprites.push(...Toggle(item, !disabled && (hovered || hover.Active?.(item.Id) === true),
+                    layer, togglePose?.(item)));
                 break;
 
             case Kind.Slider:
@@ -483,7 +563,7 @@ export function PoseOf(view: Layout.View, depthWrite: boolean = false): Pose
 
 /**
  * Creates the per-viewer particle surface factory. Each viewer's surface repaints every tick, so
- * hover, press and hover-scrollbar state are private to that viewer.
+ * hover, press, hover-scrollbar state and toggle motion are private to that viewer.
  *
  * @category Factory
  * @since 1.0.0
@@ -496,16 +576,39 @@ export function Create(options: Options): Renderer.SurfaceFactory
             let frame: Renderer.SurfaceFrame | undefined;
             let active = true;
             const reported = new Set<string>();
+            let toggles = new Map<number, ToggleMotion>();
             const viewer = context.Viewer as unknown as Viewer;
             return {
                 Commit: (next: Renderer.SurfaceFrame): void =>
                 {
                     frame = next;
+                    const tick = options.Tick();
+                    const motions = new Map<number, ToggleMotion>();
+                    for (const item of next.Layout?.Items ?? [])
+                    {
+                        if (item.Type !== Kind.Toggle || item.Hidden)
+                        {
+                            continue;
+                        }
+
+                        const target = Number(item.Props.Checked === true);
+                        const previous = toggles.get(item.Id);
+                        const settled = { Thumb: target,
+                            Track: target };
+                        motions.set(item.Id, previous?.Target === target ? previous : {
+                            From: previous ? ToggleAt(previous, tick) : settled,
+                            Start: tick,
+                            Target: target
+                        });
+                    }
+
+                    toggles = motions;
                 },
                 Dispose: (): void =>
                 {
                     active = false;
                     frame = undefined;
+                    toggles.clear();
                 },
                 Update: (): void =>
                 {
@@ -516,11 +619,17 @@ export function Create(options: Options): Renderer.SurfaceFactory
 
                     const tracker = options.Tracker();
                     const source = options.Source(context.RootId);
-                    const hover = HoverOf(tracker?.Get(viewer.id), source);
+                    const hover: Hover = {
+                        ...HoverOf(tracker?.Get(viewer.id), source),
+                        Active: (id: number): boolean => source !== undefined &&
+                            options.Pressed?.(source, id).includes(viewer.id) === true
+                    };
                     const shown = (item: Layout.Item): boolean => tracker && source
                         ? tracker.ScrollbarVisible(viewer.id, source, item)
                         : item.Props.scrollbarVisibility !== "hidden";
-                    for (const group of Paint(frame.Layout, hover, shown))
+                    const tick = options.Tick();
+                    const pose = (item: Layout.Item): TogglePose => ToggleAt(toggles.get(item.Id)!, tick);
+                    for (const group of Paint(frame.Layout, hover, shown, pose, options.HasVisual))
                     {
                         const report = Emit({
                             Content: group.Sprites,
@@ -529,6 +638,27 @@ export function Create(options: Options): Renderer.SurfaceFactory
                             Pose: PoseOf(group.View, options.DepthWrite()),
                             Viewers: [ viewer ]
                         });
+                        if (Latency.Active(viewer.id))
+                        {
+                            const view = group.View.Id;
+                            const controls = frame.Layout.Items.filter((item: Layout.Item) =>
+                                item.ViewId === view && !item.Hidden && !options.HasVisual?.(item.Id));
+                            const active = controls.filter((item: Layout.Item) => hover.Active?.(item.Id))
+                                .map((item: Layout.Item) => item.Id);
+                            const hovered = controls.find((item: Layout.Item) => item.Id === hover.Control);
+                            Latency.Paint(viewer.id, `${context.RootId}/${view}`, {
+                                active,
+                                delivered: report.Viewers.includes(viewer.id) && report.Dropped === 0,
+                                hover: hovered?.Id ?? null,
+                                pointerPressed: hovered !== undefined && hover.Pressed,
+                                root: context.RootId,
+                                toggles: controls.filter((item: Layout.Item) => toggles.has(item.Id))
+                                    .map((item: Layout.Item) => ({ item: item.Id,
+                                        ...pose(item) })),
+                                view
+                            });
+                        }
+
                         for (const error of report.Errors)
                         {
                             if (!reported.has(error.message))

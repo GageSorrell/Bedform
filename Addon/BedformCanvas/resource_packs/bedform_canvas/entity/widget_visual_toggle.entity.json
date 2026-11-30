@@ -1,0 +1,62 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "bedform_canvas:widget_visual_toggle",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "normal": "textures/bedform_canvas/widget/widget_visual_toggle_normal",
+        "hover": "textures/bedform_canvas/widget/widget_visual_toggle_hover",
+        "pressed": "textures/bedform_canvas/widget/widget_visual_toggle_pressed",
+        "disabled": "textures/bedform_canvas/widget/widget_visual_toggle_disabled",
+        "track0": "textures/bedform_canvas/widget/widget_visual_toggle_track0",
+        "track1": "textures/bedform_canvas/widget/widget_visual_toggle_track1",
+        "track2": "textures/bedform_canvas/widget/widget_visual_toggle_track2",
+        "track3": "textures/bedform_canvas/widget/widget_visual_toggle_track3",
+        "track4": "textures/bedform_canvas/widget/widget_visual_toggle_track4",
+        "track5": "textures/bedform_canvas/widget/widget_visual_toggle_track5",
+        "track6": "textures/bedform_canvas/widget/widget_visual_toggle_track6"
+      },
+      "geometry": {
+        "default": "geometry.bedform_canvas.widget_visual_toggle"
+      },
+      "animations": {
+        "visual": "animation.bedform_canvas.widget_visual_toggle"
+      },
+      "scripts": {
+        "animate": [
+          "visual"
+        ],
+        "initialize": [
+          "v.initialized = 0; v.to = 0; v.from = 0; v.track_from = 0;",
+          "v.thumb = 0; v.track = 0; v.elapsed = 0;"
+        ],
+        "pre_animation": [
+          "v.ready = q.property('bedform_canvas:widget_ready');",
+          "v.next = q.property('bedform_canvas:widget_checked');",
+          "v.changed = v.next != v.to;",
+          "v.from = !v.initialized ? v.next : (v.changed ? v.thumb : v.from);",
+          "v.track_from = !v.initialized ? v.next : (v.changed ? v.track : v.track_from);",
+          "v.elapsed = !v.initialized ? 0.35 : (v.changed ? 0 : math.min(0.35, v.elapsed + q.delta_time));",
+          "v.to = v.next;",
+          "v.progress = math.clamp(v.elapsed / 0.15, 0, 1);",
+          "v.rebound1 = math.max(0, 1 - math.abs(v.elapsed - 0.20) / 0.05) * 0.12;",
+          "v.rebound2 = math.max(0, 1 - math.abs(v.elapsed - 0.30) / 0.05) * 0.04;",
+          "v.thumb = math.clamp(math.lerp(v.from, v.to, v.progress * v.progress) + (v.from - v.to) * (v.rebound1 + v.rebound2), 0, 1);",
+          "v.track = math.lerp(v.track_from, v.to, v.progress);",
+          "v.initialized = v.ready;"
+        ]
+      },
+      "render_controllers": [
+        {
+          "controller.render.bedform_canvas.widget_visual_toggle": "q.property('bedform_canvas:widget_ready')"
+        },
+        {
+          "controller.render.bedform_canvas.widget_visual_toggle_thumb": "q.property('bedform_canvas:widget_ready')"
+        }
+      ]
+    }
+  }
+}

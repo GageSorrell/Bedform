@@ -52,6 +52,9 @@ fn main() {
         "../Native/Include",
         "../Native/Source",
         "../package.json",
+        // `tauri_build` embeds icons/icon.ico as the executable's icon resource, from which the
+        // window icons are loaded, but does not watch it.
+        "icons",
     ] {
         println!("cargo:rerun-if-changed={watched}");
     }

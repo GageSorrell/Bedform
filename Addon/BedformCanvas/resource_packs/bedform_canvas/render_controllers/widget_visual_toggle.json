@@ -1,0 +1,60 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.bedform_canvas.widget_visual_toggle": {
+      "arrays": {
+        "textures": {
+          "Array.skins": [
+            "Texture.track0",
+            "Texture.track1",
+            "Texture.track2",
+            "Texture.track3",
+            "Texture.track4",
+            "Texture.track5",
+            "Texture.track6"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.skins[math.floor(v.track * 6 + 0.5)]"
+      ],
+      "part_visibility": [
+        {
+          "thumb": false
+        }
+      ]
+    },
+    "controller.render.bedform_canvas.widget_visual_toggle_thumb": {
+      "arrays": {
+        "textures": {
+          "Array.skins": [
+            "Texture.normal",
+            "Texture.hover",
+            "Texture.pressed",
+            "Texture.disabled"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.skins[q.property('bedform_canvas:widget_disabled') ? 3 : (q.property('bedform_canvas:widget_pressed') ? 2 : (q.property('bedform_canvas:widget_hovered') ? 1 : 0))]"
+      ],
+      "part_visibility": [
+        {
+          "track": false
+        }
+      ]
+    }
+  }
+}

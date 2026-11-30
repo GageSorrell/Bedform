@@ -1,6 +1,6 @@
 {
   "name": "bedform-canvas",
-  "version": "1.0.2",
+  "version": "1.0.7",
   "description": "Shared terminal and spatial display pack foundation for Bedform.",
   "private": true,
   "type": "module",
@@ -30,6 +30,7 @@
     "@minecraft/server-gametest": "1.0.0-beta.1.26.60-stable",
     "esbuild": "0.25.12",
     "fflate": "0.8.2",
+    "molangjs": "1.7.1",
     "pngjs": "7.0.0"
   }
 }

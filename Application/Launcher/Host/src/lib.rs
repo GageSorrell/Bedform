@@ -4,6 +4,8 @@
 
 pub mod bridge;
 pub mod protocol;
+#[cfg(windows)]
+mod window_icon;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -140,9 +142,20 @@ pub fn run() {
             eprintln!("bedform-launcher: cannot start: {error}");
             std::process::exit(1);
         })
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                shutdown(app);
+        .run(|app, event| match event {
+            #[cfg(windows)]
+            tauri::RunEvent::Ready => app.webview_windows().values().for_each(window_icon::apply),
+            #[cfg(windows)]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::ScaleFactorChanged { .. },
+                ..
+            } => {
+                if let Some(window) = app.get_webview_window(&label) {
+                    window_icon::apply(&window);
+                }
             }
+            tauri::RunEvent::Exit => shutdown(app),
+            _ => {}
         });
 }

@@ -14,6 +14,15 @@ Minecraft for Windows 1.26.6501.0 in `Widget/Input.json`. The stripped armor-sta
 skeleton and native textures are Mojang-derived; original callout/arrow masks and flat
 theme fills are MIT. The resource pack includes their `NOTICE-Mojang.txt`.
 
+`Tool/WidgetVisual.mts` generates the prototype visual actors and their
+emissive textures as part of the same widget build. The Button skins derive
+from the captured light and disabled artwork above. The Toggle track and
+thumb are original MIT artwork.
+
+The same widget generator emits two invisible stationary input actor shapes.
+The small cell and wide panel borrow the empty presentation model and have
+fixed collision dimensions for native Use experiments.
+
 See [widget inventory and limits](../Documentation/Widgets.md) for every state family,
 the shared pause/disconnect reference, theme/tint rules, native safety qualification and
 the world-visible actor restriction. Shared rounded frame geometry remains `9rdk.9`;

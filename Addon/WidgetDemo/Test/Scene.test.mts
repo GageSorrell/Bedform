@@ -14,20 +14,27 @@
 /* eslint-disable @typescript-eslint/typedef */
 
 import * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
+import * as AnchoredTargets from "../Script/AnchoredTargets.ts";
 import * as App from "../Script/App.ts";
+import * as CameraFocus from "../Script/CameraFocus.ts";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
+import * as WidgetActors from "../Script/WidgetActors.ts";
 import { Build, Identity } from "../Tool/Build.mts";
 import { Center, PixelsPerBlock, Practice, RowZ, Top } from "../Script/Scene.ts";
 import { Content, GalleryPose } from "../Script/Gallery.ts";
+import { Create, LabelColor, Paint, Picture, PoseOf } from "../Script/Backend.ts";
 import { DefaultTint, DepthSuffix, Flatten, OrientedSuffix, Project, Tint }
     from "../../../Package/Bedform/Source/Canvas/Surface.js";
-import { EntityProperty, PanelEntity } from "../Script/Keys.ts";
-import { LabelColor, Paint, Picture, PoseOf } from "../Script/Backend.ts";
+import type { Dimension, Vector3 } from "@minecraft/server";
+import { EntityProperty, PanelEntity, ToggleFill } from "../Script/Keys.ts";
+import { FocusProperty, EntityProperty as VisualProperty, WidgetVisualEntity }
+    from "../../BedformCanvas/Public/WidgetVisual.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "../../../Package/Bedform/Test/SpatialRuntimeHarness.mts";
+import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -127,6 +134,255 @@ test("the shared scene commits seven north-facing views, with practice buttons i
     }
 });
 
+test("widget actors reconcile by committed item and restore particle fallback on retirement", async () =>
+{
+    const fixture = await Commit();
+    try
+    {
+        const makeActor = (typeId: string, location: Vector3) => ({
+            isValid: true,
+            location,
+            moves: 0,
+            properties: new Map<string, boolean | number>(),
+            remove()
+            {
+                this.isValid = false;
+            },
+            setProperty(key: string, value: boolean | number)
+            {
+                this.properties.set(key, value);
+                this.writes.push(key);
+            },
+            setRotation: () => undefined,
+            teleport(position: Vector3)
+            {
+                this.location = position;
+                this.moves++;
+            },
+            typeId,
+            writes: new Array<string>()
+        });
+        const stale = makeActor(WidgetVisualEntity.Toggle, { x: 0,
+            y: 0,
+            z: 0 });
+        const actors = [ stale ];
+        const dimension = {
+            getEntities: ({ type }: { type: string }) => actors.filter((actor) => actor.typeId === type),
+            id: "minecraft:overworld",
+            spawnEntity: (type: string, position: Vector3) =>
+            {
+                const actor = makeActor(type, position);
+                actors.push(actor);
+                return actor;
+            } };
+        const visual = WidgetActors.Create(dimension as unknown as Dimension);
+        assert.equal(stale.isValid, false);
+        const layout = fixture.Layout;
+        const lamp = layout.Items.find((item) => item.Type === Kind.Toggle)!;
+        const disabled = layout.Items.find((item) =>
+            item.Type === Kind.Button && item.Props.Disabled === true)!;
+        visual.Sync(layout, { Pressed: () => false });
+        assert.equal(actors.filter((actor) => actor.isValid).length, 4);
+        assert.ok(visual.Has(lamp.Id) && visual.Has(disabled.Id));
+        assert.equal(actors.find((actor) => actor.properties.get(VisualProperty.Disabled))?.typeId,
+            WidgetVisualEntity.Button);
+        const toggle = actors.find((actor) => actor.isValid && actor.typeId === WidgetVisualEntity.Toggle)!;
+        assert.equal(toggle.properties.get(VisualProperty.Checked), false);
+        assert.equal(toggle.writes.at(-1), VisualProperty.Ready);
+        const originalWrites = toggle.writes.length;
+        visual.Sync(layout, { Pressed: () => false });
+        assert.equal(toggle.writes.length, originalWrites);
+        const changed = { ...layout,
+            Items: layout.Items.map((item) => item.Id === lamp.Id
+                ? { ...item,
+                    Props: { ...item.Props,
+                        Checked: true } } : item) };
+        visual.Sync(changed, { Hovered: lamp.Id,
+            Pressed: (item) => item === lamp.Id });
+        assert.deepEqual(toggle.writes.slice(originalWrites),
+            [ VisualProperty.Hovered, VisualProperty.Pressed, VisualProperty.Checked ]);
+        assert.equal(toggle.moves, 0);
+        const paint = () => Paint(layout, { Pressed: false }, () => false, undefined, visual.Has)
+            .flatMap((group) => group.Sprites).some((sprite) => sprite.Particle === ToggleFill);
+        assert.equal(paint(), false);
+        visual.Sync();
+        assert.equal(actors.some((actor) => actor.isValid), false);
+        assert.equal(paint(), true);
+        visual.Sync(changed, { Pressed: () => false });
+        assert.equal(actors.find((actor) => actor.isValid && actor.typeId === WidgetVisualEntity.Toggle)
+            ?.properties.get(VisualProperty.Checked), true);
+        visual.Sync();
+        const focus = CameraFocus.Pair(fixture.Root, [ fixture.Root ], dimension.id);
+        assert.equal(focus?.size, 2);
+        visual.Sync(layout, { CameraFocus: focus,
+            Pressed: () => false });
+        const pair = actors.filter((actor) => actor.isValid);
+        assert.equal(pair.length, 2);
+        assert.ok(pair.every((actor) => actor.properties.get(FocusProperty.Local) === true &&
+            actor.properties.get(FocusProperty.Reach) === 3 &&
+            actor.properties.get(VisualProperty.Pressed) === false));
+        assert.ok(!visual.Has(lamp.Id));
+        visual.Sync();
+    }
+    finally
+    {
+        await fixture.Stop();
+    }
+});
+
+test("camera focus falls back for touching, clipped, overlapping and obstructed practice regions", async () =>
+{
+    const fixture = await Commit();
+    try
+    {
+        const { Layout: layout, Root: root } = fixture;
+        const practice = layout.Views.find((view) => view.Transform.position.z === Practice.Z)!;
+        const scope = (item: Layout.Item) => item.ViewId === practice.Id && item.Type === Kind.Button;
+        const [ first, second ] = layout.Items.filter(scope);
+        const check = (change: Layout.Item): ReadonlySet<number> | undefined =>
+        {
+            const shared = { Audience: root.Audience,
+                Layout: { ...layout,
+                    Items: layout.Items.map((item) => item.Id === change.Id ? change : item) } };
+            return CameraFocus.Pair(shared, [ shared ], practice.Dimension);
+        };
+
+        assert.equal(CameraFocus.Pair(root, [ root ], practice.Dimension)?.size, 2);
+        for (const x of [ first.Bounds.X + first.Bounds.Width, first.Bounds.X + first.Bounds.Width - 1 ])
+        {
+            assert.equal(check({ ...second,
+                Bounds: { ...second.Bounds,
+                    X: x } }), undefined);
+        }
+
+        assert.equal(check({ ...second,
+            Clip: second.Bounds }), undefined);
+        const overlay = { Audience: root.Audience,
+            Layout: { ...layout,
+                Views: [ { ...practice,
+                    Transform: { ...practice.Transform,
+                        position: { ...practice.Transform.position,
+                            z: 1 } } } ] } };
+        assert.equal(CameraFocus.Pair(root, [ root, overlay ], practice.Dimension), undefined);
+        const eye = { x: Practice.X,
+            y: Practice.Top - 1.4,
+            z: Practice.Z - 2 };
+        assert.ok(CameraFocus.InLane(eye));
+        assert.equal(CameraFocus.InLane({ ...eye,
+            z: Practice.Z + 1 }), false);
+        assert.ok(CameraFocus.Clear(() => true));
+        assert.equal(CameraFocus.Clear(({ x, z }) => x !== 0 || z !== 1), false);
+        const center = Layout.Project(practice, { X: first.Bounds.X + first.Bounds.Width / 2,
+            Y: first.Bounds.Y + first.Bounds.Height / 2 });
+        const ray = { Direction: { x: center.x - eye.x,
+            y: center.y - eye.y,
+            z: center.z - eye.z },
+        Origin: eye };
+        assert.equal(Pointer.Cast([ root ], ray, { Dimension: practice.Dimension })?.Control?.Id, first.Id);
+        assert.equal(Pointer.Cast([ root ], ray, { Dimension: practice.Dimension,
+            Obstruction: 1 }), undefined);
+    }
+    finally
+    {
+        await fixture.Stop();
+    }
+});
+
+test("stationary targets cover committed buttons and reconcile independently of aim", async () =>
+{
+    const { Layout: layout, Root: root, Stop } = await Commit();
+    try
+    {
+        const view = layout.Views.find((candidate) => candidate.Transform.position.z === Practice.Z)!;
+        const ids = CameraFocus.Pair(root, [ root ], view.Dimension)!;
+        const buttons = layout.Items.filter((item) => ids.has(item.Id));
+        const region = AnchoredTargets.Build(layout, ids, "region")!;
+        const panel = AnchoredTargets.Build(layout, ids, "panel")!;
+        assert.ok(region.Targets.length > 2);
+        assert.equal(panel.Targets.length, 1);
+        const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-8;
+        for (const button of buttons)
+        {
+            const { X, Y, Width, Height } = button.Bounds;
+            const half = WidgetTarget.Cell.Width * view.PixelsPerBlock / 2;
+            const height = WidgetTarget.Cell.Height * view.PixelsPerBlock;
+            const cells = region.Targets.filter((target) => target.Item === button.Id);
+            const points = cells.map((target) => Layout.Unproject(view, target.Position));
+            assert.ok(near(Math.min(...points.map((point) => point.X - half)), X));
+            assert.ok(near(Math.max(...points.map((point) => point.X + half)), X + Width));
+            assert.ok(near(Math.min(...points.map((point) => point.Y - height)), Y));
+            assert.ok(near(Math.max(...points.map((point) => point.Y)), Y + Height));
+            assert.ok(cells.every(({ Position }) => near(Position.z - WidgetTarget.Cell.Width / 2,
+                Practice.Z + AnchoredTargets.Inset)));
+        }
+
+        const midpoint = Layout.Project(view, { X: (buttons[0].Bounds.X + buttons[0].Bounds.Width +
+            buttons[1].Bounds.X) / 2,
+        Y: buttons[0].Bounds.Y + 1 });
+        assert.ok(Math.abs(midpoint.x - panel.Targets[0].Position.x) < WidgetTarget.Panel.Width / 2);
+        assert.ok(region.Targets.every((target) =>
+            Math.abs(midpoint.x - target.Position.x) > WidgetTarget.Cell.Width / 2));
+        assert.equal(AnchoredTargets.Build({ ...layout,
+            Views: layout.Views.map((entry) => entry.Id === view.Id ? { ...view,
+                Transform: { ...view.Transform,
+                    rotation: { w: 0.5,
+                        x: 0,
+                        y: Math.sqrt(0.75),
+                        z: 0 } } } : entry) }, ids, "region"),
+        undefined);
+        const removed: Array<string> = [];
+        const spawned: Array<string> = [];
+        const moved: Array<Vector3> = [];
+        const spawn = (typeId: string) =>
+        {
+            const id = String(spawned.length);
+            spawned.push(id);
+            return { id,
+                isValid: true,
+                remove()
+                {
+                    removed.push(id);
+                    this.isValid = false;
+                },
+                teleport: (position: Vector3) => moved.push(position),
+                typeId };
+        };
+
+        const stale = spawn(WidgetTarget.Cell.Type);
+        const service = AnchoredTargets.Create({ getEntities: ({ type }: { readonly type: string }) =>
+            type === stale.typeId ? [ stale ] : [],
+        spawnEntity: spawn } as unknown as Dimension);
+        assert.deepEqual(removed, [ stale.id ]);
+        service.Sync(region);
+        assert.ok(service.Covers(layout, buttons[0].Id));
+        assert.equal(service.Find(layout, "1")?.Item, buttons[0].Id);
+        const changed = { ...layout };
+        assert.equal(service.Covers(changed, buttons[0].Id), false);
+        service.Sync(AnchoredTargets.Build(changed, ids, "region"));
+        assert.equal(spawned.length, 1 + region.Targets.length);
+        assert.deepEqual(moved, []);
+        const shifted = { ...layout,
+            Views: layout.Views.map((entry) => entry.Id === view.Id ? { ...view,
+                Transform: { ...view.Transform,
+                    position: { ...view.Transform.position,
+                        x: view.Transform.position.x + 0.1 } } } : entry) };
+        service.Sync(AnchoredTargets.Build(shifted, ids, "region"));
+        assert.equal(spawned.length, 1 + region.Targets.length);
+        assert.equal(moved.length, region.Targets.length);
+        service.Sync(panel);
+        const panelId = spawned.at(-1)!;
+        assert.equal(service.Find(layout, panelId)?.Mode, "panel");
+        assert.equal(service.Find(layout, "1"), undefined);
+        service.Sync();
+        assert.equal(removed.length, spawned.length);
+        assert.equal(service.Covers(layout, buttons[0].Id), false);
+    }
+    finally
+    {
+        await Stop();
+    }
+});
+
 test("painting uses widget art, follows hover and press, and shows the hover scrollbar only on demand",
     async () =>
     {
@@ -181,14 +437,14 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
         }
     });
 
-test("the 3D toggle swaps sides on one baseline and highlights only when enabled", async () =>
+test("hover and press recolor only the enabled toggle thumb, which rests flush with the back", async () =>
 {
     const fixture = await Commit();
     try
     {
         const toggle = fixture.Layout.Items.find(({ Type }) => Type === Kind.Toggle)!;
         const paint = (checked: boolean, hovered: boolean, disabled: boolean = false,
-            size: number = 1) =>
+            size: number = 1, pressed: boolean = false) =>
         {
             const Bounds = { Height: 16 * size,
                 Width: 30 * size,
@@ -200,8 +456,9 @@ test("the 3D toggle swaps sides on one baseline and highlights only when enabled
                     Props: { ...toggle.Props,
                         Checked: checked,
                         Disabled: disabled } } ] };
-            return Paint(layout, { Control: hovered ? toggle.Id : undefined,
-                Pressed: false }, () => false).flatMap(({ Sprites }) => Sprites);
+            return Paint(layout, { Active: (id) => pressed && id === toggle.Id,
+                Control: hovered ? toggle.Id : undefined,
+                Pressed: hovered && pressed }, () => false).flatMap(({ Sprites }) => Sprites);
         };
 
         for (const size of [ 1, 0.5 ])
@@ -209,20 +466,126 @@ test("the 3D toggle swaps sides on one baseline and highlights only when enabled
             for (const checked of [ false, true ])
             {
                 const sprites = paint(checked, false, false, size);
-                const [ track, thumb ] = sprites;
-                assert.equal(track.Layer, thumb.Layer);
+                const [ track ] = sprites;
+                const thumb = sprites.find(({ Bounds }) => Bounds.Height === 16 * size)!;
+                assert.ok(track.Layer < thumb.Layer);
                 assert.equal(track.Bounds.Height, 14 * size);
                 assert.equal(thumb.Bounds.Height, 16 * size);
                 assert.equal(track.Bounds.Y + track.Bounds.Height, thumb.Bounds.Y + thumb.Bounds.Height);
-                assert.equal(thumb.Bounds.X - track.Bounds.X, (checked ? 15 : -15) * size);
-                assert.equal(track.Bounds.Width, Math.abs(thumb.Bounds.X - track.Bounds.X));
+                assert.equal(thumb.Bounds.X - track.Bounds.X, (checked ? 15 : 0) * size);
+                assert.equal(track.Bounds.Width, 30 * size);
                 assert.ok(sprites.every(({ Bounds }) => Bounds.Height <= 16 * size &&
-                    Bounds.Width <= 15 * size));
+                    Bounds.X >= track.Bounds.X &&
+                    Bounds.X + Bounds.Width <= track.Bounds.X + track.Bounds.Width));
+                const rect = (Bounds: Layout.Box, parent: Layout.Box) => [
+                    (Bounds.X - parent.X) / size, (Bounds.Y - parent.Y) / size,
+                    Bounds.Width / size, Bounds.Height / size
+                ];
+                assert.deepEqual(sprites.slice(2, 6).map(({ Bounds }) => rect(Bounds, track.Bounds)), [
+                    [ 1, 1, 28, 1 ], [ 1, 12, 28, 1 ], [ 1, 2, 1, 10 ], [ 28, 2, 1, 10 ]
+                ]);
+                assert.ok(sprites.slice(2, 6).every(({ Tint: color }) =>
+                    JSON.stringify(color) === JSON.stringify(Tint(checked ? "#65964E" : "#A0A1A4"))));
+                const [ rim, face ] = sprites.slice(-3);
+                assert.deepEqual(rect(rim.Bounds, thumb.Bounds), [ 1, 1, 13, 14 ]);
+                assert.deepEqual(rect(face.Bounds, thumb.Bounds), [ 2, 2, 11, 10 ]);
+                assert.deepEqual(rim.Tint, Tint("#F0F1F2"));
+                assert.deepEqual(face.Tint, Tint("#C6C8CA"));
+                const highlighted = paint(checked, true, false, size);
+                assert.deepEqual(highlighted.slice(0, -4), sprites.slice(0, -4));
+                assert.deepEqual(highlighted.slice(-4).map(({ Tint: color }) => color),
+                    [ "#1E1E1F", "#E6E8EB", "#ADAFB0", "#58585A" ].map((color) => Tint(color)));
+                assert.deepEqual(paint(checked, false, false, size, true), highlighted);
+                assert.deepEqual(paint(checked, true, false, size, true), highlighted);
+                assert.deepEqual(paint(checked, true, true, size, true), paint(checked, false, true, size));
             }
         }
+    }
+    finally
+    {
+        await fixture.Stop();
+    }
+});
 
-        assert.notDeepEqual(paint(false, true)[0].Tint, paint(false, false)[0].Tint);
-        assert.deepEqual(paint(false, true, true), paint(false, false, true));
+test("the 3D toggle hits each edge after three ticks, rebounds twice, and reverses in place", async () =>
+{
+    const fixture = await Commit();
+    try
+    {
+        const { Layout: layout } = fixture;
+        const item = layout.Items.find(({ Type }) => Type === Kind.Toggle)!;
+        const view = layout.Views.find(({ Id }) => Id === item.ViewId)!;
+        const origin = PoseOf(view).Position;
+        const particles: Array<{ X: number;
+            Red: number }> = [];
+        let red = 0;
+        let tick = 0;
+        const surface = Create({
+            CreateVariables: () => ({ setColorRGBA: (_, color) => { red = color.red; },
+                setFloat: () => undefined,
+                setVector3: () => undefined }),
+            DepthWrite: () => true,
+            OnError: (error) => { throw error; },
+            Source: () => undefined,
+            Tick: () => tick,
+            Tracker: () => undefined
+        }).Create({ RootId: 0,
+            Viewer: { dimension: { id: view.Dimension },
+                getHeadLocation: () => origin,
+                id: "p",
+                isValid: true,
+                spawnParticle: (id: string, location: { x: number }) =>
+                {
+                    assert.equal(id, ToggleFill + OrientedSuffix + DepthSuffix);
+                    particles.push({ Red: red,
+                        X: location.x });
+                } } as Renderer.Viewer } as Renderer.SurfaceContext);
+        const commit = (checked: boolean) => surface.Commit({
+            Layout: { ...layout,
+                Items: [ { ...item,
+                    Props: { ...item.Props,
+                        Checked: checked } } ],
+                Views: [ view ] },
+            Nodes: [],
+            Revision: tick
+        });
+        const draw = (at: number) =>
+        {
+            tick = at;
+            particles.length = 0;
+            surface.Update();
+            return { Back: particles[0].X,
+                Red: particles[1].Red,
+                Thumb: particles.at(-4)!.X };
+        };
+
+        commit(false);
+        const off = draw(0);
+        tick = 1;
+        commit(true);
+        const forward = Array.from({ length: 8 }, (_, index) => draw(index + 1));
+        const on = forward[3];
+        const positions = (frames: typeof forward) => frames.map(({ Thumb }) =>
+            Math.round(100 * (Thumb - off.Thumb) / (on.Thumb - off.Thumb)) + 0);
+        assert.deepEqual(positions(forward), [ 0, 11, 44, 100, 88, 100, 96, 100 ]);
+        assert.ok(forward.every(({ Back }) => Back === off.Back));
+        assert.ok(off.Red > forward[1].Red && forward[1].Red > forward[2].Red && forward[2].Red > on.Red);
+        assert.ok(forward.slice(3).every(({ Red }) => Red === on.Red));
+        tick = 9;
+        commit(false);
+        const backward = Array.from({ length: 8 }, (_, index) => draw(index + 9));
+        assert.deepEqual(positions(backward), [ 100, 89, 56, 0, 12, 0, 4, 0 ]);
+        assert.deepEqual(backward.at(-1), off);
+
+        tick = 17;
+        commit(true);
+        const midway = draw(18);
+        commit(true);
+        assert.deepEqual(draw(18), midway);
+        commit(false);
+        assert.deepEqual(draw(18), midway);
+        assert.deepEqual(draw(25), off);
+        surface.Dispose();
     }
     finally
     {
@@ -394,4 +757,11 @@ test("the built packs depend on BedformCanvas and the bundle imports only the se
     assert.equal(client.materials.default, "entity_emissive_alpha");
     const texture = await readFile(path.join(packs.Resource, "textures/entity/panel_quad.tga"));
     assert.deepEqual(texture.subarray(18), Buffer.alloc(16 * 16 * 4, Buffer.from([ 0xC6, 0xC6, 0xC6, 3 ])));
+    for (const suffix of [ OrientedSuffix, OrientedSuffix + DepthSuffix ])
+    {
+        const file = path.join(packs.Resource, `particles/${ToggleFill.split(":")[1]}${suffix}.json`);
+        const { particle_effect: particle } = JSON.parse(await readFile(file, "utf8"));
+        assert.equal(particle.description.identifier, ToggleFill + suffix);
+        assert.equal(particle.components["minecraft:particle_lifetime_expression"].max_lifetime, 0.05);
+    }
 });

@@ -20,10 +20,12 @@ import * as Pointer from "../../../../Package/Bedform/Source/Spatial/Pointer.js"
 import * as Renderer from "../../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Text from "../../../../Package/Bedform/Source/Spatial/Text.js";
 import type { Dimension, DimensionLocation, Entity } from "@minecraft/server";
+import { Direction, GameMode, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
 import { DynamicProperty, Marker, TickingArea } from "./Keys.mjs";
-import { GameMode, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
+import { EntityProperty, FocusProperty, WidgetVisualEntity } from "../../Public/WidgetVisual.js";
 import { Kind } from "../../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { SimulatedPlayer } from "@minecraft/server-gametest";
+import { WidgetTarget } from "../../Public/WidgetTarget.js";
 import { createElement as h } from "../../../../Package/Bedform/Source/Spatial/React/index.js";
 import { spawnSimulatedPlayer } from "@minecraft/server-gametest";
 
@@ -87,6 +89,221 @@ function Aim(player: SimulatedPlayer, root: Renderer.Root, bounds: Layout.Box): 
     Check(view, "View was not committed");
     player.lookAtLocation(Layout.Project(view, { X: bounds.X + bounds.Width / 2,
         Y: bounds.Y + bounds.Height / 2 }));
+}
+
+/**
+ * Compares the real entity ray boxes of the two stationary target shapes in an isolated lane.
+ *
+ * @category Testing
+ * @since 1.0.5
+ */
+async function QualifyStationaryTargets(dimension: Dimension, player: SimulatedPlayer): Promise<unknown>
+{
+    const front = 2.5;
+    const middle = -58.4;
+    player.teleport(Position);
+    player.selectedSlotIndex = 1;
+    const guest = spawnSimulatedPlayer({ dimension,
+        ...OtherPosition }, "WidgetRayGuest", GameMode.Creative);
+    await Wait(2);
+    const actors = new Array<Entity>();
+    const spawn = (shape: typeof WidgetTarget[keyof typeof WidgetTarget], x: number): Entity =>
+    {
+        const actor = dimension.spawnEntity(shape.Type, { x,
+            y: middle - shape.Height / 2,
+            z: front + shape.Width / 2 + 0.01 });
+        actors.push(actor);
+        return actor;
+    };
+
+    const aim = async (viewer: SimulatedPlayer, x: number, y: number = middle): Promise<void> =>
+    {
+        viewer.lookAtLocation({ x,
+            y,
+            z: front });
+        await Wait(1);
+    };
+
+    const ray = (viewer: SimulatedPlayer, ignoreBlockCollision: boolean = false) =>
+        viewer.getEntitiesFromViewDirection({ maxDistance: 4,
+            ignoreBlockCollision }).sort((a, b) => a.distance - b.distance);
+    const entityEvents: Array<string> = [];
+    const blockEvents: Array<string> = [];
+    const entitySub = world.beforeEvents.playerInteractWithEntity.subscribe((event) =>
+    {
+        if (event.player.id === player.id)
+        {
+            entityEvents.push(event.target.typeId);
+        }
+    });
+    const blockSub = world.beforeEvents.playerInteractWithBlock.subscribe((event) =>
+    {
+        if (event.player.id === player.id)
+        {
+            blockEvents.push(event.block.typeId);
+        }
+    });
+    const obstruction = dimension.getBlock({ x: 0,
+        y: -59,
+        z: 1 });
+    Check(obstruction?.isAir, "native comparison lane starts obstructed");
+    try
+    {
+        const left = spawn(WidgetTarget.Cell, 0.2);
+        const right = spawn(WidgetTarget.Cell, 0.8);
+        const points = [ -0.2, 0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8, 0.9, 1, 1.2 ];
+        const coverage = async (targets: ReadonlyArray<string>): Promise<Array<boolean>> =>
+        {
+            const hits: Array<boolean> = [];
+            for (const x of points)
+            {
+                await aim(player, x);
+                hits.push(ray(player).some((hit) => targets.includes(hit.entity.id)));
+            }
+
+            return hits;
+        };
+
+        const one = await coverage([ left.id, right.id ]);
+        Check(one[3] && one[7], `cells did not cover their centers: ${JSON.stringify(one)}`);
+        player.teleport({ ...Position,
+            x: -0.7 });
+        await Wait(2);
+        const oblique = await coverage([ left.id, right.id ]);
+        player.teleport(Position);
+        await Wait(2);
+        await aim(guest, 0.8);
+        await aim(player, 0.2);
+        Check(ray(player).some((hit) => hit.entity.id === left.id) &&
+            ray(guest).some((hit) => hit.entity.id === right.id), "native viewers could not see distinct existing cells");
+        const use = player.interact();
+        await Wait(2);
+        player.stopInteracting();
+        left.remove();
+        right.remove();
+
+        const panel = spawn(WidgetTarget.Panel, 0.5);
+        const two = await coverage([ panel.id ]);
+        Check(two.every(Boolean), `panel did not span gap and outside edges: ${JSON.stringify(two)}`);
+        await aim(player, 0.5, middle + 0.35);
+        const high = ray(player).some((hit) => hit.entity.id === panel.id);
+        panel.setRotation({ x: 0,
+            y: 45 });
+        const rotated = await coverage([ panel.id ]);
+        Check(rotated.every((hit, index) => hit === two[index]), "yaw changed sampled panel coverage");
+        await aim(player, 0.5);
+
+        const item = dimension.spawnEntity("minecraft:armor_stand", { x: 0.5,
+            y: -60,
+            z: 3.5 });
+        actors.push(item);
+        const order = ray(player).map((hit) => hit.entity.typeId);
+        Check(order.indexOf(panel.typeId) === 0 && order.includes(item.typeId),
+            "the panel did not precede an ordinary entity along the same ray");
+        obstruction.setType("minecraft:stone");
+        const blocked = !ray(player).some((hit) => hit.entity.id === panel.id);
+        const unoccluded = ray(player, true).some((hit) => hit.entity.id === panel.id);
+        Check(blocked && unoccluded, "front-block occlusion did not fence the entity ray");
+        obstruction.setType("minecraft:lever");
+        const blockUse = player.interactWithBlock(obstruction.location, Direction.North);
+        await Wait(2);
+        player.stopInteracting();
+        return { Points: points,
+            RegionCoverage: one,
+            ObliqueRegionCoverage: oblique,
+            PanelCoverage: two,
+            RotatedPanelCoverage: rotated,
+            PanelAboveCell: high,
+            SeparateViewerRays: true,
+            BlockOccluded: blocked,
+            EntityOrder: order,
+            EmptyHandUse: use,
+            BlockUse: blockUse,
+            EntityEvents: entityEvents,
+            BlockEvents: blockEvents };
+    }
+    finally
+    {
+        world.beforeEvents.playerInteractWithEntity.unsubscribe(entitySub);
+        world.beforeEvents.playerInteractWithBlock.unsubscribe(blockSub);
+        obstruction.setType("minecraft:air");
+        for (const actor of actors)
+        {
+            if (actor.isValid)
+            {
+                actor.remove();
+            }
+        }
+
+        guest.disconnect();
+    }
+}
+
+/**
+ * Checks the actual behavior entities and confirms that their state changes preserve proxy routing.
+ *
+ * @category Testing
+ * @since 1.0.3
+ */
+async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer, root: Renderer.Root,
+    button: Layout.Item, pointer: Pointer.Tracker, router: Interaction.Router): Promise<void>
+{
+    const view = root.Layout?.Views[0];
+    Check(view, "missing visual actor test view");
+    const position = Layout.Project(view, { X: button.Bounds.X + button.Bounds.Width / 2,
+        Y: button.Bounds.Y + button.Bounds.Height / 2 });
+    const buttonActor = dimension.spawnEntity(WidgetVisualEntity.Button, position);
+    const toggle = dimension.spawnEntity(WidgetVisualEntity.Toggle, { ...position,
+        x: position.x + 1.5 });
+    const proxyId = router.Proxy(player.id)?.id;
+    try
+    {
+        for (const actor of [ buttonActor, toggle ])
+        {
+            Check(actor.getProperty(EntityProperty.Ready) === false, "visual actor was visible before initialization");
+            actor.setRotation({ x: 0,
+                y: 0 });
+            actor.setProperty(EntityProperty.Width, 0.75);
+            actor.setProperty(EntityProperty.Height, 0.5);
+            actor.setProperty(EntityProperty.Ready, true);
+        }
+
+        for (const checked of [ true, false, true ])
+        {
+            buttonActor.setProperty(EntityProperty.Pressed, checked);
+            buttonActor.setProperty(EntityProperty.Hovered, !checked);
+            buttonActor.setProperty(EntityProperty.Disabled, !checked);
+            buttonActor.setProperty(FocusProperty.Local, checked);
+            buttonActor.setProperty(FocusProperty.Depth, 0.002);
+            buttonActor.setProperty(FocusProperty.Reach, 3);
+            toggle.setProperty(EntityProperty.Checked, checked);
+            await Wait(2);
+            Check(toggle.getProperty(EntityProperty.Checked) === checked &&
+                buttonActor.getProperty(EntityProperty.Pressed) === checked &&
+                buttonActor.getProperty(EntityProperty.Hovered) === !checked &&
+                buttonActor.getProperty(EntityProperty.Disabled) === !checked &&
+                buttonActor.getProperty(FocusProperty.Local) === checked &&
+                Math.abs(Number(buttonActor.getProperty(FocusProperty.Depth)) - 0.002) < 0.00001 &&
+                buttonActor.getProperty(FocusProperty.Reach) === 3 &&
+                buttonActor.getProperty(EntityProperty.Width) === 0.75 &&
+                toggle.getProperty(EntityProperty.Height) === 0.5, "visual state failed to synchronize on BDS");
+            Check(pointer.Probe(player)?.Hit.Control?.Id === button.Id && router.Proxy(player.id)?.id === proxyId,
+                "visual actor changed analytic targeting or proxy identity");
+            const hits = player.getEntitiesFromViewDirection({ maxDistance: 3 });
+            Check(hits.some((hit) => hit.entity.id === proxyId) &&
+                !hits.some((hit) => hit.entity.id === buttonActor.id || hit.entity.id === toggle.id),
+            "visual actor intercepted native proxy targeting");
+            Check(Math.hypot(buttonActor.location.x - position.x, buttonActor.location.y - position.y,
+                buttonActor.location.z - position.z) < 0.001, "visual actor drifted");
+        }
+    }
+    finally
+    {
+        buttonActor.remove();
+        toggle.remove();
+    }
+
+    Check(!buttonActor.isValid && !toggle.isValid, "visual actor cleanup left native actors");
 }
 
 /**
@@ -344,6 +561,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         const seenProxy = player.getEntitiesFromViewDirection({ maxDistance: 3 }).some((hit) =>
             hit.entity.id === proxies()[0].id);
         Check(seenProxy, "native entity ray did not hit the proxy");
+        await QualifyVisualActors(dimension, player, privateRoot, button, pointer, router);
         const aimedUse = player.interact();
         await Wait(5);
         player.stopInteracting();
@@ -469,6 +687,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
             DimensionCancellation: true,
             ScrollTrackAndClip: true,
             FrameTabsAndResize: true,
+            VisualActorStateAndNativeRay: true,
             FailedRenderCleanup: true,
             MovementEnabled: movement };
     }
@@ -511,18 +730,34 @@ async function Run(): Promise<void>
     if (saved === undefined)
     {
         const input = await Observe(dimension, player);
+        const stationary = await QualifyStationaryTargets(dimension, player);
         const stale = dimension.spawnEntity(Interaction.ProxyType, Position);
+        const visual = dimension.spawnEntity(WidgetVisualEntity.Toggle, { ...Position,
+            z: Position.z + 1 });
+        visual.setProperty(EntityProperty.Checked, true);
+        visual.setProperty(EntityProperty.Width, 0.75);
+        visual.setProperty(EntityProperty.Height, 0.5);
+        visual.setProperty(EntityProperty.Ready, true);
         world.setDynamicProperty(DynamicProperty.SpatialProxy, stale.id);
         await Wait(10);
-        Check(stale.isValid, "restart sentinel vanished before save");
+        Check(stale.isValid && visual.isValid, "restart sentinel vanished before save");
         console.warn(`${Marker.Evidence} ${JSON.stringify({ Input: input,
-            SavedProxy: stale.id })}`);
+            StationaryTargets: stationary,
+            SavedProxy: stale.id,
+            SavedVisual: visual.id })}`);
         console.warn(Marker.Saved);
         return;
     }
 
     const byType = (): Array<Entity> => dimension.getEntities({ type: Interaction.ProxyType });
+    const visuals = (): Array<Entity> => dimension.getEntities({ type: WidgetVisualEntity.Toggle });
     await Until("saved proxy reload", () => byType().some((entity) => entity.id === saved));
+    await Until("saved visual reload", () => visuals().length === 1);
+    const visual = visuals()[0];
+    Check(visual.getProperty(EntityProperty.Ready) === true && visual.getProperty(EntityProperty.Checked) === true &&
+        visual.getProperty(EntityProperty.Width) === 0.75 && visual.getProperty(EntityProperty.Height) === 0.5,
+    "visual inputs did not survive native save and reload");
+    visual.remove();
     const failures: Array<unknown> = [];
     const { runtime, pointer, router } = Start([], failures);
     try
@@ -541,6 +776,7 @@ async function Run(): Promise<void>
     }
 
     console.warn(`${Marker.Evidence} ${JSON.stringify({ ReloadedProxy: saved,
+        ReloadedVisual: visual.id,
         StartupSweep: true })}`);
     console.warn(Marker.Pass);
 }

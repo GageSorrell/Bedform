@@ -1,0 +1,26 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.bedform_canvas.widget_visual_button": {
+      "arrays": {
+        "textures": {
+          "Array.skins": [
+            "Texture.normal",
+            "Texture.hover",
+            "Texture.pressed",
+            "Texture.disabled"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.skins[q.property('bedform_canvas:widget_disabled') ? 3 : (q.property('bedform_canvas:widget_pressed') ? 2 : ((q.property('bedform_canvas:widget_focus_local') ? v.camera_focus : q.property('bedform_canvas:widget_hovered')) ? 1 : 0))]"
+      ]
+    }
+  }
+}

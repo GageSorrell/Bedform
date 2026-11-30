@@ -1,0 +1,57 @@
+---
+title: Forms and Events
+description: Connect OreUI components to forms and event handlers.
+---
+
+## FormData
+
+Form controls render native inputs, so they work with native `form` elements and `FormData`.
+
+```tsx
+import { Button } from "@bedform/ui/button";
+import { Checkbox } from "@bedform/ui/checkbox";
+import type { FormEvent } from "react";
+
+export function Settings() {
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    console.log(new FormData(event.currentTarget).get("updates"));
+  }
+
+  return (
+    <form onSubmit={save}>
+      <Checkbox name="updates" value="enabled">
+        Receive updates
+      </Checkbox>
+      <Button type="submit">Save</Button>
+      <Button type="reset" color="secondary">
+        Reset
+      </Button>
+    </form>
+  );
+}
+```
+
+## Events
+
+Native events, such as `change` on a checkbox or `toggle` on an accordion, use React's usual handlers. Components with custom events take a typed handler prop:
+
+| Component                                 | Prop           | Detail                    |
+| ----------------------------------------- | -------------- | ------------------------- |
+| [Dropdown](../../controls/dropdown)       | `onChange`     | `OreDropdownChangeDetail` |
+| [Table](../../messages/table)             | `onSort`       | `OreTableSortDetail`      |
+| [Toast](../../messages/toast)             | `onOpenChange` | `boolean`                 |
+| [Tooltip](../../messages/tooltip)         | `onOpenChange` | `boolean`                 |
+
+```tsx
+import type { OreDropdownChangeDetail } from "@bedform/ui";
+import { Dropdown } from "@bedform/ui/dropdown";
+
+function logMode(event: CustomEvent<OreDropdownChangeDetail>) {
+  console.log(event.detail.value);
+}
+
+<Dropdown onChange={logMode}>…</Dropdown>;
+```
+
+Component events bubble through the DOM. Their detail types are exported from `@bedform/ui`.

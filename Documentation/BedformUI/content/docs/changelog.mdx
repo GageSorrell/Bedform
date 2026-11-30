@@ -1,0 +1,58 @@
+---
+title: Changelog
+description: Recent changes and updates to OreUI.
+icon: RotateCcwClock
+---
+
+## 0.x
+
+### 0.1.0
+
+The first release as `@bedform/ui`, a React component library.
+
+#### Changed
+
+- One package, `@bedform/ui`, replaces the core package and the per-framework packages. Each component has its own entry, such as `@bedform/ui/button`, and every component is also exported from `@bedform/ui`.
+- Components import their own styles and fonts, so importing `@bedform/ui/styles.css` is optional.
+- Behavior that needs JavaScript, such as Dropdown, Modal, Table, Toast and Tooltip, runs in small DOM controllers that load with their components. The package has no runtime dependencies besides React.
+
+#### Added
+
+- Launch Button: the main call to action that starts a game or a world.
+- Typography: `Text`, `Body` and a component for each type-ramp preset, with prose, display, label and monospace fonts.
+
+### 0.0.1
+
+#### Added
+
+- Button: add more native arguments, including link, href, target, rel, download props, loading state, prefix/suffix slots
+- Textarea: add textarea component:
+  - based on textfield, but supports multiple lines of content
+  - supports auto complete, text wrap, rows, spellcheck, etc.
+- Slider: add range mode with two arguments: value-start (number) & range (boolean)
+
+### 0.0.0
+
+The first public release.
+
+#### Added
+
+- Basics:
+  - Typography, Colors, Icons
+  - CSS variable override support
+  - TailwindCSS and PandaCSS customization support
+- 26 components:
+  - Layout: Container, Divider
+  - Button: Button, Icon Button, Tab Button
+  - Controls: Checkbox, Dropdown, Radio, Radio Group, Slider, Switch, Textfield, Toggles
+  - Navigation: Navbar, Tab Bar, Scrollbar
+  - Message: Accordion, Card, Modal, Table, Tag, Toast, Tooltip
+  - Loading: Progress Bar, Progress Ring, Spinner
+- [Figma file](https://www.figma.com/@oreui_web).
+- Documentation:
+  - Component storybook demos
+  - LLM support
+
+## Origin
+
+Versions 0.0.0 and 0.0.1 were released by [katorlys/OreUI](https://github.com/katorlys/OreUI) as [`oreui-web`](https://www.npmjs.com/package/oreui-web) and its framework packages. `@bedform/ui` is adapted from them under MPL-2.0.

@@ -12,6 +12,7 @@
 
 import type * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
 import * as C from "../../../Package/Bedform/Source/Spatial/Components.js";
+import * as Latency from "./Latency.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import { Center, Panel, PixelsPerBlock, Practice, StatusPlate, Top } from "./Scene.js";
@@ -95,7 +96,14 @@ function PracticeControls(): ReactElement
 {
     const width = 80;
     const [ count, setCount ] = React.useState(0);
-    const activate = (): void => setCount((previous: number) => previous + 1);
+
+    const activate = (label: string, event: C.Activation): void =>
+    {
+        Latency.Record(event.ViewerId, "callback", { item: event.TargetId,
+            label });
+        setCount((previous: number) => previous + 1);
+    };
+
     return h(C.View, { Dimension,
         PixelsPerBlock,
         Transform: Panel(Practice.X, width, Practice.Top, Practice.Z),
@@ -104,9 +112,9 @@ function PracticeControls(): ReactElement
         Width: width },
     h(C.Text, { TextAlign: "center" }, `Use test: ${count}`),
     h(C.Row, { Gap: 2 }, Labeled("Pause", { Grow: 1,
-        OnActivate: activate,
+        OnActivate: (event: C.Activation) => activate("Pause", event),
         appearance: "pause" }), Labeled("Quit", { Grow: 1,
-        OnActivate: activate,
+        OnActivate: (event: C.Activation) => activate("Quit", event),
         appearance: "disconnect" }))));
 }
 
@@ -132,7 +140,13 @@ function Controls(): ReactElement
     Labeled("+", { OnActivate: () => setCount((value: number) => value + 1),
         Width: 20 })),
     h(C.Toggle, { Checked: lamp,
-        OnChange: (checked: boolean) => setLamp(checked),
+        OnChange: (checked: boolean, event: C.Activation) =>
+        {
+            Latency.Record(event.ViewerId, "callback", { checked,
+                item: event.TargetId,
+                label: "Lamp" });
+            setLamp(checked);
+        },
         Padding: { Bottom: 4,
             Left: 38,
             Right: 4,
