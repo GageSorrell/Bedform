@@ -1,10 +1,13 @@
 # Stationary native Use targets
 
 WidgetDemo starts with the crosshair-following proxy. The alternate modes
-place inert Canvas entities at the committed Pause and Quit controls,
-independently of tracker focus. They record the native Use arrival and an
-interaction-time probe for comparison. Bedform-yur.5 owns authoritative
-routing from a stationary entity to a widget callback.
+place Canvas interaction targets at the committed Pause and Quit controls,
+independently of tracker focus. The server samples the player's view ray
+in the native Use before-event and resolves a widget within that target's
+coverage. A deferred `system.run` rechecks the captured widget and point, so a
+later aim change cannot redirect the callback. Admission uses current
+audience, reach, occlusion, required items, and access policies.
+[Bedrock script scheduling](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/system-run-guide?view=minecraft-bedrock-stable#queuing-work-for-later-in-the-frame)
 
 | Mode | Shape | Coverage |
 | --- | --- | --- |
@@ -42,10 +45,10 @@ qualified.
    last tracker sample and `native-use` row. A native arrival with the prior
    tracker still outside the intended control is the first-Use criterion.
 3. Repeat with `panel`. Compare interior area, gap, top and side edges. The
-   trace includes mode, anchor key, optional committed item, and the
-   read-only `anchor-probe`. Check where the fresh ray lands when a native
-   target is hit near the edge. Treat the rendered camera and server aim as
-   separate observations.
+   trace includes mode, anchor key, optional committed item, the captured
+   `probe`, and any subsequent `route` and `callback`. Check where the ray
+   lands when a native target is hit near the edge. Treat the rendered
+   camera and server aim as separate observations.
 4. Exercise ordinary block and entity Use after placing a block or adding an
    entity within the lane. Verify the `follow` fallback marker and compare
    the `world-block-use` and `world-entity-use` rows. Repeat while drawing

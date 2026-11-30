@@ -142,6 +142,7 @@ export interface Signal<E> {
 export interface InteractEvent {
     readonly player: Player;
     readonly target: Entity;
+    readonly itemStack?: ItemStack;
     cancel: boolean;
 }
 
@@ -268,13 +269,27 @@ export interface ProxyBackend {
 }
 
 /**
+ * The committed source and widget ids covered by a stationary native interaction target.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface NativeTarget {
+    readonly Source: Pointer.Source;
+    readonly Items: ReadonlySet<number>;
+}
+
+/**
  * Router configuration. Pointer is a started tracker over the same sources; the router follows its
  * updates. Items are the initially registered gesture items. Reach limits ordinary (proxy) activation
  * and may depend on the player. HeldItem should match the tracker's held-item reader. Proxies false
- * disables proxy placement, leaving Activate as the only route for ordinary Use. Sweep lists the
+ * disables following proxy placement. Sweep lists the
  * dimensions searched once at startup for stale proxies; an empty list disables it.
  * FollowProxy can suppress the crosshair-following proxy for a sampled hit supplied by another
  * native targeting backend. It leaves the gesture routes and direct activation available.
+ * ResolveTarget maps a stationary native target to its current coverage. Return null for a managed
+ * target that is no longer usable, or undefined for an ordinary entity. The resolver must be
+ * read-only and is called at capture and dispatch.
  *
  * @category Configuration
  * @since 1.0.0
@@ -290,6 +305,7 @@ export interface Configuration {
     readonly FollowProxy?: (state: Pointer.State) => boolean;
     readonly Proxies?: false | ProxyBackend;
     readonly ProxyType?: string;
+    readonly ResolveTarget?: (entity: Entity) => NativeTarget | null | undefined;
     readonly Sweep?: ReadonlyArray<string>;
     readonly OnError?: (error: Error) => void;
 }
@@ -383,6 +399,7 @@ interface Active {
 interface Placement {
     readonly Entity: Entity;
     readonly Dimension: string;
+    Hit: Pointer.Hit;
     Location: Types.Vector;
 }
 
@@ -571,9 +588,9 @@ function Permitted(policies: ReadonlyArray<Types.AccessPolicy>, viewerId: string
  *
  * Ordinary Use: after every tracker update, each player aiming at an eligible control within reach,
  * holding no registered gesture item and not in a gesture gets one proxy entity on the hit point.
- * Using any proxy cancels the native interaction and, in the same tick, revalidates the player with a
- * fresh pointer probe (targeting, occlusion, disabled, distance, required items and admission) and
- * the reach. A valid Use activates the control: OnActivate, then the control's change callback
+ * The native event captures the ray, widget identity and local point within the native target's
+ * committed coverage. Dispatch revalidates that hit from the current eye and reserves admission.
+ * A valid Use activates the control: OnActivate, then the control's change callback
  * (Toggle OnChange with the inverted Checked, Slider OnChange with the value at the hit point, or a
  * ScrollView track's OnScroll), with brief pressed feedback and an observed-Use pointer press. It never
  * reports a release.
@@ -609,7 +626,10 @@ export function Start(configuration: Configuration): Router
         !configuration.Pointer ||
         configuration.Pointer.Disposed ||
         typeof configuration.Pointer.Subscribe !== "function" ||
-        typeof configuration.Pointer.Probe !== "function"
+        typeof configuration.Pointer.Probe !== "function" ||
+        typeof configuration.Pointer.CaptureUse !== "function" ||
+        typeof configuration.Pointer.RevalidateUse !== "function" ||
+        typeof configuration.Pointer.AdmitUse !== "function"
     )
     {
         throw new TypeError("Interaction.Start requires World events, System and a running Pointer tracker.");
@@ -641,9 +661,12 @@ export function Start(configuration: Configuration): Router
         throw new TypeError("Interaction Proxies must be false or a backend with Spawn.");
     }
 
-    if (configuration.FollowProxy !== undefined && typeof configuration.FollowProxy !== "function")
+    for (const key of [ "FollowProxy", "ResolveTarget" ] as const)
     {
-        throw new TypeError("Interaction FollowProxy must be a function.");
+        if (configuration[key] !== undefined && typeof configuration[key] !== "function")
+        {
+            throw new TypeError(`Interaction ${key} must be a function.`);
+        }
     }
 
     const proxyType = configuration.ProxyType ?? ProxyType;
@@ -657,6 +680,7 @@ export function Start(configuration: Configuration): Router
     const registry = new Map<string, number>();
     const gestures = new Map<string, Active>();
     const proxies = new Map<string, Placement>();
+    const pending = new Map<string, Set<Pointer.State>>();
     const presses = new Map<string, Press>();
     const listeners = new Set<(event: Event) => void>();
     const reported = new Set<string>();
@@ -824,8 +848,10 @@ export function Start(configuration: Configuration): Router
         return undefined;
     };
 
-    const press = (source: Pointer.Source, itemId: number, viewerId: string): void =>
+    const press = (hit: Pointer.Hit, viewerId: string): void =>
     {
+        const source = hit.Source;
+        const itemId = hit.Control!.Id;
         const key = `${viewerId}\u0000${itemId}`;
         const existing = presses.get(key);
         if (existing && existing.Source === source)
@@ -844,7 +870,7 @@ export function Start(configuration: Configuration): Router
 
         try
         {
-            tracker.Press(viewerId);
+            tracker.Press(viewerId, hit);
         }
         catch
         {
@@ -853,16 +879,16 @@ export function Start(configuration: Configuration): Router
     };
 
     /* Activates the eligible control of a fresh probe. */
-    const activate = (state: Pointer.State): void =>
+    const activate = (state: Pointer.State, point: Types.LocalPoint = state.Hit.Point): void =>
     {
         const control = state.Hit.Control!;
         const event = eventOf("activate", state.ViewerId, state.Hit.Source, control, state.Hit.Part,
-            { Point: state.Hit.Point });
+            { Point: point });
         const activation = activationOf(event);
-        press(state.Hit.Source, control.Id, state.ViewerId);
+        press(state.Hit, state.ViewerId);
         emit(event);
         call(control.Props, "OnActivate", activation);
-        change(control, state.Hit.Part, state.Hit.Point, activation);
+        change(control, state.Hit.Part, point, activation);
     };
 
     const removeProxy = (viewerId: string): void =>
@@ -1120,6 +1146,7 @@ export function Start(configuration: Configuration): Router
                         current.Location = location;
                     }
 
+                    current.Hit = state.Hit;
                     continue;
                 }
 
@@ -1134,6 +1161,7 @@ export function Start(configuration: Configuration): Router
                 proxies.set(id, {
                     Dimension: player.dimension.id,
                     Entity: entity,
+                    Hit: state.Hit,
                     Location: location
                 });
             }
@@ -1201,22 +1229,38 @@ export function Start(configuration: Configuration): Router
         }
     };
 
-    /* Routes an ordinary Use: a fresh probe, eligibility and reach decide; returns whether it activated. */
-    const use = (player: Player): boolean =>
+    const eligible = (state: Pointer.State | undefined, player: Player): state is Pointer.State =>
+        state?.Eligible === true && state.Hit.Distance <= reach(player);
+
+    const use = (player: Player, state: Pointer.State | undefined, point?: Types.LocalPoint): boolean =>
     {
-        if (closed || !player || player.isValid !== true)
+        if (closed || !eligible(state, player) || !tracker.AdmitUse(state))
         {
             return false;
         }
 
-        const state = tracker.Probe(player);
-        if (!state || !state.Eligible || !state.Hit.Control || state.Hit.Distance > reach(player))
-        {
-            return false;
-        }
-
-        activate(state);
+        activate(state, point);
         return true;
+    };
+
+    const covers = (player: Player, entity: Entity, hit: Pointer.Hit,
+        anchor: NativeTarget | null | undefined): boolean =>
+    {
+        if (!entity.isValid)
+        {
+            return false;
+        }
+
+        if (entity.typeId !== proxyType)
+        {
+            return anchor?.Source === hit.Source && anchor.Items.has(hit.Control!.Id);
+        }
+
+        const proxy = proxies.get(player.id);
+        return proxy !== undefined && proxy.Entity.id === entity.id &&
+            proxy.Dimension === player.dimension.id && proxy.Hit.Source === hit.Source &&
+            proxy.Hit.View.Id === hit.View.Id && proxy.Hit.Control?.Id === hit.Control!.Id &&
+            proxy.Hit.Control.Type === hit.Control!.Type && proxy.Hit.Part === hit.Part;
     };
 
     const startUse = (event: ItemUseEvent): void =>
@@ -1394,6 +1438,24 @@ export function Start(configuration: Configuration): Router
         }
     };
 
+    const deferUse = (callback: () => void): void =>
+    {
+        options.System.run(() =>
+        {
+            if (!closed)
+            {
+                try
+                {
+                    callback();
+                }
+                catch (error)
+                {
+                    report(new Error("Interaction could not route a Use.", { cause: error }));
+                }
+            }
+        });
+    };
+
     const dispose = (): void =>
     {
         if (closed)
@@ -1438,6 +1500,7 @@ export function Start(configuration: Configuration): Router
 
         presses.clear();
         registry.clear();
+        pending.clear();
         listeners.clear();
     };
 
@@ -1455,25 +1518,65 @@ export function Start(configuration: Configuration): Router
         listen(world.beforeEvents.playerInteractWithEntity, (event: InteractEvent) =>
         {
             const target = event.target;
-            if (closed || target?.typeId !== proxyType)
+            if (closed || event.cancel || !target)
+            {
+                return;
+            }
+
+            const following = target.typeId === proxyType;
+            const anchor = following ? undefined : options.ResolveTarget?.(target);
+            if (!following && anchor === undefined)
             {
                 return;
             }
 
             const player = event.player;
-            if (registered(held(player)))
+            if (registered(event.itemStack?.typeId ?? held(player)) || gestures.has(player.id))
             {
                 return;
             }
 
-            /* Native handling is suppressed now; routing runs once the read-only handler returns. */
             event.cancel = true;
-            void Promise.resolve().then(() =>
+            const captured = tracker.CaptureUse(player);
+            if (!eligible(captured, player) || !covers(player, target, captured.Hit, anchor))
             {
-                use(player);
-                discard(target);
-            }).catch((error: unknown) => report(new Error("Interaction could not route a Use.",
-                { cause: error })));
+                if (following)
+                {
+                    deferUse(() => discard(target));
+                }
+
+                return;
+            }
+
+            const viewerId = player.id;
+            const queued = pending.get(viewerId) ?? new Set<Pointer.State>();
+            pending.set(viewerId, queued);
+            queued.add(captured);
+            deferUse(() =>
+            {
+                if (pending.get(viewerId) !== queued || !queued.delete(captured))
+                {
+                    return;
+                }
+
+                if (!queued.size)
+                {
+                    pending.delete(viewerId);
+                }
+
+                const online = players().get(viewerId);
+                if (!online || registered(held(online)) || gestures.has(viewerId))
+                {
+                    return;
+                }
+
+                const state = tracker.RevalidateUse(online, captured);
+                const current = following ? undefined : options.ResolveTarget?.(target);
+                if (state?.Eligible && covers(online, target, state.Hit, current))
+                {
+                    use(online, state, captured.Hit.Point);
+                }
+            });
         });
         listen(world.afterEvents.itemStartUse, startUse);
         listen(world.afterEvents.itemReleaseUse, releaseUse);
@@ -1481,11 +1584,13 @@ export function Start(configuration: Configuration): Router
         listen(world.afterEvents.itemCompleteUse, stopUse);
         listen(world.afterEvents.playerLeave, (event: LeaveEvent) =>
         {
+            pending.delete(event.playerId);
             cancelPlayer(event.playerId, "disconnect");
             removeProxy(event.playerId);
         });
         listen(world.afterEvents.playerDimensionChange, (event: DimensionEvent) =>
         {
+            pending.delete(event.player.id);
             cancelPlayer(event.player.id, "dimension");
             removeProxy(event.player.id);
         });
@@ -1493,6 +1598,7 @@ export function Start(configuration: Configuration): Router
         {
             if (event.deadEntity?.typeId === "minecraft:player")
             {
+                pending.delete(event.deadEntity.id);
                 cancelPlayer(event.deadEntity.id, "death");
                 removeProxy(event.deadEntity.id);
             }
@@ -1533,7 +1639,7 @@ export function Start(configuration: Configuration): Router
         Activate: (player: Player): boolean =>
         {
             check();
-            return use(player);
+            return use(player, tracker.CaptureUse(player));
         },
         Dispose: dispose,
         get Disposed(): boolean

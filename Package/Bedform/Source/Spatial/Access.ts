@@ -42,9 +42,9 @@ export interface ControllerOptions {
 /**
  * A stable, reusable access policy. Pass the same controller object as the Access prop of a widget,
  * control or InputScope; reuse across renders keeps its admitted players. SetMaxPlayers, LockTo and
- * Unlock are staged and take effect on the next input update, never in the middle of one. MaxPlayers
- * and LockedTo report the settings currently in effect; Admitted lists the players admitted by the
- * last update, in admission order.
+ * Unlock are staged for the next pointer update. Ordinary Use checks pending settings at dispatch.
+ * MaxPlayers and LockedTo report the committed settings. Admitted lists the current reservations
+ * in admission order.
  *
  * @category Interface
  * @since 1.0.0
@@ -72,13 +72,16 @@ export interface Request {
 
 /**
  * Per-tracker admission state. Admit returns the ids denied access this update. Admitted reports the
- * players a policy admitted at the last update. Reset forgets every policy's admission history.
+ * players currently admitted to a policy. TryAdmit checks one interaction against the latest
+ * settings and reserves its places until the next pointer update reconciles them. Reset forgets
+ * every policy's admission history.
  *
  * @category Interface
  * @since 1.0.0
  */
 export interface Admission {
     readonly Admit: (requests: Iterable<Request>) => ReadonlySet<string>;
+    readonly TryAdmit: (request: Request, accept?: () => boolean) => boolean;
     readonly Admitted: (policy: AccessPolicy) => ReadonlyArray<string>;
     readonly Reset: () => void;
 }
@@ -275,6 +278,94 @@ export function CreateAdmission(options: AdmissionOptions = {}): Admission
         }
     };
 
+    const allows = (policy: AccessPolicy, id: string): boolean =>
+    {
+        try
+        {
+            return typeof policy.Allows !== "function" || policy.Allows(id) === true;
+        }
+        catch (error)
+        {
+            report(new Error(`Access predicate failed for ${id}.`, { cause: error }));
+            return false;
+        }
+    };
+
+    const limitOf = (maximum: number | undefined): number =>
+        maximum === undefined || !Number.isFinite(maximum) ? Infinity : Math.max(0, maximum);
+
+    const settingsOf = (policy: AccessPolicy): AccessPolicy | Settings =>
+    {
+        const state = Controllers.get(policy);
+        return state?.Staged ?? state?.Current ?? policy;
+    };
+
+    const tryAdmit = ({ ViewerId: id, Policies }: Request, accept?: () => boolean): boolean =>
+    {
+        const policies = [ ...new Set(Policies) ];
+        const available = (policy: AccessPolicy): boolean =>
+        {
+            const settings = settingsOf(policy);
+            const lock = settings.LockedTo;
+            const limit = limitOf(settings.MaxPlayers);
+            if (lock !== undefined && lock !== id)
+            {
+                return false;
+            }
+
+            const slot = slots.get(policy);
+            const seated = (slot?.Admitted ?? []).filter(
+                (viewer: string) => lock === undefined || viewer === lock
+            );
+            const place = seated.indexOf(id);
+            if (place !== -1)
+            {
+                return place < limit;
+            }
+
+            // A pending increase must not let a new click jump a viewer already waiting.
+            const arrival = slot?.Arrivals.get(id) ?? update + 1;
+            const ahead = lock === undefined
+                ? [ ...(slot?.Arrivals ?? []) ].filter(
+                    ([ viewer, since ]: [string, number]) => !seated.includes(viewer) &&
+                        (since < arrival || (since === arrival && viewer < id))
+                ).length
+                : 0;
+            return seated.length + ahead < limit;
+        };
+
+        if (!policies.every((policy: AccessPolicy) => allows(policy, id) && available(policy)) ||
+            (accept && !accept()) || !policies.every(available))
+        {
+            return false;
+        }
+
+        // Commit only after every gate accepts, preserving the seats held by the latest sample.
+        for (const policy of policies)
+        {
+            const slot = slots.get(policy) ?? {
+                Admitted: [],
+                Arrivals: new Map<string, number>()
+            };
+            slots.set(policy, slot);
+            const lock = settingsOf(policy).LockedTo;
+            if (lock !== undefined)
+            {
+                slot.Admitted = slot.Admitted.filter((viewer: string) => viewer === lock);
+            }
+
+            if (!slot.Admitted.includes(id))
+            {
+                slot.Admitted.push(id);
+                slot.Arrivals.set(id, slot.Arrivals.get(id) ?? update + 1);
+            }
+
+            publish(policy, slot.Admitted);
+        }
+
+        return true;
+    };
+
     const admit = (input: Iterable<Request>): ReadonlySet<string> =>
     {
         update++;
@@ -324,22 +415,7 @@ export function CreateAdmission(options: AdmissionOptions = {}): Admission
                     continue;
                 }
 
-                let allowed = true;
-                if (typeof policy.Allows === "function")
-                {
-                    try
-                    {
-                        allowed = policy.Allows(request.ViewerId) === true;
-                    }
-                    catch (error)
-                    {
-                        report(new Error(`Access predicate failed for ${request.ViewerId}.`,
-                            { cause: error }));
-                        allowed = false;
-                    }
-                }
-
-                if (allowed)
+                if (allows(policy, request.ViewerId))
                 {
                     asking.push(request.ViewerId);
                 }
@@ -372,8 +448,7 @@ export function CreateAdmission(options: AdmissionOptions = {}): Admission
             }
 
             const permitted = (id: string): boolean => present.has(id) && (lock === undefined || id === lock);
-            const limit =
-                maximum === undefined || !Number.isFinite(maximum) ? Infinity : Math.max(0, maximum);
+            const limit = limitOf(maximum);
             const admitted = slot.Admitted.filter(permitted).slice(0, limit);
             const waiting = asking
                 .filter((id: string) => permitted(id) && !admitted.includes(id))
@@ -426,6 +501,7 @@ export function CreateAdmission(options: AdmissionOptions = {}): Admission
             }
 
             slots.clear();
-        }
+        },
+        TryAdmit: tryAdmit
     });
 }

@@ -22,7 +22,7 @@ const seat = Spatial.Access.CreateController({ MaxPlayers: 1 });
 seat.SetMaxPlayers(2);    // takes effect on the next input update
 seat.LockTo(player);      // a player, or a player id
 seat.Unlock();
-seat.Admitted;            // ids admitted by the last update, in admission order
+seat.Admitted;            // current reservations, in admission order
 ```
 
 - **Placement.** Pass a controller as the `Access` prop of any widget, control or
@@ -45,6 +45,11 @@ a `LockedTo` that is not a nonempty string, a noninteger `MaxPlayers` and a
 non-function `Allows`.
 
 ## Admission rules
+
+Ordinary Use checks the captured control's ancestor policies, including pending
+lock and limit changes, and reserves seats across the full policy chain before
+dispatch. An accepted Use preserves sampled seats and queue order. The next
+tracker update reconciles its reservation with the current pointer requests.
 
 Each update, the tracker asks for admission for every player whose ray hits a
 widget surface and who is not already denied as `"disabled"`, `"distance"` or
@@ -82,7 +87,9 @@ reads these denials: it cancels the gestures of players who lose access.
 
 `CreateAdmission({ OnError })` returns the engine that the tracker uses. Its
 `Admit(requests)` takes `{ ViewerId, Policies }` requests, with policies ordered
-ancestors first, and returns the ids denied for that update. `Admitted(policy)`
-and `Reset()` expose and clear its history. `IsController` identifies
+ancestors first, and returns the ids denied for that update. `TryAdmit(request)`
+checks and reserves places for a single Use. `Admitted(policy)` and `Reset()`
+expose and clear its history. `IsController` identifies
 controllers. The tracker's optional `Admit` hook still runs after built-in
-admission, for interactive candidates that remain eligible.
+admission, with the eligible candidates for a pointer update or the single
+candidate for an ordinary Use.

@@ -59,7 +59,7 @@ hits and misses, and report the number of usable trials per condition.
 | --- | --- |
 | `tracker` | Changed focus, eligibility or proxy identity after the tracker pass. An absent target is logged as `null`. |
 | `native-use` | Arrival of the proxy before-event, the entity hit, the viewer's current proxy, and the last completed tracker sample and its tick. |
-| `probe` | Target and eligibility from the fresh ray the router actually uses. A probe can also occur during diagnostic or held-item input. |
+| `probe` | Target and geometric eligibility from the server ray captured in the native Use before-event. Held-item probes use sampled admission. |
 | `route` | Router activation announcement, including the resolved item ID, before the application callback. |
 | `callback` | Entry to the named Pause, Quit or Lamp callback, before the React state update. |
 | `particle-submit` | Changed hover, press or normalized toggle pose sent in a per-viewer emission. `delivered` means BDS accepted the complete particle batch for that view. |

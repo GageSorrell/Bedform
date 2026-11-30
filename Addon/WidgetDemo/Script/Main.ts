@@ -217,8 +217,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWith
             item: anchor?.Item ?? null,
             mode: type === WidgetTarget.Cell.Type ? "region" : "panel"
         });
-        const fresh = Tracker.Probe(event.player as unknown as Pointer.Player);
-        Latency.Record(viewer, "anchor-probe", { target: Latency.Target(fresh) });
     }
     else
     {
@@ -239,6 +237,16 @@ const Router = Interaction.Start({
     Items: [ Item.Bow ],
     OnError: (error: Error): void => Report("interaction", error),
     Pointer: { ...Tracker,
+        CaptureUse: (player: Pointer.Player): Pointer.State | undefined =>
+        {
+            const state = Tracker.CaptureUse(player);
+            if (Latency.Active(player.id))
+            {
+                Latency.Record(player.id, "probe", { target: Latency.Target(state) });
+            }
+
+            return state;
+        },
         get Disposed(): boolean
         {
             return Tracker.Disposed;
@@ -253,6 +261,17 @@ const Router = Interaction.Start({
 
             return state;
         } },
+    ResolveTarget: (entity: Interaction.Entity): Interaction.NativeTarget | null | undefined =>
+    {
+        if (!TargetTypes.includes(entity.typeId))
+        {
+            return undefined;
+        }
+
+        const anchor = Anchors?.Find(Shared.Layout, entity.id);
+        return anchor ? { Items: anchor.Items,
+            Source: Shared } : null;
+    },
     System: system,
     World: world as unknown as Interaction.World
 });

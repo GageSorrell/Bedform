@@ -5,8 +5,8 @@ control events for spatial widgets. It follows a started
 [pointer tracker](spatial-pointer.md) and handles two input routes:
 
 - **Ordinary Use.** The router places an invisible interaction proxy entity where
-  the player's crosshair meets an eligible control. Using the proxy activates
-  the control.
+  the player's crosshair meets an eligible control. A backend can also provide
+  stationary native targets tied to committed layout.
 - **Registered gesture items.** Items you register drive held gestures through
   their real native item-use start and release events. No proxy is involved.
 
@@ -81,28 +81,36 @@ collision box is centred on the hit point, moved 0.05 blocks toward the eye. It
 is teleported only when the hit point moves more than 0.01 blocks. It is
 removed when the conditions stop holding, when the player leaves or changes
 dimension, and when the router is disposed. A `Proxies` backend can replace
-native spawning; `Proxies: false` disables proxies.
+native spawning. `Proxies: false` disables following proxy placement.
 
-Using any proxy works as follows:
+A native Use of a managed target works as follows:
 
-1. The router cancels the native interaction.
-2. It routes the Use in the same tick, after the read-only before-event handler
-   returns.
-3. It revalidates the player with `Pointer.Tracker.Probe`: a fresh ray, occlusion,
-   disabled controls, maximum distance, required items and admission. It also
-   checks reach again. The proxy alone is never trusted.
+1. The before-event handler cancels native handling and captures the server's
+   current view ray. The hit must match the viewer's following proxy or be
+   inside the stationary target's declared widget coverage.
+2. After the handler returns, the router checks the captured point from the
+   player's current eye against committed layout, audience, reach, occlusion,
+   disabled state and required items. Aim changes cannot redirect the Use.
+3. Admission checks current policies and reserves any required seats before
+   dispatch. An eligible stationary target can receive a first Use before an
+   earlier tracker sample has hovered it.
 4. A valid Use calls `OnActivate`, then the control's change callback:
    - `Toggle`: `OnChange` with the inverted `Checked`;
    - `Slider`: `OnChange` with the value at the hit point (click-to-set);
    - ScrollView track: `OnScroll` with the offset at the hit point.
-5. The router reports the control as pressed for `PressTicks` updates (default 4)
-   and shows an observed Use on the pointer line.
+5. The router reports the activated control as pressed for `PressTicks` updates
+   (default 4). The pointer line shows an observed Use while aiming at that control.
 
 Ordinary Use never reports a release, because the native event provides none.
 
-`Router.Activate(player)` routes an ordinary Use directly, with the same
-revalidation. A proxy that the router does not own (for example, one left by an
-earlier session) is removed after it is used. At startup the router also sweeps
+`ResolveTarget` recognizes stationary entities and returns their source and
+covered widget IDs. Return `null` for a stale managed target and `undefined`
+for an ordinary entity. `FollowProxy` can suppress the following proxy for a
+widget covered by a stationary target.
+
+`Router.Activate(player)` routes an ordinary Use immediately using the current
+ray and the same admission rules. An untracked following proxy is removed
+when used without dispatching a callback. At startup the router also sweeps
 the overworld, nether and end for such proxies; the `Sweep` option changes or
 disables this.
 

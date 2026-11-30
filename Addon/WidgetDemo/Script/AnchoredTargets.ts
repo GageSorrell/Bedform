@@ -31,6 +31,7 @@ export type Mode = "region" | "panel";
 export interface Target {
     readonly Key: string;
     readonly Item?: number;
+    readonly Items: ReadonlySet<number>;
     readonly Position: Vector;
     readonly Mode: Mode;
 }
@@ -139,7 +140,8 @@ export function Build(layout: Layout.Result, ids: ReadonlySet<number>, mode: Mod
             return undefined;
         }
 
-        targets.push({ Key: "panel",
+        targets.push({ Items: ids,
+            Key: "panel",
             Mode: mode,
             Position: position((left + right) / 2, (top + bottom) / 2) });
     }
@@ -150,6 +152,7 @@ export function Build(layout: Layout.Result, ids: ReadonlySet<number>, mode: Mod
             const box = item.Bounds;
             const xs = Centers(box.X, box.Width, W);
             const ys = Centers(box.Y, box.Height, H);
+            const coverage = new Set([ item.Id ]);
             if (!xs.length || !ys.length || xs.length * ys.length > 32)
             {
                 return undefined;
@@ -160,6 +163,7 @@ export function Build(layout: Layout.Result, ids: ReadonlySet<number>, mode: Mod
                 for (const [ j, Y ] of ys.entries())
                 {
                     targets.push({ Item: item.Id,
+                        Items: coverage,
                         Key: `${item.Id}/${i}/${j}`,
                         Mode: mode,
                         Position: position(X, Y) });

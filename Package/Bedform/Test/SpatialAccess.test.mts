@@ -238,6 +238,35 @@ test("nested policies apply ancestors first and count only players they admit", 
     assert.ok(result.has("x"));
 });
 
+test("fresh Use preserves queue order and reserves the full policy chain atomically", () =>
+{
+    const parent = Access.CreateController({ MaxPlayers: 1 });
+    const child = Access.CreateController({ MaxPlayers: 1 });
+    const engine = Access.CreateAdmission();
+    engine.Admit(Ask([ "p", "q" ], parent));
+
+    assert.equal(engine.TryAdmit(Ask([ "a" ], parent)[0]!), false, "a click cannot displace a seat");
+    parent.SetMaxPlayers(2);
+    assert.equal(engine.TryAdmit(Ask([ "a" ], parent)[0]!), false, "a click cannot jump a waiting viewer");
+    assert.equal(engine.TryAdmit(Ask([ "q" ], parent, { Allows: () => false })[0]!), false);
+    assert.equal(engine.TryAdmit(Ask([ "q" ], parent, child)[0]!, () => false), false);
+    assert.deepEqual(parent.Admitted, [ "p" ]);
+    assert.deepEqual(child.Admitted, []);
+    assert.equal(engine.TryAdmit(Ask([ "q" ], parent, child)[0]!), true);
+    assert.deepEqual(parent.Admitted, [ "p", "q" ]);
+    assert.deepEqual(child.Admitted, [ "q" ]);
+    assert.equal(engine.TryAdmit(Ask([ "p" ], parent, child)[0]!), false);
+    assert.equal(engine.TryAdmit(Ask([ "q" ], parent, child)[0]!), true, "a viewer occupies one seat");
+
+    parent.LockTo("a");
+    assert.equal(engine.TryAdmit(Ask([ "q" ], parent)[0]!), false, "a staged lock denies an existing holder");
+    assert.equal(engine.TryAdmit(Ask([ "a" ], parent)[0]!), true);
+    assert.deepEqual(parent.Admitted, [ "a" ]);
+    engine.Admit(Ask([ "a", "q" ], parent));
+    assert.deepEqual(parent.Admitted, [ "a" ]);
+    assert.deepEqual(child.Admitted, []);
+});
+
 test("plain policies support limits, locks and predicates; predicate failures deny", () =>
 {
     const errors: Array<Error> = [];

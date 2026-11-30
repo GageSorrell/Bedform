@@ -55,14 +55,20 @@ Each tick, the tracker does the following for every valid online player:
 themselves use it. `Get(id)` and `All()` return the latest frozen states. A
 player has a state only while a widget surface is hit.
 
-`Probe(player)` revalidates one player immediately, as native interactions
-require. It casts a fresh ray against the current sources with occlusion and
+`Probe(player)` revalidates the player for a registered-item gesture. It casts
+a fresh ray against the current sources with occlusion and
 resolves the disabled, distance and item denials from the current held item. It
 draws nothing and does not run admission. A target governed by access policies
 (or by the `Admit` hook) is eligible only if the last update admitted the player
 to that same target; a newly aimed governed target fails closed until the next
 update. `Ray(player)` returns the current view ray, and `Sources()` the sources
 read by the last update.
+
+Ordinary Use calls `CaptureUse(player)` to get the hit and local point from the
+native before-event, then `RevalidateUse(player, captured)` to check that point
+from the player's current eye. `AdmitUse(state)` checks the current access
+policies and reserves capacity for one dispatch. These calls leave the
+latest sampled hover state alone.
 
 `Renderer.Root.Audience` lists the ids of viewers that currently hold a
 presentation lease for the root. A root is therefore targetable only by the

@@ -283,6 +283,7 @@ class Source implements Pointer.Source
 class Native implements Interaction.World
 {
     Players: Array<Player> = [];
+    readonly Runs: Array<() => void> = [];
     readonly Dimensions = new Map<string, Dimension>([ [ World, new Dimension(World) ] ]);
     readonly beforeEvents = { playerInteractWithEntity: new Signal<Interaction.InteractEvent>() };
     readonly afterEvents = {
@@ -328,13 +329,19 @@ class Native implements Interaction.World
     }
 
     /* Fires a native Use of an entity and lets the deferred routing run; returns the cancel flag. */
-    async Use(player: Player, target: Interaction.Entity): Promise<boolean>
+    async Use(player: Player, target: Interaction.Entity, beforeDispatch?: () => void): Promise<boolean>
     {
         const event = { player,
             target,
             cancel: false };
         this.beforeEvents.playerInteractWithEntity.Fire(event);
+        beforeDispatch?.();
         await new Promise<void>((resolve) => setImmediate(resolve));
+        for (const callback of this.Runs.splice(0))
+        {
+            callback();
+        }
+
         return event.cancel;
     }
 }
@@ -353,7 +360,6 @@ function Setup(
 {
     const native = new Native();
     const errors: Array<Error> = [];
-    const runs: Array<() => void> = [];
     const read = typeof sources === "function" ? sources : () => sources;
     const tracker = Pointer.Start({
         World: native,
@@ -368,7 +374,7 @@ function Setup(
     });
     const router = Interaction.Start({
         World: native,
-        System: { run: (callback) => runs.push(callback),
+        System: { run: (callback) => native.Runs.push(callback),
             clearRun: () => undefined },
         Pointer: tracker,
         Items: [ Wand ],
@@ -380,7 +386,7 @@ function Setup(
         Tracker: tracker,
         Router: router,
         Errors: errors,
-        Runs: runs,
+        Runs: native.Runs,
         Step: (count = 1) =>
         {
             for (let index = 0; index < count; index++)
@@ -596,7 +602,7 @@ test("proxy Use revalidates targeting, reach and access, suppresses native handl
             y: 0,
             z: 0 });
         assert.equal(await run.Native.Use(p, stale), true);
-        assert.equal(spy.Names().length, 2, "any proxy routes a revalidated Use");
+        assert.equal(spy.Names().length, 1, "an untracked proxy cannot route a Use");
         assert.equal(stale.isValid, false, "untracked proxies are removed after use");
 
         const other = new Entity("other", "minecraft:pig", { x: 0,
@@ -606,10 +612,176 @@ test("proxy Use revalidates targeting, reach and access, suppresses native handl
         p.Held = Wand;
         assert.equal(await run.Native.Use(p, run.Router.Proxy("p") ?? stale), false,
             "a registered gesture item is not intercepted by proxies");
-        assert.equal(spy.Names().length, 2);
+        assert.equal(spy.Names().length, 1);
         run.Router.Dispose();
         run.Tracker.Dispose();
     });
+
+test("stationary Use captures the widget and local point independently of sampled hover", async () =>
+{
+    const spy = Spy();
+    const seat = Access.CreateController({ MaxPlayers: 1 });
+    const governed = N(Kind.Button, { Width: 32,
+        Height: 16,
+        Access: seat,
+        ...spy.Props });
+    const open = N(Kind.Button, { Width: 32,
+        Height: 16,
+        ...spy.Props });
+    const source = new Source([ V([ N(Kind.Row, { Gap: 8 }, [ governed, open ]) ]) ], [ "p", "q" ]);
+    const run = Setup([ source ], {
+        Proxies: false,
+        ResolveTarget: (entity) => entity.typeId !== "test:anchor" ? undefined : {
+            Source: source,
+            Items: new Set(entity.id === "cell" ? [ governed.Id ] : [ governed.Id, open.Id ])
+        }
+    });
+    const panel = new Entity("panel", "test:anchor", source.At(governed).Origin);
+    const cell = new Entity("cell", "test:anchor", panel.Location);
+    const outside = Aim(source.View, { X: 500,
+        Y: 500 });
+    const p = run.Native.Join("p", outside);
+    const q = run.Native.Join("q", outside);
+    run.Step();
+    p.Ray = source.At(governed, "content", -5);
+    q.Ray = source.At(governed);
+    assert.equal(run.Tracker.Probe(p)?.Denial, "access",
+        "the gesture probe still requires sampled admission");
+
+    await Promise.all([
+        run.Native.Use(p, panel, () =>
+        {
+            assert.deepEqual(spy.Names(), [], "the read-only event never dispatches callbacks");
+            p.Ray = source.At(open);
+        }),
+        run.Native.Use(q, panel)
+    ]);
+    assert.deepEqual(spy.Names(), [ "activate" ], "the first Use reserves the seat before the next Use");
+    assert.equal(spy.Calls[0]!.Event.TargetId, governed.Id);
+    Near(spy.Calls[0]!.Event.Point!.X, source.Item(governed).Bounds.X + 11);
+    assert.deepEqual(seat.Admitted, [ "p" ]);
+    assert.equal(run.Tracker.Get("p"), undefined, "admission leaves sampled hover alone");
+    assert.deepEqual(run.Router.Pressed(source, governed.Id), [ "p" ]);
+    run.Step();
+    assert.equal(run.Tracker.Get("p")?.Hit.Control?.Id, open.Id);
+    assert.equal(run.Tracker.Get("p")?.Input.Use, false, "press feedback stays on the captured control");
+    assert.deepEqual(seat.Admitted, [ "q" ], "the next sample admits the viewer who stayed on target");
+
+    assert.equal(await run.Native.Use(p, cell), true);
+    assert.deepEqual(spy.Names(), [ "activate" ], "a cell cannot route its neighbour");
+    p.Ray = outside;
+    run.Step();
+    p.Ray = source.At(open);
+    assert.equal(await run.Native.Use(p, panel), true);
+    assert.equal(spy.Calls[1]!.Event.TargetId, open.Id, "the first ungoverned Use also works");
+    run.Router.Dispose();
+    run.Tracker.Dispose();
+});
+
+test("stationary Use revalidates current target, viewer, world and item before dispatch", async () =>
+{
+    const spy = Spy();
+    const seat = Access.CreateController();
+    const button = N(Kind.Button, { Width: 32,
+        Height: 16,
+        Access: seat,
+        RequiredItem: "test:key",
+        ...spy.Props });
+    const scroll = N(Kind.ScrollView, { Width: 50,
+        Height: 20 }, [ button ]);
+    const source = new Source([ V([ scroll ]) ], [ "p" ]);
+    let blocked = false;
+    let stale = false;
+    const run = Setup([ source ], {
+        Proxies: false,
+        ResolveTarget: (entity) => entity.typeId !== "test:anchor" ? undefined : stale ? null : {
+            Source: source,
+            Items: new Set([ button.Id ])
+        }
+    }, { Occlusion: () => blocked ? 1 : undefined });
+    const original = button.Props;
+    const p = run.Native.Join("p", source.At(button));
+    const anchor = new Entity("panel", "test:anchor", p.Ray.Origin);
+    const denied = async (change: () => void, reason: string) =>
+    {
+        assert.equal(await run.Native.Use(p, anchor, change), true);
+        assert.deepEqual(spy.Names(), [], reason);
+        assert.deepEqual(seat.Admitted, [], "a rejected Use does not reserve a seat");
+        anchor.isValid = true;
+        stale = blocked = false;
+        p.Held = "test:key";
+        Mutable(button).Props = original;
+        Mutable(scroll).Children = [ button ];
+        source.Audience = [ "p" ];
+        source.Recompute();
+        p.Ray = source.At(button);
+    };
+
+    await denied(() => undefined, "the required item must be held at capture");
+    const outsider = run.Native.Join("q", p.Ray);
+    outsider.Held = "test:key";
+    assert.equal(await run.Native.Use(outsider, anchor), true);
+    assert.deepEqual(spy.Names(), [], "a viewer outside the audience cannot capture the control");
+    await denied(() =>
+    {
+        p.Held = undefined;
+    }, "the required item must still be held at dispatch");
+    await denied(() =>
+    {
+        Mutable(button).Props = { ...original,
+            Disabled: true };
+        source.Recompute();
+    }, "disabled since capture");
+    await denied(() =>
+    {
+        Mutable(button).Props = { ...original,
+            Visible: false };
+        source.Recompute();
+    }, "hidden since capture");
+    await denied(() =>
+    {
+        Mutable(scroll).Children = [];
+        source.Recompute();
+    }, "removed since capture");
+    await denied(() =>
+    {
+        Mutable(scroll).Children = [ N(Kind.Panel, { Width: 32,
+            Height: 60 }), button ];
+        source.Recompute();
+    }, "clipped out since capture");
+    await denied(() =>
+    {
+        source.Audience = [];
+    }, "audience lost since capture");
+    await denied(() =>
+    {
+        blocked = true;
+    }, "occluded since capture");
+    await denied(() =>
+    {
+        p.Ray = source.At(button, "content", 0, 0, 4);
+    }, "out of native reach since capture");
+    await denied(() =>
+    {
+        anchor.isValid = false;
+    }, "invalid native actor");
+    await denied(() =>
+    {
+        stale = true;
+    }, "unregistered native actor");
+    await denied(() =>
+    {
+        seat.LockTo("q");
+    }, "staged lock since capture");
+    seat.Unlock();
+    assert.equal(await run.Native.Use(p, anchor), true);
+    assert.deepEqual(spy.Names(), [ "activate" ]);
+    p.Held = Wand;
+    assert.equal(await run.Native.Use(p, anchor), false, "the gesture item owns this action");
+    assert.deepEqual(spy.Names(), [ "activate" ]);
+    run.Router.Dispose();
+    run.Tracker.Dispose();
+});
 
 test("controls need no item by default; control and ancestor RequiredItem restrict reactively", () =>
 {
@@ -1209,7 +1381,7 @@ test("router validation, registration counting, listeners, stale-proxy sweeps an
         y: 2,
         z: 3 });
     assert.equal(run.Runs.length, 1, "the stale-proxy sweep is deferred");
-    run.Runs[0]!();
+    run.Runs.shift()!();
     assert.equal(leftover.isValid, false, "stale proxies from an earlier session are removed");
     assert.equal(unrelated.isValid, true);
 
