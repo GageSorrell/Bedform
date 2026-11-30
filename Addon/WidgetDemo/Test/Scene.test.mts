@@ -755,6 +755,11 @@ test("the built packs depend on BedformCanvas and the bundle imports only the se
     const clientFile = await readFile(path.join(packs.Resource, "entity/panel_quad.entity.json"), "utf8");
     const client = JSON.parse(clientFile)["minecraft:client_entity"].description;
     assert.equal(client.materials.default, "entity_emissive_alpha");
+    const probeFile = path.join(packs.Resource, "animations/item_use_probe.animation.json");
+    const probe = JSON.parse(await readFile(probeFile, "utf8")).animations["animation.widget_demo.item_use_probe"];
+    assert.equal(probe.animation_length, 15);
+    assert.match(probe.bones.head.position[0], /query\.is_using_item/u);
+    assert.match(probe.bones.head.position[1], /query\.item_in_use_duration/u);
     const texture = await readFile(path.join(packs.Resource, "textures/entity/panel_quad.tga"));
     assert.deepEqual(texture.subarray(18), Buffer.alloc(16 * 16 * 4, Buffer.from([ 0xC6, 0xC6, 0xC6, 3 ])));
     for (const suffix of [ OrientedSuffix, OrientedSuffix + DepthSuffix ])

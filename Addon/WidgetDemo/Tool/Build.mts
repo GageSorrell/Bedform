@@ -269,6 +269,20 @@ export async function Build(): Promise<Packs>
     await writeFile(path.join(packs.Resource, "texts/en_US.lang"), lang.join("\n") + "\n");
     await Json(path.join(packs.Resource, "texts/languages.json"), [ "en_US" ]);
     await WritePanelQuad(packs);
+    await Json(path.join(packs.Resource, "animations/item_use_probe.animation.json"), {
+        format_version: "1.8.0",
+        animations: {
+            "animation.widget_demo.item_use_probe": {
+                animation_length: 15,
+                bones: {
+                    head: {
+                        position: [ "query.is_using_item ? 6.0 : 0.0",
+                            "query.item_in_use_duration > 0.0 ? 6.0 : 0.0", 0 ]
+                    }
+                }
+            }
+        }
+    });
     await build({ absWorkingDir: Root,
         alias: { "bedform/Canvas/Surface": path.join(Source, "Canvas/Surface.ts") },
         bundle: true,

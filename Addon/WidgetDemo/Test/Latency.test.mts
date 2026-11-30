@@ -53,3 +53,31 @@ test("trials keep the last completed tick even when unchanged samples and paint 
     assert.equal(rows[3].proxy, "proxy");
     assert.equal(rows[3].target, null);
 });
+
+test("raw charge notifications stay distinct from sampled gesture ownership", (context) =>
+{
+    let tick = 20;
+    Latency.Configure((): number => tick);
+    const warn = context.mock.method(console, "warn", (): void => undefined);
+    Latency.Begin("observer", "bow-cancel");
+    Latency.ItemUse("unarmed", "item-start", "minecraft:bow", 60);
+    Latency.Gesture("observer", null);
+    Latency.ItemUse("observer", "item-start", "minecraft:bow", 60);
+    Latency.Gesture("observer", "minecraft:bow");
+    tick++;
+    Latency.Gesture("observer", "minecraft:bow");
+    Latency.ItemUse("observer", "item-release", "minecraft:bow", 59);
+    Latency.ItemUse("observer", "item-stop", undefined, 59);
+    Latency.Gesture("observer", null);
+    Latency.End("observer", "manual");
+
+    const rows = warn.mock.calls.map(({ arguments: [ line ] }) =>
+        JSON.parse(line.slice(Marker.Latency.length + 1)));
+    assert.deepEqual(rows.slice(1, -1).map((row) => [ row.tick, row.stage, row.item, row.remainingTicks ]), [
+        [ 20, "item-start", "minecraft:bow", 60 ],
+        [ 20, "gesture-sample", "minecraft:bow", undefined ],
+        [ 21, "item-release", "minecraft:bow", 59 ],
+        [ 21, "item-stop", null, 59 ],
+        [ 21, "gesture-sample", null, undefined ]
+    ]);
+});

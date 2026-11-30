@@ -45,6 +45,8 @@ exercise the direct route. A direct activation does not produce a proxy event
 in the console.
 
 For the focus and Use latency trial, see [WidgetDemo latency capture](Documentation/Latency.md).
+For bow hold/release, world Use, Attack and the resource-pack input probe, see
+[WidgetDemo client input qualification](Documentation/ClientInput.md).
 Compare fixed per-control cells and a panel-sized native target using the
 [stationary target trial](Documentation/AnchoredTargets.md).
 

@@ -37,8 +37,15 @@ import type {
     Dimension,
     DimensionLocation,
     Entity,
+    EntityHitBlockAfterEvent,
+    EntityHitEntityAfterEvent,
+    ItemReleaseUseAfterEvent,
+    ItemStartUseAfterEvent,
+    ItemStopUseAfterEvent,
     PlayerDimensionChangeAfterEvent,
+    PlayerInteractWithBlockAfterEvent,
     PlayerInteractWithBlockBeforeEvent,
+    PlayerInteractWithEntityAfterEvent,
     PlayerInteractWithEntityBeforeEvent,
     PlayerSpawnAfterEvent,
     ScriptEventCommandMessageAfterEvent,
@@ -231,6 +238,34 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event: PlayerInteractWithB
         Latency.Record(viewer, "world-block-use", { type: event.block.typeId });
     }
 });
+world.afterEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWithEntityAfterEvent) =>
+{
+    Latency.Record(event.player.id, "entity-use-completed", { type: event.target.typeId });
+});
+world.afterEvents.playerInteractWithBlock.subscribe(({ player, block }: PlayerInteractWithBlockAfterEvent) =>
+{
+    Latency.Record(player.id, "block-use-completed", { type: block.typeId });
+});
+world.afterEvents.entityHitEntity.subscribe(({ damagingEntity, hitEntity }: EntityHitEntityAfterEvent) =>
+{
+    Latency.Record(damagingEntity.id, "entity-hit", { type: hitEntity.typeId });
+});
+world.afterEvents.entityHitBlock.subscribe((event: EntityHitBlockAfterEvent) =>
+{
+    Latency.Record(event.damagingEntity.id, "block-hit", { type: event.hitBlockPermutation.type.id });
+});
+world.afterEvents.itemStartUse.subscribe(({ source, itemStack, useDuration }: ItemStartUseAfterEvent) =>
+{
+    Latency.ItemUse(source.id, "item-start", itemStack.typeId, useDuration);
+});
+world.afterEvents.itemReleaseUse.subscribe(({ source, itemStack, useDuration }: ItemReleaseUseAfterEvent) =>
+{
+    Latency.ItemUse(source.id, "item-release", itemStack?.typeId, useDuration);
+});
+world.afterEvents.itemStopUse.subscribe(({ source, itemStack, useDuration }: ItemStopUseAfterEvent) =>
+{
+    Latency.ItemUse(source.id, "item-stop", itemStack?.typeId, useDuration);
+});
 const Router = Interaction.Start({
     FollowProxy: (state: Pointer.State): boolean => state.Hit.Source !== Shared ||
         state.Hit.Control === undefined || Anchors?.Covers(Shared.Layout, state.Hit.Control.Id) !== true,
@@ -280,6 +315,7 @@ Tracker.Subscribe((states: ReadonlyMap<string, Pointer.State>) =>
     for (const viewer of Latency.Viewers())
     {
         Latency.Sample(viewer, states.get(viewer), Router.Proxy(viewer)?.id ?? null);
+        Latency.Gesture(viewer, Router.Gesture(viewer)?.Item ?? null);
     }
 });
 
@@ -642,6 +678,13 @@ Router.Subscribe((event: Interaction.Event) =>
             part: event.Part,
             viaItem: event.Item ?? null });
     }
+    else if (event.Kind === "useStart" || event.Kind === "useRelease" || event.Kind === "cancel")
+    {
+        Latency.Record(event.ViewerId, "gesture-route", { item: event.TargetId,
+            kind: event.Kind,
+            reason: event.Reason,
+            viaItem: event.Item });
+    }
 
     const player = world.getEntity(event.ViewerId);
     if (player instanceof Player)
@@ -676,6 +719,8 @@ system.afterEvents.scriptEventReceive.subscribe((event: ScriptEventCommandMessag
         else if (/^[a-z0-9-]{1,32}$/u.test(message))
         {
             const trial = Latency.Begin(sourceEntity.id, message);
+            Latency.Record(sourceEntity.id, "input-context", { mode: sourceEntity.inputInfo.lastInputModeUsed,
+                slot: sourceEntity.selectedSlotIndex });
             sourceEntity.onScreenDisplay.setActionBar(`Latency trial ${trial} ${message}`);
         }
         else

@@ -78,6 +78,49 @@ async function Until(label: string, predicate: () => boolean): Promise<void>
 }
 
 /**
+ * Compares a simulated air swing with a directed melee attempt against a disposable target.
+ *
+ * @category Testing
+ * @since 1.0.7
+ */
+async function ObserveAttack(dimension: Dimension, player: SimulatedPlayer): Promise<unknown>
+{
+    const target = dimension.spawnEntity("minecraft:armor_stand", { ...player.location,
+        x: player.location.x + 1 });
+    const hits: Array<string> = [];
+    const entityHit = world.afterEvents.entityHitEntity.subscribe(({ damagingEntity, hitEntity }) =>
+    {
+        if (damagingEntity.id === player.id)
+        {
+            hits.push(hitEntity.typeId);
+        }
+    });
+    try
+    {
+        const head = player.getHeadLocation();
+        player.lookAtLocation({ ...head,
+            y: head.y + 5 });
+        const airAccepted = player.attack();
+        await Wait(12);
+        const airHits = hits.splice(0);
+        const targetAccepted = player.attackEntity(target);
+        await Wait(3);
+        return { AirAccepted: airAccepted,
+            AirHits: airHits,
+            TargetAccepted: targetAccepted,
+            TargetHits: hits };
+    }
+    finally
+    {
+        world.afterEvents.entityHitEntity.unsubscribe(entityHit);
+        if (target.isValid)
+        {
+            target.remove();
+        }
+    }
+}
+
+/**
  * Aims a simulated player at the center of a committed layout item.
  *
  * @category Testing
@@ -483,10 +526,15 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
     const { runtime, pointer, router } = Start(roots, failures);
     const events: Array<Interaction.Event> = [];
     const native: Array<string> = [];
+    const samples: Array<readonly [string, number]> = [];
     const proxyEvents: Array<{ Viewer: string;
         Cancelled: boolean }> = [];
     const activate: Array<string> = [];
-    const release = router.Subscribe((event) => events.push(event));
+    const release = router.Subscribe((event) =>
+    {
+        events.push(event);
+        samples.push([ event.Kind, system.currentTick ]);
+    });
     const used = world.beforeEvents.playerInteractWithEntity.subscribe((event) =>
     {
         if (event.target.typeId === Interaction.ProxyType)
@@ -500,6 +548,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         if (event.source.id === player.id)
         {
             native.push("start");
+            samples.push([ "native-start", system.currentTick ]);
         }
     });
     const stopped = world.afterEvents.itemStopUse.subscribe((event) =>
@@ -507,6 +556,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         if (event.source.id === player.id)
         {
             native.push("stop");
+            samples.push([ "native-stop", system.currentTick ]);
         }
     });
     const released = world.afterEvents.itemReleaseUse.subscribe((event) =>
@@ -514,6 +564,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         if (event.source.id === player.id)
         {
             native.push("release");
+            samples.push([ "native-release", system.currentTick ]);
         }
     });
     const proxies = () => dimension.getEntities({ type: Interaction.ProxyType });
@@ -623,15 +674,24 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         Check(player.setItem(new ItemStack(Bow), 0, true), "could not equip bow");
         await Until("gesture item suppresses proxy", () => proxies().length === 1);
         Check(player.setItem(new ItemStack("minecraft:arrow", 8), 1, false), "could not equip arrows");
+        const startTick = system.currentTick;
+        const bowSample = samples.length;
         const useAccepted = player.useItemInSlot(0);
         await Wait(8);
+        const held = router.Gesture(player.id)?.Item === Bow;
+        const stopTick = system.currentTick;
         const stopItem = player.stopUsingItem()?.typeId;
         await Wait(6);
+        const bowTimeline = samples.slice(bowSample).map(([ label, tick ]) =>
+            [ label, tick - startTick ]);
         console.warn(`CANVAS_NATIVE_STEP SpatialGesture ${JSON.stringify({ Native: native,
             Routed: events.map((event) => event.Kind),
+            Timeline: bowTimeline,
+            HoldObserved: held,
+            StopRequestOffset: stopTick - startTick,
             useAccepted,
             stopItem })}`);
-        Check(native.includes("start") && native.includes("release") &&
+        Check(held && native.includes("start") && native.includes("release") &&
             events.some((event) => event.Kind === "useStart") && events.some((event) => event.Kind === "useRelease"),
         "native held-item start or release did not route through the widget");
         Check(activate.at(-1) === player.id && Number(activate.length) === 2 &&
@@ -666,12 +726,17 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
             "routing disabled native movement");
         await shared.Unmount();
         Check(world.primitiveShapesManager.getShapes().length === 0, "unmount leaked text");
+        const attack = await ObserveAttack(dimension, player);
         await QualifyLayout(dimension, player, roots, { runtime,
             pointer,
             router });
         Check(failures.length === 0, `spatial runtime failures: ${failures.map((failure) =>
             String((failure as Renderer.Failure)?.Cause ?? failure)).join(" | ")}`);
         return { Native: native,
+            BowTimeline: bowTimeline,
+            HoldObserved: held,
+            StopRequestOffset: stopTick - startTick,
+            Attack: attack,
             NativeProxyUse: nativeProxyUse,
             ProxyRayHit: seenProxy,
             ProxyEvents: proxyEvents,

@@ -22,6 +22,7 @@ interface Trial {
     readonly Id: number;
     readonly Name: string;
     readonly Paint: Map<string, string>;
+    GestureItem?: string | null;
     Sequence: number;
     SampleTick?: number;
     SampleKey?: string;
@@ -176,6 +177,35 @@ export function Native(viewer: string, entity: string, proxy: string | null,
         proxy,
         sampleTick: Trials.get(viewer)?.SampleTick ?? null,
         target: Target(state) });
+}
+
+/**
+ * Records raw charge lifecycle events, retaining both the released and stopped notifications.
+ *
+ * @category Logging
+ * @since 1.0.12
+ */
+export function ItemUse(viewer: string, stage: "item-start" | "item-release" | "item-stop",
+    item: string | undefined, remainingTicks: number): void
+{
+    Record(viewer, stage, { item: item ?? null,
+        remainingTicks });
+}
+
+/**
+ * Records the first sampled owned gesture and its first sampled absence.
+ *
+ * @category Logging
+ * @since 1.0.12
+ */
+export function Gesture(viewer: string, item: string | null): void
+{
+    const trial = Trials.get(viewer);
+    if (trial && (trial.GestureItem ?? null) !== item)
+    {
+        trial.GestureItem = item;
+        Record(viewer, "gesture-sample", { item });
+    }
 }
 
 /**
