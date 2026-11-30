@@ -1,0 +1,11 @@
+{
+  "title": "Guides",
+  "description": "Learn how OreUI works with styles, events and accessibility.",
+  "icon": "BookOpen",
+  "pages": [
+    "composition",
+    "styling",
+    "forms-and-events",
+    "state-and-accessibility"
+  ]
+}

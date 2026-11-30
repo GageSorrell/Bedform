@@ -17,12 +17,12 @@ import * as Layout from "../Source/Spatial/Layout.js";
 import * as React from "../Source/Spatial/React/index.js";
 import * as Renderer from "../Source/Spatial/Renderer.js";
 import * as Text from "../Source/Spatial/Text.js";
+import { GlyphWidth, Utf8Bytes } from "../Source/Spatial/Measurement.js";
 import { Canvas } from "../Source/Spatial/Internal/TextMetrics.generated.js";
 import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import type { Node } from "../Source/Spatial/Internal/Surface.js";
 import { Prepare } from "../Source/Spatial/Internal/TextLines.js";
 import { Scene } from "./SpatialRuntimeHarness.mjs";
-import { Utf8Bytes } from "../Source/Spatial/Measurement.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -52,7 +52,8 @@ function N(
  * @category Testing
  * @since 1.0.0
  */
-function Fixture(onCreate?: () => void, onAdd?: () => void, clock?: () => number)
+function Fixture(onCreate?: () => void, onAdd?: () => void, clock?: () => number,
+    resolveColor?: Text.Configuration["ResolveColor"])
 {
     const records: Array<Text.Primitive & { Value: string;
         Location: Text.Location;
@@ -63,6 +64,7 @@ function Fixture(onCreate?: () => void, onAdd?: () => void, clock?: () => number
         isValid: true };
     const factory = Text.CreateSurface({
         Dimension: (id) => id,
+        ResolveColor: resolveColor,
         CreateText: (location, value) =>
         {
             const entry = {
@@ -170,19 +172,17 @@ test("encoded nested runs restore outer colors and retain a single visual line",
         Length: 1,
         Color: "#4D4D4D" } ], { Color: "#4D4D4D" });
     assert.equal(lines.length, 1);
-    assert.match(lines[0].Encoded, /a§cb§rc/u);
-    assert.equal(lines[0].Encoded.codePointAt(0), Canvas.Switch);
-    assert.equal(lines[0].PaddedWidth % 2, 0);
+    assert.equal(lines[0].Encoded, "\u2065a§cb§rc\u2065");
     assert.throws(() => Prepare("x", [ { Id: 1,
         Start: 0,
         Length: 1,
         Color: "#FFFFFF80" } ], {}), /alpha/u);
 });
 
-test("wrapping counts final code, switch and padding bytes and never splits supplementary characters", () =>
+test("wrapping counts final formatting and switch bytes and never splits supplementary characters", () =>
 {
     const boundary = Prepare("a".repeat(126), [], {});
-    assert.deepEqual(boundary.map((line) => line.Value.length), [ 125, 1 ]);
+    assert.deepEqual(boundary.map((line) => line.Value.length), [ 122, 4 ]);
     assert.equal(Utf8Bytes(boundary[0].Encoded), 128);
     for (const source of [ "a".repeat(500), "😀".repeat(100), "§c" + "界".repeat(100), "a\n\nb" ])
     {
@@ -190,7 +190,6 @@ test("wrapping counts final code, switch and padding bytes and never splits supp
         assert.equal(lines.map((line) => line.Value).join(""), source.replaceAll("\n", ""));
         assert.ok(lines.every((line) => Utf8Bytes(line.Encoded) <= 128));
         assert.ok(lines.every((line) => !/[\uD800-\uDBFF]$/u.test(line.Value)));
-        assert.ok(lines.every((line) => line.PaddedWidth % 2 === 0));
     }
 
     const wrapped = Prepare("§c" + "界".repeat(100), [], {});
@@ -210,23 +209,217 @@ test("wrapping counts final code, switch and padding bytes and never splits supp
     assert.throws(() => Prepare("x", [], { Measure: () => NaN }), /finite/u);
 });
 
+test("spatial Text transmits only authored ink for both Mojangles and Legacy labels", () =>
+{
+    const labels = [ "Controls", "Count 0", "Lamp off", "+", "Level 50%", "Near only", "Scroll" ];
+    const text = labels.join("\n");
+    const switchCell = "\u2065";
+    const mojangles = Prepare(text, [], {});
+    assert.deepEqual(mojangles.map((line) => line.Encoded),
+        labels.map((label) => switchCell + label + switchCell));
+    assert.ok(mojangles.some((line) => line.PaddedWidth % 2 !== 0));
+    assert.deepEqual(Prepare(text, [], { Font: C.TextFont.Legacy }).map((line) => line.Encoded), labels);
+});
+
+test("Mojangles switches only large-font lines and Legacy scopes select measured font and pitch", () =>
+{
+    assert.ok(Object.isFrozen(C.TextFont));
+    assert.equal(C.TextFont, Text.TextFont);
+    const source = "AA\n界A\nAA";
+    const fine = Prepare(source, [], {});
+    assert.deepEqual(fine.map((line) => line.PrefixWidth), [ 9, 0, 9 ]);
+    assert.equal(fine[0].Encoded, "\u2065AA\u2065");
+    assert.equal(fine[1].Encoded.codePointAt(0), "界".codePointAt(0));
+    const mixed = String.fromCodePoint(Canvas.Switch) + "AA";
+    assert.equal(Prepare(mixed, [], {})[0].Encoded, `\u2065${mixed}\u2065`);
+
+    const legacy = Prepare(source, [], { Font: C.TextFont.Legacy,
+        LineGap: 1 });
+    assert.deepEqual(legacy.map((line) => [ line.Font, line.Height, line.Y, line.PrefixWidth ]), [
+        [ "Legacy", 12, 0, 0 ], [ "Mojangles", 10, 13, 0 ], [ "Legacy", 12, 24, 0 ]
+    ]);
+    assert.equal(legacy[0].Width, 2 * GlyphWidth(65, "Legacy"));
+    assert.equal(legacy[1].Width, GlyphWidth(65, "Mojangles") + GlyphWidth("界".codePointAt(0)!, "Mojangles"));
+    const uniform = Prepare(source, [], { Font: C.TextFont.Legacy,
+        FallbackScope: "Text" });
+    assert.deepEqual(uniform.map((line) => line.Encoded), fine.map((line) => line.Encoded));
+    assert.deepEqual(uniform.map((line) => line.Y), [ 0, 10, 20 ]);
+
+    const input = N(Kind.Text, { Font: C.TextFont.Legacy }, [ N("#text", {}, [], "A".repeat(30) + "界") ]);
+    const item = Fixture().commit([ input ]).Items.find((entry) => entry.Id === input.Id)!;
+    assert.equal(item.Text!.Lines.length, 1);
+    assert.equal(item.Text!.Lines[0].Font, C.TextFont.Mojangles);
+    assert.equal(item.Content.Height, item.Text!.Lines[0].Height);
+});
+
+test("Legacy validates static replacements, omits, replaces and rechecks callback results", () =>
+{
+    const font = { Font: C.TextFont.Legacy };
+    assert.equal(Prepare("AA界AA", [], { ...font,
+        Fallback: "Omit" })[0].Encoded, "AAAA");
+    assert.equal(Prepare("AA界AA", [], { ...font,
+        Fallback: { Replace: "XY" } })[0].Encoded, "AAXYAA");
+    assert.throws(() => Prepare("AA", [], { ...font,
+        Fallback: { Replace: "界" } }), /Fallback.Replace/u);
+    assert.throws(() => Prepare("AA界", [], { ...font,
+        Fallback: "Error" }), /cannot render "界"/u);
+    const calls: Array<[string, number, string]> = [];
+    const fixture = Fixture();
+    const inner = N(Kind.Text, {}, [ N("#text", {}, [], "😀界") ]);
+    const outer = N(Kind.Text, { ...font,
+        Fallback: (character: string, index: number, line: string): string =>
+        {
+            calls.push([ character, index, line ]);
+            return character === "😀" ? "XY界\u0000" : "界";
+        } }, [ N("#text", {}, [], "AA\nAA"), inner ]);
+    const layout = fixture.commit([ outer ]);
+    assert.deepEqual(calls, [ [ "😀", 2, "AA😀界" ], [ "界", 4, "AA😀界" ] ]);
+    assert.ok(fixture.records[1].Value.startsWith("AAXY"));
+    assert.ok(!/[界😀]/u.test(fixture.records[1].Value) && !fixture.records[1].Value.includes("\u0000"));
+    assert.equal(layout.TextDiagnostics.length, 2);
+    assert.ok(layout.TextDiagnostics.every((entry) =>
+        entry.NodeId === inner.Id && entry.ViewId === layout.Views[0].Id));
+    assert.match(layout.TextDiagnostics[0].Message,
+        /Replaced .* with "XY".*; omitted unsupported replacement/u);
+    assert.match(layout.TextDiagnostics[1].Message, /Omitted "界"/u);
+});
+
+test("Ten maps lowercase and printable punctuation, uses inline fine metrics, and strips color", () =>
+{
+    const font = { Font: C.TextFont.Ten };
+    const glyph = (offset: number): string => String.fromCodePoint(Canvas.TenBase + offset);
+    const mapped = glyph(0x41 - 0x20);
+    const [ line, second ] = Prepare("§caA界~§r\n|", [], { ...font,
+        LineGap: 2 });
+    assert.equal(line.Encoded, mapped.repeat(2) + "界" + glyph(68));
+    assert.equal(line.Width, 2 * GlyphWidth(65, "Ten") + GlyphWidth("界".codePointAt(0)!, "Mojangles") +
+        GlyphWidth(0x7E, "Ten"));
+    assert.equal(line.PrefixWidth, 0);
+    assert.equal(second.Y, 18);
+    assert.equal(Prepare("é", [], font)[0].PrefixWidth, 9);
+    assert.equal(Prepare("界", [], { ...font,
+        Fallback: "Omit" })[0].Encoded, "");
+    assert.equal(Prepare("界", [], { ...font,
+        Fallback: { Replace: "a" } })[0].Encoded, mapped);
+    assert.equal(Prepare("界", [], { ...font,
+        Fallback: () => "a界" })[0].Encoded, mapped);
+    assert.throws(() => Prepare("界", [], { ...font,
+        Fallback: "Error" }), /cannot render/u);
+    assert.ok(Prepare("界\nA", [], { ...font,
+        FallbackScope: "Text" }).every((row) => row.PrefixWidth === 0));
+    assert.equal(Text.ToLegacyGlyphs("A\u{1FB00}界"), "A" + String.fromCodePoint(Canvas.First) + "界");
+    assert.match(Prepare("\u{1FB00}", [], {})[0].Encoded, /\u{1FB00}/u);
+});
+
+test("byte and glyph budgets wrap substituted text without dropping replacement continuations", () =>
+{
+    for (const font of [ C.TextFont.Ten, C.TextFont.Legacy ])
+    {
+        const lines = Prepare("界", [], { Font: font,
+            Fallback: { Replace: "A".repeat(333) } });
+        assert.equal(lines.map((line) => line.Value).join(""), "界");
+        assert.equal(lines.map((line) => line.Encoded).join("").length, 333);
+        assert.ok(lines.every((line) => Utf8Bytes(line.Encoded) <= 128));
+        if (font === C.TextFont.Ten)
+        {
+            assert.equal(Utf8Bytes(lines[0].Encoded), 126);
+            assert.ok(Prepare("界".repeat(43), [], { Font: font }).every((line) => line.Encoded.length <= 42));
+        }
+    }
+});
+
+/**
+ * React boundary used to observe layout-originated font errors in the normal render path.
+ *
+ * @category Testing
+ * @since 1.0.0
+ */
+class FontBoundary extends React.Component<React.PropsWithChildren, { Failed: boolean }>
+{
+    state = { Failed: false };
+
+    /**
+     * Selects the fallback after the Text guard throws.
+     *
+     * @category Testing
+     * @since 1.0.0
+     */
+    static getDerivedStateFromError(): { Failed: boolean }
+    {
+        return { Failed: true };
+    }
+
+    /**
+     * Renders the boundary's fallback after failure.
+     *
+     * @category Testing
+     * @since 1.0.0
+     */
+    render(): React.ReactNode
+    {
+        return this.state.Failed ? React.createElement(C.Text, null, "recovered") : this.props.children;
+    }
+}
+
+test("React routes font errors to a boundary and inherited Ten props produce scoped diagnostics", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const frame = (child: React.ReactNode) => React.createElement(C.View, { Dimension: "test:world" }, child);
+    try
+    {
+        root.Render(frame(React.createElement(C.Text, { Font: C.TextFont.Ten,
+            Fallback: { Replace: "a" },
+            FallbackScope: "Text" },
+        React.createElement(C.Text, { Color: "#FF000080" }, "§c界"))));
+        await scene.System.Until(() => fixture.records.length === 1);
+        assert.equal(fixture.records[0].Value, String.fromCodePoint(Canvas.TenBase + 0x41 - 0x20));
+        assert.equal(fixture.records[0].color.red, 0x4D / 255);
+        assert.equal(fixture.records[0].color.alpha, 1);
+        const messages = scene.Errors.filter(({ Phase }) => Phase === "diagnostic")
+            .map(({ Cause }) => String(Cause));
+        assert.equal(messages.length, 2);
+        assert.ok(messages.every((message) => /Widget View #\d+, Text #\d+:/u.test(message)));
+        assert.ok(messages.some((message) => message.includes("ignores Color")));
+        assert.ok(messages.some((message) => message.includes("Replaced \"界\" with \"a\"")));
+
+        root.Render(frame(React.createElement(C.Text, { Font: C.TextFont.Legacy,
+            Fallback: "Error" }, "outer ", React.createElement(FontBoundary, null,
+            React.createElement(C.Text, null, "界")))));
+        await scene.System.Until(() => fixture.records.some((record) => record.Value.includes("recovered")));
+        assert.ok(scene.Errors.some(({ Phase, Cause }) =>
+            Phase === "caught" && String(Cause).includes("cannot render \"界\"")));
+        assert.equal(root.Disposed, false);
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+});
+
 test("each outer Text visual line has one private primitive with measured rounded alignment", () =>
 {
     for (const align of [ "start", "center", "end" ] as const)
     {
         const fixture = Fixture();
         const text = N(Kind.Text, { Width: 60,
-            TextAlign: align }, [ N("#text", {}, [], "abc\ni") ]);
+            TextAlign: align }, [ N("#text", {}, [], "Count 0\ni") ]);
         const layout = fixture.commit([ text ]);
         assert.equal(fixture.records.length, 2);
         const item = layout.Items.find((entry) => entry.Id === text.Id)!;
+        const scale = layout.Views[0].PixelsPerBlock;
         for (const [ index, record ] of fixture.records.entries())
         {
             const line = item.Text!.Lines[index];
-            const actualStart = record.Location.x * 16 - Math.floor(line.PaddedWidth / 2) + line.PrefixWidth;
-            assert.equal(actualStart, item.Content.X + line.X);
-            assert.equal(record.Location.y, -(item.Content.Y + line.Y + 6) / 16);
-            assert.equal(record.scale, 1 / (16 * Text.BlocksPerLargePixel));
+            assert.equal(record.Value, `\u2065${line.Value}\u2065`);
+            const halfWidth = Math.floor(line.PaddedWidth / 2);
+            const actualStart = record.Location.x * scale - halfWidth + line.PrefixWidth;
+            assert.ok(Math.abs(actualStart - (item.Content.X + line.X)) < 1e-9);
+            assert.equal(record.Location.y, -(item.Content.Y + line.Y + 0.5) / scale);
+            assert.equal(record.scale, 1 / (scale * Text.BlocksPerLargePixel));
             assert.equal(record.Location.dimension, "test:world");
             assert.equal(record.color.red, 0x4D / 255);
         }
@@ -235,6 +428,31 @@ test("each outer Text visual line has one private primitive with measured rounde
         fixture.owned.forEach((release) => release());
         assert.ok(fixture.records.every((record) => record.Removed === 1));
     }
+});
+
+test("a viewer color override updates the existing line once and restores its committed color", () =>
+{
+    const white = { red: 1,
+        green: 1,
+        blue: 1,
+        alpha: 1 };
+    let hovered = false;
+    const fixture = Fixture(undefined, undefined, undefined, (_item, _layout, context) =>
+        hovered && context.Viewer.id === "one" ? white : undefined);
+    fixture.commit([ N(Kind.Text, { Color: "#202020" }, [ N("#text", {}, [], "Button") ]) ]);
+    const primitive = fixture.records[0];
+    assert.equal(primitive.color.red, 0x20 / 255);
+    hovered = true;
+    fixture.surface.Update();
+    fixture.surface.Update();
+    assert.deepEqual(primitive.color, white);
+    assert.equal(primitive.Changes.length, 1);
+    hovered = false;
+    fixture.surface.Update();
+    assert.equal(primitive.color.red, 0x20 / 255);
+    assert.equal(primitive.Changes.length, 2);
+    assert.equal(fixture.records.length, 1);
+    assert.equal(primitive.Removed, 0);
 });
 
 test("unchanged commits do not setText; static placement resends once after five ticks", () =>
@@ -339,13 +557,15 @@ test("registration failure retires the root and releases the allocated primitive
     }
 });
 
-test("yaw follows +F including negative seam normalization and layer depth", () =>
+test("fixed text faces the View front and uses the resolved overlap depth", () =>
 {
     for (const degrees of [ 0, 90, 180, 270, -270 ])
     {
         const fixture = Fixture();
         const angle = degrees * Math.PI / 180;
-        fixture.commit([ N(Kind.Text, { Layer: 2 }, [ N("#text", {}, [], "hi") ]) ], {
+        const layout = fixture.commit([ N(Kind.Panel, { Width: 100,
+            Height: 20,
+            BackgroundColor: "#123456" }, [ N(Kind.Text, {}, [ N("#text", {}, [], "hi") ]) ]) ], {
             Transform: { position: { x: 0,
                 y: 0,
                 z: 0 },
@@ -354,9 +574,82 @@ test("yaw follows +F including negative seam normalization and layer depth", () 
                 z: 0,
                 w: Math.cos(angle / 2) } }
         });
-        const normalized = ((degrees % 360) + 540) % 360 - 180;
-        assert.ok(Math.abs(fixture.records[0].rotation.y - (normalized === -180 ? 180 : normalized)) < 1e-10);
-        assert.equal(fixture.records[0].depthTest, true);
+        const { rotation, Location: location, depthTest } = fixture.records[0];
+        const readable = rotation.y * Math.PI / 180;
+        assert.ok(rotation.y > -180 && rotation.y <= 180);
+        assert.ok(Math.abs(-Math.sin(readable) - Math.sin(angle)) < 1e-10);
+        assert.ok(Math.abs(-Math.cos(readable) - Math.cos(angle)) < 1e-10);
+        const text = layout.Items.find((item) => item.Text)!;
+        const panel = layout.Items.find((item) => item.Type === Kind.Panel)!;
+        assert.equal(text.Layer, panel.Layer);
+        assert.ok(text.Depth > panel.Depth);
+        assert.ok(Math.abs(location.x * Math.sin(angle) + location.z * Math.cos(angle) - text.Depth) < 1e-10);
+        assert.equal(depthTest, true);
+    }
+});
+
+test("tilted and rolled Views retain their text plane orientation", () =>
+{
+    const fixture = Fixture();
+    const pitch = 25 * Math.PI / 360;
+    const roll = 35 * Math.PI / 360;
+    fixture.commit([ N(Kind.Text, {}, [ N("#text", {}, [], "hi") ]) ], {
+        Transform: { position: { x: 40,
+            y: 65,
+            z: -90 },
+        rotation: { x: Math.sin(pitch) * Math.cos(roll),
+            y: -Math.sin(pitch) * Math.sin(roll),
+            z: Math.cos(pitch) * Math.sin(roll),
+            w: Math.cos(pitch) * Math.cos(roll) } }
+    });
+    const rotation = fixture.records[0].rotation;
+    assert.ok(Math.abs(rotation.x + 25) < 1e-10);
+    assert.equal(rotation.y, 180);
+    assert.ok(Math.abs(rotation.z - 35) < 1e-10);
+});
+
+test("generated stack counts, callout headings and PUA text share the native text path", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const glyph = String.fromCodePoint(0xE200);
+    const tree = (quantity: number): React.ReactNode =>
+        React.createElement(C.ThemeProvider, { Tokens: { Foreground: "#19A7D3" } },
+            React.createElement(C.View, { Dimension: "test:world" },
+                React.createElement(C.Slot, null,
+                    React.createElement(C.ItemStack, { Item: "minecraft:stone",
+                        Quantity: quantity })),
+                React.createElement(C.Callout, { Kind: "Tip" },
+                    React.createElement(C.Text, null, glyph))));
+    const live = () => fixture.records.filter((entry) => entry.Removed === 0);
+    try
+    {
+        root.Render(tree(12));
+        await scene.System.Until(() => live().length === 3);
+        assert.ok(live().some((entry) => entry.Value.includes("Tip")));
+        assert.ok(live().some((entry) => entry.Value.includes(glyph)));
+        const initial = root.Layout!;
+        const stack = initial.Items.find((item) => item.Type === Kind.ItemStack)!;
+        const count = initial.Items.find((item) => item.Text?.Value === "12")!;
+        assert.equal(count.ParentId, stack.Id);
+        assert.equal(count.Bounds.X + count.Bounds.Width, stack.Content.X + stack.Content.Width);
+        assert.equal(count.Bounds.Y + count.Bounds.Height, stack.Content.Y + stack.Content.Height);
+        assert.ok(count.Depth > stack.Depth);
+        assert.equal(live().find((entry) => entry.Value.includes("12"))!.color.red, 0x19 / 255);
+        root.Render(tree(34));
+        await scene.System.Until(() => live().some((entry) => entry.Value.includes("34")));
+        assert.equal(root.Layout!.Items.find((item) => item.Text?.Value === "34")!.Id, count.Id);
+        root.Render(tree(1));
+        await scene.System.Until(() => live().length === 2);
+        assert.ok(live().every((entry) => !entry.Value.includes("34")));
+        assert.deepEqual(scene.Errors, []);
+    }
+    finally
+    {
+        await runtime.Dispose();
     }
 });
 

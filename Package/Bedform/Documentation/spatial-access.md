@@ -75,9 +75,8 @@ widget surface and who is not already denied as `"disabled"`, `"distance"` or
 
 A denied player's state has `Denial: "access"` and `Eligible: false`. The
 denied surface is still the nearest surface on the ray, so it blocks the
-controls behind it: there is no click-through. Gesture cancellation for
-players who lose access belongs to activation and gestures (`ty2k.15`), which
-reads these denials.
+controls behind it: there is no click-through. [Interaction routing](spatial-interaction.md)
+reads these denials: it cancels the gestures of players who lose access.
 
 ## Lower-level API
 

@@ -15,6 +15,8 @@
 
 import { Realm, Scene } from "./SpatialRuntimeHarness.mjs";
 import { cp, writeFile } from "node:fs/promises";
+import type { ComponentType } from "../Source/Spatial/React/index.js";
+import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -68,7 +70,7 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
                 "export * as NativeText from \"bedform/Spatial/Text\";\n" +
                 "export * as React from \"bedform/Spatial/React\";\n" +
                 "export * as Spatial from \"bedform/Spatial\";\n" +
-                `export { Sample } from "./components-${mode}/SpatialComponents.js";`,
+                `export { InvalidFrame, Sample } from "./components-${mode}/SpatialComponents.js";`,
             directory
         );
         const scene = new Scene();
@@ -80,17 +82,27 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
         const root = api.Renderer.CreateRoot(runtime, { Player: viewer });
         try
         {
-            const sample = (
-                api as unknown as {
-                    Sample: () => import("../Source/Spatial/React/index.js").ReactElement;
-                }
-            ).Sample;
-            root.Render(api.React.createElement(sample));
+            const { InvalidFrame, Sample } = api as typeof api & {
+                InvalidFrame: ComponentType;
+                Sample: ComponentType;
+            };
+            root.Render(api.React.createElement(Sample));
             await scene.System.Until(() => root.Layout !== undefined);
             assert.equal(root.Layout!.Views.length, 2);
             assert.ok(root.Layout!.Items.some((item) => item.Text?.Value === "Action now"));
             assert.ok(root.Layout!.Items.some((item) => item.RequiredItems.includes("minecraft:stick")));
-            assert.ok(root.Layout!.Views.every((view) => view.LayerDepth === 0.01));
+            const initial = root.Layout!;
+            const panel = initial.Items.find((item) => item.Type === Kind.TitledPanel)!;
+            const title = initial.Items.find((item) => item.Text?.Value === "Inventory")!;
+            const content = initial.Items.find((item) => item.Type === Kind.Content)!;
+            assert.equal(title.Bounds.X + title.Bounds.Width / 2, panel.Bounds.X + panel.Bounds.Width / 2);
+            assert.equal(content.Props.BackgroundColor, "#00000080");
+            const tabs = initial.Items.filter((item) => item.Type === Kind.TabButton);
+            assert.deepEqual(
+                Array.from(tabs, (tab) => tab.Props.appearance),
+                [ "recipe", "subtle", "subtle" ]
+            );
+            assert.ok(root.Layout!.Views.every((view) => view.LayerDepth === 0.03));
             assert.ok(root.Layout!.Items.some((item) => item.Depth > 0));
             await scene.System.Until(() => scene.Sessions[0]?.Frames.at(-1)?.Layout === root.Layout);
             const frame = scene.Sessions[0]!.Frames.at(-1)!;
@@ -105,6 +117,23 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
                     .length
             );
             assert.deepEqual(scene.Errors, []);
+            for (const [ tab, selected ] of [ [ tabs[0]!, true ], [ tabs[2]!, false ] ] as const)
+            {
+                const activate = tab.Props.OnActivate;
+                assert.ok(typeof activate === "function");
+                activate({ Kind: "activate",
+                    TargetId: tab.Id,
+                    ViewerId: viewer.id });
+                await scene.System.Until(() =>
+                    root.Layout?.Items.find((item) => item.Id === tabs[0]!.Id)?.Props.Selected === selected
+                );
+            }
+
+            root.Render(api.React.createElement(InvalidFrame));
+            await scene.System.Until(() =>
+                scene.Errors.some((error) => String(error.Cause).includes("top-level"))
+            );
+            assert.ok(!root.Layout?.Items.some((item) => item.Type === Kind.FramedPanel));
         }
         finally
         {

@@ -11,6 +11,7 @@
 
 import type { Fallback, Pose, TextProps } from "../ComponentTypes.js";
 import { Defaults as SurfaceDefaults, Tint } from "../../Canvas/Surface.js";
+import { DefaultPixelsPerBlock } from "../ComponentTypes.js";
 import { Kind } from "./ComponentKind.js";
 
 /**
@@ -181,7 +182,10 @@ export function TextStyleOf(
             "TextAlign",
             "Measure",
             "BackgroundColor",
-            "OnActivate"
+            "OnActivate",
+            "OnUseStart",
+            "OnUseRelease",
+            "OnCancel"
         ])
         {
             if (props[key as keyof TextProps] !== undefined)
@@ -307,7 +311,15 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         }
     }
 
-    for (const key of [ "OnActivate", "OnChange", "Measure" ])
+    for (const key of [
+        "OnActivate",
+        "OnUseStart",
+        "OnUseRelease",
+        "OnCancel",
+        "OnChange",
+        "OnScroll",
+        "Measure"
+    ])
     {
         if (props[key] !== undefined && typeof props[key] !== "function")
         {
@@ -443,7 +455,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
             throw new Error("View requires a dimension identity.");
         }
 
-        if (NumberOf(props.PixelsPerBlock ?? 16, "PixelsPerBlock") === 0)
+        if (NumberOf(props.PixelsPerBlock ?? DefaultPixelsPerBlock, "PixelsPerBlock") === 0)
         {
             throw new Error("PixelsPerBlock must be positive.");
         }
@@ -590,10 +602,15 @@ export function ChildContext(parent: Context, type: string): Context
             throw new Error("Tabs accepts only TabButton children.");
         }
 
+        if (type === Kind.StackCount && nearest !== Kind.ItemStack)
+        {
+            throw new Error("Stack count requires an ItemStack.");
+        }
+
         if (
             [ Kind.ItemStack, Kind.Mob, Kind.Divider, Kind.Image ].includes(
                 nearest as typeof Kind.ItemStack
-            )
+            ) && type !== Kind.StackCount
         )
         {
             throw new Error("This spatial leaf accepts no children.");
@@ -611,7 +628,7 @@ export function ChildContext(parent: Context, type: string): Context
     return {
         Ancestors: [ ...ancestors, type ],
         Custom: parent.Custom,
-        InText: parent.InText || type === Kind.Text,
+        InText: parent.InText || type === Kind.Text || type === Kind.StackCount,
         Spatial: parent.Spatial || known
     };
 }

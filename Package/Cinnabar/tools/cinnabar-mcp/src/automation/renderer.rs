@@ -91,7 +91,6 @@ impl Renderer {
                 }
                 .into(),
             ),
-            (SIGN_IN_FIXTURE_ENV.into(), "0".into()),
             (
                 render_api::USER_ROOT_ENV.into(),
                 display(&path.join("user")),
@@ -103,6 +102,7 @@ impl Renderer {
             binary: &config.executable,
             args: &args,
             env: &env,
+            remove_env: &[SIGN_IN_FIXTURE_ENV],
             endpoint: &endpoint,
             log: session.join("renderer.log"),
             timeout: remaining(deadline)?,
@@ -153,7 +153,14 @@ impl Renderer {
         let ready = state["phase"] == "ready" && state["alive"] == true;
         if self.applied_lease != next || self.ready != ready {
             *self.relay.lease.write().expect("relay lease") = None;
-            self.clear(deadline)?;
+            self.held.clear();
+            self.input(
+                InputCommand {
+                    release_control: true,
+                    ..Default::default()
+                },
+                deadline,
+            )?;
             *self.relay.lease.write().expect("relay lease") = next.clone();
             self.applied_lease = next;
         }
@@ -161,7 +168,7 @@ impl Renderer {
         Ok(())
     }
 
-    pub fn clear(&mut self, deadline: Instant) -> Result<()> {
+    fn clear(&mut self, deadline: Instant) -> Result<()> {
         self.held.clear();
         self.input(
             InputCommand {

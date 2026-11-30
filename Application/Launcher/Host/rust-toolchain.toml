@@ -1,0 +1,5 @@
+# Pinned Rust toolchain for the launcher host. Keep in step with `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

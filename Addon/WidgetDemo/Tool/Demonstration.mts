@@ -10,10 +10,11 @@
  */
 
 import { Build, Root } from "./Build.mts";
+import { readFile, writeFile } from "node:fs/promises";
 import { Marker } from "../Script/Keys.ts";
 import { createDemonstration } from "../../../Script/Deprecated/Demonstration/Source/create.mts";
 import path from "node:path";
-import { writeFile } from "node:fs/promises";
+import { prepareWorld } from "../../../Script/Deprecated/Demonstration/Source/world.mts";
 
 const packs = await Build();
 const result = await createDemonstration({
@@ -26,16 +27,13 @@ const result = await createDemonstration({
         "tick-distance": 4,
         transport: "nethernet",
         "view-distance": 8 },
-    description: "Bedform spatial React widgets, pointer lines, access control and Canvas surfaces",
+    description: "Bedform spatial widget and text client acceptance world",
     descriptor: "widgets",
-    instructions: "Accept the resource packs and look south from spawn at the row of panels. Aim at a " +
-        "panel to see your pointer line: white on plain surfaces, cyan on controls you can use, red " +
-        "when another player has the seat, magenta when you lack the key. Hold the Widget Wand or " +
-        "Widget Key and press Use to activate the control under the pointer (it flashes orange). " +
-        "The right-most panel is private and follows your pointer. Hover the right edge of the " +
-        "Scrolling list to reveal its scrollbar. Run /scriptevent widget_demo:text_flip to turn the " +
-        "panel text around if it is unreadable or missing, and /scriptevent widget_demo:depth to " +
-        "switch widget particles between depth-writing and blended materials.",
+    instructions: "Accept the resource packs and look south from spawn for Use test. Within three blocks, " +
+        "aim at either button and press Use with an empty hand. Then equip the supplied bow, hold Use " +
+        "on a button, and release while still looking at it. Both routes increment the shared counter " +
+        "when delivered. In the back row, drag the slider or the scroll track with your bow. The " +
+        "status panel is private to you. The two end panels cover text calibration and framed layout.",
     name: "Spatial Widgets Demo",
     port: 19133,
     portV6: 19134,
@@ -43,5 +41,11 @@ const result = await createDemonstration({
     resourcePacks: [ packs.CanvasResource, packs.Resource ],
     world: path.join(Root, "TestWorld")
 });
+const level = path.join(result.server, "worlds/widgets/level.dat");
+await writeFile(level, prepareWorld(await readFile(level)));
+await writeFile(path.join(result.server, "Start Demonstration.cmd"),
+    "@echo off\r\ncd /d \"%~dp0\"\r\n" +
+    "echo Join Minecraft Bedrock on port 19133. Type stop to save and shut down.\r\n" +
+    "bedrock_server.exe\r\npause\r\n");
 await writeFile(path.join(Root, "dist/demonstration-build.json"), JSON.stringify(result, null, 2) + "\n");
 console.log(result);

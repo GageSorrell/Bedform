@@ -28,6 +28,7 @@ pub struct Launch<'a> {
     pub binary: &'a Path,
     pub args: &'a [String],
     pub env: &'a [(String, String)],
+    pub remove_env: &'a [&'a str],
     pub endpoint: &'a Path,
     pub log: PathBuf,
     pub timeout: Duration,
@@ -55,7 +56,11 @@ impl Client {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
         let log = File::create(&launch.log).map_err(|error| error.to_string())?;
-        let child = Command::new(launch.binary)
+        let mut command = Command::new(launch.binary);
+        for name in launch.remove_env {
+            command.env_remove(name);
+        }
+        let child = command
             .args(launch.args)
             .envs(launch.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())

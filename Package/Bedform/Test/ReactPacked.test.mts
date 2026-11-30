@@ -49,7 +49,9 @@ test("independently installed React consumers typecheck and execute both JSX mod
                     "--pack-destination",
                     directory,
                     fileURLToPath(new URL("../", import.meta.url)),
-                    fileURLToPath(new URL("../../Effect", import.meta.url))
+                    fileURLToPath(new URL("../../Effect", import.meta.url)),
+                    fileURLToPath(new URL(".", import.meta.resolve("@minecraft/server/package.json"))),
+                    fileURLToPath(new URL(".", import.meta.resolve("@minecraft/common/package.json")))
                 ],
                 { cwd: directory,
                     encoding: "utf8" }

@@ -21,20 +21,39 @@ const application = <View Dimension="minecraft:overworld" Width={160}
 root.Render(application);
 ```
 
-The [runtime](spatial-runtime.md) requires an injected surface backend. This
-delivery supplies typed descriptors and layout, including controls, images,
-inventory slots, mobs, callouts, bars and framed panels. Native textures, actors,
-quantity overlays, pointer admission, gesture routing and control callbacks are
-implemented by their separate component/input deliveries. `OnActivate`, controlled
-values and callback props are retained for those adapters; layout does not fire
-events. There is no placeholder `Terminal` or `Glyph` component. `GlyphProps`
-provides the future leaf contract.
+The [runtime](spatial-runtime.md) requires an injected surface backend. The
+components provide typed descriptors and layout for controls, images, inventory
+slots, mobs, callouts, bars and framed panels. The surface consumes committed geometry
+and descriptors to draw textures and actors. Layout retains `OnActivate`, the
+other interaction callbacks and controlled values for the
+[interaction router](spatial-interaction.md).
+
+## Component catalog
+
+All names below are available as named imports from `bedform/Spatial/Components`.
+
+| Components | Committed contract |
+| --- | --- |
+| `View`, `Panel`, `Row`, `Column`, `InputScope` | World-space views, flow containers and inherited input policies. |
+| `Text`, `Image` | Measured text lines and a leaf that accepts a generated Canvas image descriptor. Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
+| `Slot`, `ItemStack` | An empty slot or one resolved stack. A stack is a leaf with an item ID and optional quantity. Quantities above one generate a bottom-right text count. |
+| `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
+| `Button`, `Toggle`, `Slider` | Button uses the exact prop `appearance="pause"` (default) or `appearance="disconnect"`. Toggle and slider values are controlled. Use `Text` for labels. |
+| `Mob` | A leaf with a mob type ID and presentation bounds. The component exposes no imperative ref. An injected backend that spawns world entities must account for their world visibility. Renderer audience leases alone cannot make a native actor private. |
+| `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. A custom `Heading` is a Text element. A divider is a leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. |
+| `Bar` | Controlled `Value` and `Maximum`. Supported `Kind` values are `health`, `hunger`, `experience`, `armor`, `air` and `boss`. The injected surface draws the HUD-style presentation. |
+| `ThemeProvider` | Reactive light/dark palette and layout defaults, with nested token overrides. |
+| `FramedPanel`, `TitledPanel`, `Tabs`, `TabButton` | Top-level frame descriptors, a centered Text title and an optional above-frame strip of recipe and subtle tabs. |
+
+The categorized legacy-computing and Mojangles `bedform/Spatial/Glyph` components
+are pending in `ty2k.28`. The canonical Terminal component and Nerd Fonts families are
+deferred integrations (`ty2k.27` and `ty2k.29`).
 
 ## Coordinates and flow
 
 Each `View` defines a dimension and rigid quaternion transform. Local X points
-right and Y points down. `PixelsPerBlock` defaults to 16 and `LayerDepth` to
-0.01 world blocks. Finite nonzero quaternions are normalized; no yaw-only
+right and Y points down. `PixelsPerBlock` defaults to 28 and `LayerDepth` to
+0.03 world blocks. Finite nonzero quaternions are normalized; no yaw-only
 restriction applies. `Project` and `Unproject` use the committed pose. Callers
 must use an item's resolved `Depth` as its projection depth. The shared Canvas
 depth policy orders boxes by `Layer` then tree paint order and separates overlapping
@@ -59,10 +78,15 @@ children use the padded content origin and contribute no natural flow size.
 React's hidden host state hide descendants. No arbitrary ancestor clipping is
 introduced. `ScrollView` provides clamped nonnegative offsets, content viewport
 rectangles and their intersected clips for both presentation and hit testing.
-An overflowing `ScrollView` whose scrollbar is not `"hidden"` also commits
-`Item.Track`, the rectangle where its scrollbar would be drawn, which
-[pointer targeting](spatial-pointer.md) hits even while a `"hover"` bar is not
-shown. Scrollbar artwork, arrows and gestures remain with `ty2k.21`.
+For overflowing content, `scrollbarVisibility="always"` (default) supplies a track,
+`"hidden"` omits it, and `"hover"` lets the pointer tracker report visibility on
+hover or while a gesture holds the bar. An invisible hover track remains targetable.
+`Item.Track` describes its rectangle and `Item.ScrollRange` caps the offset on
+each axis. `OnScroll` reports clamped offset requests from track activation and
+dragging. The surface owns drawing. Square arrows and their interaction remain
+pending in `ty2k.21`. Text lines intersecting a clip edge are omitted as a whole.
+
+See [pointer targeting](spatial-pointer.md) and [interaction routing](spatial-interaction.md).
 
 `InputScope` contributes no visual box or flow gap. Its item requirements and
 access policies accumulate with those on ancestors; pointer settings inherit
@@ -114,6 +138,30 @@ title/content minimum. Rounded screen geometry and native artwork remain separat
 than its available frame width is hidden, including every hit target. `TabButton`
 retains caller-controlled `Selected`, `Disabled`, `OnActivate` and recipe/subtle
 appearance; selecting one never mutates its siblings.
+
+```tsx
+import { useState } from "bedform/Spatial/React";
+import { Tabs, TabButton, Text, ThemeProvider, TitledPanel, View } from "bedform/Spatial/Components";
+
+function RecipePanel({ showHelp, close }: { showHelp: () => void; close: () => void }) {
+    const [recipesOpen, setRecipesOpen] = useState(false);
+    return <View Dimension="minecraft:overworld" Width={200}>
+        <ThemeProvider theme="light">
+            <TitledPanel Width={200} Title={<Text>Crafting</Text>}>
+                <Tabs>
+                    <TabButton Selected={recipesOpen}
+                        OnActivate={() => setRecipesOpen(open => !open)}>
+                        <Text>Recipes</Text>
+                    </TabButton>
+                    <TabButton appearance="subtle" OnActivate={showHelp}><Text>?</Text></TabButton>
+                    <TabButton appearance="subtle" OnActivate={close}><Text>×</Text></TabButton>
+                </Tabs>
+                <Text>{recipesOpen ? "Recipes" : "Inventory"}</Text>
+            </TitledPanel>
+        </ThemeProvider>
+    </View>;
+}
+```
 
 `ThemeProvider` supplies reactive light/dark Minecraft-style palette and layout
 tokens, with nested partial overrides. An omitted theme inherits its parent;

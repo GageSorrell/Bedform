@@ -11,12 +11,13 @@
 
 import type * as Types from "./ComponentTypes.js";
 import { CheckProps, CheckText, ChildContext, PoseOf, TextStyleOf } from "./Internal/ComponentRules.js";
+import { DefaultPixelsPerBlock, TextFont } from "./ComponentTypes.js";
 import { Depths, Defaults as SurfaceDefaults } from "../Canvas/Surface.js";
+import { InternalProp, Kind } from "./Internal/ComponentKind.js";
+import { LineOffset, Prepare, Substitute, UnsupportedGlyph } from "./Internal/TextLines.js";
+import type { PreparedLine, Substitution } from "./Internal/TextLines.js";
 import type { Context } from "./Internal/ComponentRules.js";
-import { Kind } from "./Internal/ComponentKind.js";
 import type { Node } from "./Internal/Surface.js";
-import { Prepare } from "./Internal/TextLines.js";
-import type { PreparedLine } from "./Internal/TextLines.js";
 
 /**
  * Local layout coordinates, in pixels, with X right and Y down.
@@ -108,7 +109,8 @@ export const ScrollbarThickness = 6 as const;
  * ScrollView whose content overflows its scroll axis and whose scrollbar is not "hidden": it is the
  * rectangle where the scrollbar would be drawn, along the content box's right edge (vertical) or bottom
  * edge (horizontal), painted above the ScrollView's descendants and clipped like the ScrollView itself.
- * A "hover" track is targetable whether or not its scrollbar is currently shown.
+ * A "hover" track is targetable whether or not its scrollbar is currently shown. ScrollRange, present
+ * on every ScrollView, is the largest scroll offset on each axis (zero when the content fits).
  *
  * @category Model
  * @since 1.0.0
@@ -128,6 +130,7 @@ export interface Item extends Policy {
     readonly Props: Readonly<Record<string, unknown>>;
     readonly Text?: TextLayout;
     readonly Scroll?: Point;
+    readonly ScrollRange?: Point;
     readonly Track?: Box;
 }
 
@@ -157,6 +160,19 @@ export interface Result {
     readonly Revision: number;
     readonly Views: ReadonlyArray<View>;
     readonly Items: ReadonlyArray<Item>;
+    readonly TextDiagnostics: ReadonlyArray<TextDiagnostic>;
+}
+
+/**
+ * A nonfatal font diagnostic associated with a widget View and the Text that produced it.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface TextDiagnostic {
+    readonly NodeId: number;
+    readonly ViewId: number;
+    readonly Message: string;
 }
 
 /**
@@ -187,6 +203,7 @@ export class LayoutError extends Error
 interface Size {
     readonly Width: number;
     readonly Height: number;
+    readonly Lines?: ReadonlyArray<PreparedLine>;
 }
 
 /**
@@ -202,6 +219,7 @@ interface Plan {
     readonly Children: ReadonlyArray<Plan>;
     readonly Padding: Required<Types.Insets>;
     readonly Row: boolean;
+    readonly Text?: TextContent;
 }
 
 /**
@@ -304,10 +322,10 @@ function Validate(
         }
 
         if (
-            [ Kind.ItemStack, Kind.Image, Kind.Mob, Kind.Divider ].includes(
-                node.Type as typeof Kind.ItemStack
-            ) &&
-            children.length
+            (node.Type === Kind.ItemStack &&
+                (children.length > 1 || children.some((child: Node) => child.Type !== Kind.StackCount))) ||
+            ([ Kind.Image, Kind.Mob, Kind.Divider ].includes(node.Type as typeof Kind.Image) &&
+                children.length > 0)
         )
         {
             throw new Error("This spatial leaf accepts no children.");
@@ -322,7 +340,7 @@ function Validate(
         }
 
         const style =
-            node.Type === Kind.Text
+            node.Type === Kind.Text || node.Type === Kind.StackCount
                 ? TextStyleOf(node.Props as Types.TextProps, "#FFFFFF", parentText)
                 : undefined;
         for (const child of node.Children)
@@ -388,6 +406,7 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy): ReadonlyArray<Plan>
             return [];
         }
 
+        const text = node.Type === Kind.Text || node.Type === Kind.StackCount;
         const input = props.Padding;
         const padding =
             typeof input === "number"
@@ -405,27 +424,43 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy): ReadonlyArray<Plan>
                 };
         return [
             {
-                Children: node.Type === Kind.Text ? [] : Plans(node.Children, policy),
+                Children: text ? [] : Plans(node.Children, policy),
                 Node: node,
                 Padding: padding,
                 Policy: policy,
                 Props: props,
-                Row: node.Type === Kind.Row || node.Type === Kind.Tabs || props.Direction === "row"
+                Row: node.Type === Kind.Row || node.Type === Kind.Tabs || props.Direction === "row",
+                Text: text ? Content(node) : undefined
             }
         ];
     });
 }
 
 /**
- * Flattens only nested inline Text nodes, preserving source/color ranges.
+ * Flattened text and substitutions shared across this plan's measurement passes.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface TextContent extends Pick<TextLayout, "Value" | "Runs"> {
+    readonly Substituted: Substitution;
+    readonly Diagnostics: ReadonlyArray<Omit<TextDiagnostic, "ViewId">>;
+}
+
+/**
+ * Flattens nested inline Text and substitutes glyphs once, preserving source/color ranges.
+ *
+ * @throws { LayoutError } If the text cannot be encoded with its requested fallback.
  *
  * @category Folding
  * @since 1.0.0
  */
-function Content(node: Node): Pick<TextLayout, "Value" | "Runs">
+function Content(node: Node): TextContent
 {
     let value = "";
     const runs: Array<Run> = [];
+    const diagnostics: Array<Omit<TextDiagnostic, "ViewId">> = [];
+    const props = node.Props as Types.TextProps;
     const visit = (current: Node, id: number, color: NonNullable<Types.TextProps["Color"]>): void =>
     {
         if (current.Type === "#text")
@@ -443,6 +478,13 @@ function Content(node: Node): Pick<TextLayout, "Value" | "Runs">
         }
         else
         {
+            if (props.Font === TextFont.Ten &&
+                (current.Props[InternalProp.TextColor] ?? (current.Props.Color !== undefined)))
+            {
+                diagnostics.push({ Message: "Minecraft Ten uses baked ink and ignores Color.",
+                    NodeId: current.Id });
+            }
+
             for (const child of current.Children)
             {
                 visit(
@@ -455,23 +497,36 @@ function Content(node: Node): Pick<TextLayout, "Value" | "Runs">
     };
 
     visit(node, node.Id, (node.Props.Color as NonNullable<Types.TextProps["Color"]>) ?? "#4D4D4D");
-    return {
-        Runs: Object.freeze(runs),
-        Value: value
-    };
+    try
+    {
+        const substituted = Substitute(value, runs, props, (Message: string, run?: Run): void =>
+        {
+            diagnostics.push({ Message,
+                NodeId: run?.Id ?? node.Id });
+        });
+        return { Diagnostics: diagnostics,
+            Runs: Object.freeze(runs),
+            Substituted: substituted,
+            Value: value };
+    }
+    catch (error)
+    {
+        const id = error instanceof UnsupportedGlyph ? error.NodeId ?? node.Id : node.Id;
+        const message = error instanceof Error ? error.message : String(error);
+        throw new LayoutError(id, message, { cause: error });
+    }
 }
 
 /**
- * Measures and wraps Unicode code points in the requested font; caller overrides precede tables.
- * Native substitutions, byte-limit encoding and primitive calibration belong to the text renderer.
+ * Measures and wraps the prepared glyphs for an available width.
  *
  * @category Mapping
  * @since 1.0.0
  */
 function Lines(plan: Plan, width?: number): ReadonlyArray<PreparedLine>
 {
-    const content = Content(plan.Node);
-    return Prepare(content.Value, content.Runs, plan.Props as Types.TextProps, width);
+    const content = plan.Text!;
+    return Prepare(content.Value, content.Runs, plan.Props as Types.TextProps, width, content.Substituted);
 }
 
 /**
@@ -494,13 +549,16 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
         const py = padding.Top + padding.Bottom;
         let naturalWidth = 0;
         let naturalHeight = 0;
-        if (plan.Node.Type === Kind.Text)
+        let lines: ReadonlyArray<PreparedLine> | undefined;
+        if (plan.Text)
         {
-            const lines = Lines(plan, width === undefined ? undefined : Math.max(0, width - px));
-            naturalWidth = Math.max(0, ...lines.map((line: Line) => line.Width));
-            naturalHeight =
-                lines.length * ((props.Font === "Legacy" ? 12 : 10) + ((props.LineGap as number) ?? 0)) -
-                ((props.LineGap as number) ?? 0);
+            const available = width === undefined
+                ? undefined
+                : Math.max(0, Math.max(props.MinWidth ?? 0, width) - px);
+            lines = Lines(plan, available);
+            naturalWidth = Math.max(0, ...lines.map((line: PreparedLine) => line.Width));
+            const last = lines.at(-1)!;
+            naturalHeight = last.Y + last.Height;
         }
         else
         {
@@ -548,6 +606,7 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
 
         return {
             Height: Math.max(props.MinHeight ?? 0, height ?? naturalHeight + py),
+            Lines: lines,
             Width: Math.max(props.MinWidth ?? 0, width ?? naturalWidth + px)
         };
     }
@@ -574,6 +633,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
 {
     const views: Array<View> = [];
     const items: Array<Item> = [];
+    const diagnostics: Array<TextDiagnostic> = [];
     const policy: Policy = Object.freeze({
         Access: Object.freeze([]),
         Pointer: Object.freeze({ Enabled: true,
@@ -591,12 +651,13 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         clip?: Box,
         hidden: boolean = false,
         layer: number = 0,
-        frame?: Box
+        frame?: Box,
+        measured?: Size
     ): void =>
     {
         const props = plan.Props;
         const padding = plan.Padding;
-        const size = Measure(plan, assignedWidth, assignedHeight);
+        const size = measured ?? Measure(plan, assignedWidth, assignedHeight);
         const bounds = Rect(x + (props.X ?? 0), y + (props.Y ?? 0), size.Width, size.Height);
         const content = Rect(
             bounds.X + padding.Left,
@@ -644,6 +705,12 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                 Y: Math.min((props.ScrollY as number) ?? 0, extentHeight - content.Height)
             })
             : undefined;
+        const scrollRange = viewport
+            ? Object.freeze({
+                X: Math.max(0, extentWidth - content.Width),
+                Y: Math.max(0, extentHeight - content.Height)
+            })
+            : undefined;
         const vertical = props.Orientation !== "horizontal";
         const track =
             viewport &&
@@ -678,19 +745,35 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             ViewId: viewId,
             ...plan.Policy,
             Scroll: scroll,
+            ...(scrollRange ? { ScrollRange: scrollRange } : {}),
             ...(track ? { Track: track } : {}),
             Text:
-                plan.Node.Type === Kind.Text
+                plan.Text
                     ? Object.freeze({
-                        ...Content(plan.Node),
-                        Fallback: (props.Fallback as Types.Fallback) ?? "Mojangles",
+                        Fallback: (props.Fallback as Types.Fallback) ?? TextFont.Mojangles,
                         FallbackScope: (props.FallbackScope as "Line" | "Text") ?? "Line",
-                        Font: (props.Font ?? "Mojangles") as TextLayout["Font"],
-                        Lines: Lines(plan, content.Width)
+                        Font: (props.Font ?? TextFont.Mojangles) as TextLayout["Font"],
+                        Lines: Object.freeze(size.Lines!.map((line: PreparedLine) =>
+                            Object.freeze({ ...line,
+                                X: LineOffset(
+                                    line.Width, content.Width, props.TextAlign as Types.TextProps["TextAlign"]
+                                )
+                            }))),
+                        Runs: plan.Text.Runs,
+                        Value: plan.Text.Value
                     })
                     : undefined
         });
         items.push(item);
+        if (!nodeHidden && plan.Text)
+        {
+            for (const diagnostic of plan.Text.Diagnostics)
+            {
+                diagnostics.push(Object.freeze({ ...diagnostic,
+                    ViewId: viewId }));
+            }
+        }
+
         const childClip = viewport ? (clip ? Intersect(clip, content) : content) : clip;
         const justifyFree = growth ? 0 : free;
         let cursor =
@@ -704,6 +787,8 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             const addition = growth ? (free * (child.Props.Grow ?? 0)) / growth : 0;
             const w = original.Width + (plan.Row ? addition : 0);
             const h = original.Height + (plan.Row ? 0 : addition);
+            const measured = child.Text && w === original.Width ? { ...original,
+                Height: h } : undefined;
             const crossFree = Math.max(0, plan.Row ? content.Height - h : content.Width - w);
             const cross =
                 props.Align === "center" ? crossFree / 2 : props.Align === "end" ? crossFree : 0;
@@ -718,7 +803,8 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                 childClip,
                 nodeHidden,
                 nodeLayer,
-                currentFrame
+                currentFrame,
+                measured
             );
             cursor += (plan.Row ? w : h) + gap;
         });
@@ -726,7 +812,24 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             (entry: Plan) => entry.Props.Position === "absolute" || entry.Node.Type === Kind.Tabs
         ))
         {
-            if (child.Node.Type === Kind.Tabs)
+            if (child.Node.Type === Kind.StackCount)
+            {
+                const count = Measure(child);
+                place(
+                    child,
+                    viewId,
+                    content.X + content.Width - count.Width,
+                    content.Y + content.Height - count.Height,
+                    plan.Node.Id,
+                    count.Width,
+                    count.Height,
+                    childClip ? Intersect(childClip, content) : content,
+                    nodeHidden,
+                    nodeLayer,
+                    currentFrame
+                );
+            }
+            else if (child.Node.Type === Kind.Tabs)
             {
                 if (!currentFrame)
                 {
@@ -817,7 +920,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                         Extent: Rect(minX, minY, maxX - minX, maxY - minY),
                         Id: node.Id,
                         LayerDepth: layerDepth,
-                        PixelsPerBlock: (node.Props.PixelsPerBlock as number) ?? 16,
+                        PixelsPerBlock: (node.Props.PixelsPerBlock as number) ?? DefaultPixelsPerBlock,
                         Transform: PoseOf(node.Props.Transform as Types.Pose | undefined)
                     })
                 );
@@ -829,6 +932,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
     return Object.freeze({
         Items: Object.freeze(items),
         Revision: revision,
+        TextDiagnostics: Object.freeze(diagnostics),
         Views: Object.freeze(views)
     });
 }
@@ -869,7 +973,7 @@ export function HitTest(layout: Result, viewId: number, point: Point): ReadonlyA
 }
 
 /**
- * Tests whether a complete text line, including its padding ink, fits the inherited ScrollView clip.
+ * Tests whether a complete text line fits the inherited ScrollView clip.
  * Native text has no scissor; omitted lines are also excluded from analytic targeting.
  *
  * @category Predicate
@@ -880,10 +984,10 @@ export function TextLineVisible(item: Item, line: PreparedLine): boolean
     const clip = item.Clip;
     const x = item.Content.X + line.X;
     const y = item.Content.Y + line.Y;
-    const height = item.Text!.Font === "Legacy" ? 12 : 10;
+    const height = line.Height;
     return !item.Hidden && line.Width > 0 && (!clip ||
         (x >= clip.X && y >= clip.Y &&
-            x + Math.max(line.Width, line.PaddedWidth - line.PrefixWidth) <= clip.X + clip.Width &&
+            x + line.Width <= clip.X + clip.Width &&
             y + height <= clip.Y + clip.Height));
 }
 

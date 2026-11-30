@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import type { Pose } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
+import { DefaultPixelsPerBlock, type Pose } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 
 /**
  * Air level of the flat world: the first block above the ground.
@@ -28,12 +28,39 @@ export const Floor = -60 as const;
 export const RowZ = 8 as const;
 
 /**
- * Layout pixels per block for every demonstration View.
+ * Near-spawn practice panel placement, within the native proxy reach from the start of the lane.
  *
  * @category Constant
- * @since 1.0.0
+ * @since 1.0.2
  */
-export const PixelsPerBlock = 20 as const;
+export const Practice = Object.freeze({ Top: Floor + 3,
+    X: 0.5,
+    Z: 2.5 } as const);
+
+/**
+ * Layout pixels per block shared by the demonstration Views and Gallery.
+ *
+ * @category Constant
+ * @since 1.0.5
+ */
+export const PixelsPerBlock = DefaultPixelsPerBlock;
+
+/**
+ * Baked sRGB color of demo background quads.
+ *
+ * @category Constant
+ * @since 1.0.4
+ */
+export const PanelColor = "#C6C6C6" as const;
+
+/**
+ * Layout size of the common backing plate behind each player's private status text.
+ *
+ * @category Constant
+ * @since 1.0.4
+ */
+export const StatusPlate = Object.freeze({ Height: 92,
+    Width: 128 } as const);
 
 /**
  * Half a turn about +Y: a View's +Z front then faces north and its local +X runs west, which is the
@@ -64,13 +91,13 @@ export const Top = Floor + 8;
  * @category Constructor
  * @since 1.0.0
  */
-export function Panel(centerX: number, width: number, top: number = Top): Pose
+export function Panel(centerX: number, width: number, top: number = Top, z: number = RowZ): Pose
 {
     return Object.freeze({
         position: Object.freeze({
             x: centerX + width / PixelsPerBlock / 2,
             y: top,
-            z: RowZ
+            z
         }),
         rotation: FacingNorth
     });
@@ -85,9 +112,11 @@ export function Panel(centerX: number, width: number, top: number = Top): Pose
 export const Center = Object.freeze({
     Access: 0,
     Controls: 9.5,
+    Frame: 28.5,
     Gallery: 19,
     Scroll: -9.5,
-    Status: -19
+    Status: -19,
+    Text: -28.5
 } as const);
 
 /**
@@ -117,12 +146,12 @@ export const Pillar = Object.freeze({
  */
 export const Strip = Object.freeze({
     From: Object.freeze({
-        x: -24,
+        x: -32,
         y: Floor - 1,
         z: RowZ - 5
     }),
     To: Object.freeze({
-        x: 24,
+        x: 32,
         y: Floor - 1,
         z: RowZ - 1
     })

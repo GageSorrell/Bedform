@@ -1,6 +1,7 @@
 // Script side of the disposable native bridge fixture.
 import { GameMode, system, world } from "@minecraft/server";
 import { register, spawnSimulatedPlayer } from "@minecraft/server-gametest";
+import { ScriptEvent } from "./FixtureKeys.js";
 
 let standalone;
 let gameTest;
@@ -26,7 +27,7 @@ register("BedformBridge", "Native", test => {
 }).structureName("proof:bridge").maxTicks(1400);
 
 system.afterEvents.scriptEventReceive.subscribe(event => {
-    if (event.id !== "bedform_bridge:test") return;
+    if (event.id !== ScriptEvent.Test) return;
     switch (event.message) {
     case "beforeTitle": standalone.onScreenDisplay.setTitle("ExistingPrivateTitle", {
         fadeInDuration: 0, stayDuration: 300, fadeOutDuration: 0

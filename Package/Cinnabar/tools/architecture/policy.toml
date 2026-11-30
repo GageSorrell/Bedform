@@ -669,6 +669,13 @@ allowed_dependencies = ["developer-control", "diagnostics", "mcp-stdio", "render
 forbidden_dependencies = ["asset-compiler", "bevy", "wgpu"]
 forbidden_transitive_dependencies = ["app", "cinnabar", "bevy", "bevy_*", "wgpu*"]
 
+# Encodes renderer-host captures against the Bedform wire contract.
+[[crates]]
+name = "bedform-capture"
+path = "Bedform/Capture"
+allowed_dependencies = []
+forbidden_transitive_dependencies = ["app", "cinnabar", "bevy", "bevy_*", "wgpu*"]
+
 # Signed release manifest format, shared by the client's update check and the CI signer.
 [[crates]]
 name = "update-manifest"
@@ -2171,6 +2178,16 @@ reason = "Cargo artifact-directory name excluded from architecture source discov
 path = "tools/architecture/src/reexports.rs"
 literal = "target"
 reason = "Cargo target-specific dependency table key in the manifest schema."
+
+[[identifier_literal_exceptions]]
+path = "tools/cinnabar-mcp/src/automation/host.rs"
+literal = "player"
+reason = "Bedform automation v1 session handle field carrying the native identity snapshot."
+
+[[identifier_literal_exceptions]]
+path = "tools/cinnabar-mcp/src/automation/wire.rs"
+literal = "string"
+reason = "JSON Schema Draft 7 primitive type vocabulary used by the automation validator."
 
 [[identifier_literal_exceptions]]
 path = "tools/cinnabar-mcp/src/benchmark/trace.rs"

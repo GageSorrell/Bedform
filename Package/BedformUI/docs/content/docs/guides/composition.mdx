@@ -1,0 +1,30 @@
+---
+title: Composition
+description: Compose OreUI components with Light DOM markup.
+---
+
+OreUI renders components in Light DOM, so the markup can be styled like regular HTML.
+
+```html
+<article class="ore-card">
+  <div class="ore-card-body">
+    <h2 class="ore-card-title">Realm settings</h2>
+    <p class="ore-card-description">Choose how players join.</p>
+    <button type="button">Save</button>
+  </div>
+</article>
+```
+
+Complex components use public classes to identify their parts:
+
+```html
+<div class="ore-dropdown" data-value="survival">
+  <button class="ore-dropdown-trigger" type="button">Game mode</button>
+  <div class="ore-dropdown-menu">
+    <button class="ore-dropdown-item" data-value="survival">Survival</button>
+    <button class="ore-dropdown-item" data-value="creative">Creative</button>
+  </div>
+</div>
+```
+
+HTML elements can be changed as long as their classes stay the same.

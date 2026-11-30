@@ -12,7 +12,9 @@
 /* Fixtures retain lifetime order and infer callbacks from public contracts. */
 /* eslint-disable sort-keys */
 
+import * as Pointer from "bedform/Spatial/Pointer";
 import * as Renderer from "bedform/Spatial/Renderer";
+import { React, Spatial } from "bedform";
 import { Start } from "bedform/Spatial/Renderer";
 import type { Viewer } from "bedform/Spatial/Renderer";
 
@@ -24,6 +26,9 @@ import type { Viewer } from "bedform/Spatial/Renderer";
  */
 export function Check(configuration: Renderer.Configuration, viewer: Viewer): Promise<void>
 {
+    const cast: typeof Pointer.Cast = Spatial.Pointer.Cast;
+    const element: React.ReactElement = Spatial.React.createElement(Spatial.Components.Text);
+    void [ cast, element ];
     const factory: Renderer.SurfaceFactory = {
         Create: (context: Renderer.SurfaceContext): Renderer.Surface =>
         {

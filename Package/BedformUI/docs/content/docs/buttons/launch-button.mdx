@@ -1,0 +1,124 @@
+---
+title: Launch Button
+description: The main call to action that starts a game or a world.
+---
+
+import { LaunchButtonStory } from "@/components/stories/launch-button.story";
+
+Use a launch button for the one action a screen exists for, such as Play. Use [Button](./button) for every other action.
+
+<LaunchButtonStory />
+
+## Usage
+
+<Tabs groupId="framework" items={["Vanilla", "React", "Astro"]} persist>
+	<Tab value="Vanilla">
+```js
+import "@bedform/ui/styles.css";
+```
+
+```html
+<button class="ore-launch-button" type="button">Play</button>
+```
+
+    </Tab>
+    <Tab value="React">
+
+```tsx
+import { LaunchButton } from "@bedform/ui/launch-button";
+
+export function App() {
+    return <LaunchButton type="button">Play</LaunchButton>;
+}
+```
+
+    </Tab>
+    <Tab value="Astro">
+
+```astro
+<button class="ore-launch-button" type="button">Play</button>
+
+<script>
+  import "@bedform/ui/styles.css";
+</script>
+```
+
+    </Tab>
+
+</Tabs>
+
+## Label
+
+The label is set in Cinnangles Ten at 10 units and upper-cased. At the default 2px unit, each texel of the font covers one whole CSS pixel, so the label stays sharp. To change the font or keep the label's case, override the variables:
+
+```css
+.my-launch-button {
+    --ore-launch-button-font-family: var(--ore-font-label);
+    --ore-launch-button-text-transform: none;
+}
+```
+
+## Width
+
+The button is at least 120 units wide and grows with its label. Set `width` to fill a column:
+
+```html
+<button class="ore-launch-button" type="button" style="width: 100%">
+    Play
+</button>
+```
+
+## Pressed
+
+While it is held, the face sinks two units into its drop shadow. Set `data-pressed` to keep it lowered, for example while the game starts.
+
+```html
+<button class="ore-launch-button" type="button" data-pressed>Play</button>
+```
+
+## Disabled
+
+```html
+<button class="ore-launch-button" type="button" disabled>Play</button>
+```
+
+## API
+
+Launch Button is a native button. It supports standard button attributes, events, form behavior, and focus behavior, and forwards its ref to the button.
+
+| Property   | Attribute      | Type                            | Default    |
+| ---------- | -------------- | ------------------------------- | ---------- |
+| `disabled` | `disabled`     | `boolean`                       | `false`    |
+| `type`     | `type`         | `"button" \|"reset" \|"submit"` | `"submit"` |
+| —          | `data-pressed` | `boolean`                       | `false`    |
+
+## CSS variables
+
+| Variable                                | Purpose                                         |
+| --------------------------------------- | ----------------------------------------------- |
+| `--ore-launch-button-unit`              | Base size unit                                  |
+| `--ore-launch-button-face-default`      | Face color                                      |
+| `--ore-launch-button-face-hover`        | Face color on hover                             |
+| `--ore-launch-button-face-pressed`      | Face color while pressed                        |
+| `--ore-launch-button-highlight-default` | Top highlight color                             |
+| `--ore-launch-button-highlight-hover`   | Top highlight color on hover                    |
+| `--ore-launch-button-highlight-pressed` | Top highlight color while pressed               |
+| `--ore-launch-button-shade-default`     | Side and bottom shading, and label shadow color |
+| `--ore-launch-button-shade-hover`       | Shading color on hover                          |
+| `--ore-launch-button-shade-pressed`     | Shading color while pressed                     |
+| `--ore-launch-button-border`            | Outline color                                   |
+| `--ore-launch-button-drop-shadow`       | Drop shadow color                               |
+| `--ore-launch-button-focus-ring`        | Focus ring color                                |
+| `--ore-launch-button-foreground`        | Label color                                     |
+| `--ore-launch-button-text-shadow`       | Label shadow offset and color                   |
+| `--ore-launch-button-font-family`       | Label font; Cinnangles Ten by default           |
+| `--ore-launch-button-font-size`         | Label size                                      |
+| `--ore-launch-button-text-transform`    | Label case; `uppercase` by default              |
+| `--ore-launch-button-min-width`         | Minimum width                                   |
+| `--ore-launch-button-min-height`        | Minimum height                                  |
+| `--ore-launch-button-padding-inline`    | Horizontal padding                              |
+| `--ore-launch-button-depth`             | How far the face sinks when pressed             |
+
+## Accessibility
+
+The visible label is the accessible name. Because the label is upper-cased with CSS, screen readers read the text as written in the markup.

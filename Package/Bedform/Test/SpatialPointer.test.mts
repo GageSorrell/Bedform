@@ -504,6 +504,38 @@ test("hidden lines keep targeting, eligibility and admission counting", () =>
     assert.equal(run.Tracker.Get("q")!.Eligible, false);
 });
 
+test("suppressing the cursor for one player preserves input and existing visibility rules", () =>
+{
+    const button = N(Kind.Button, { Width: 32,
+        Height: 16 }, [ T("Visible") ]);
+    const hidden = N(Kind.Button, { Width: 32,
+        Height: 16,
+        Pointer: { Visible: false } }, [ T("Hidden") ]);
+    let layout = Layout.Compute([ V([ button ]) ]);
+    const aim = Aim(layout.Views[0]!, { X: 4,
+        Y: 4 });
+    const player = new Player("p", aim);
+    const off = new Set([ "p" ]);
+    const run = Track(() => [ S(layout, [ "p", "q" ]) ],
+        [ player, new Player("q", aim) ], { ShowLine: (viewer) => !off.has(viewer.id) });
+    run.Tracker.Update();
+    assert.deepEqual(run.Lines.map((line) => line.Viewer.id), [ "q" ]);
+    assert.equal(run.Tracker.Get("p")?.Line, undefined);
+    assert.equal(run.Tracker.Get("p")?.Eligible, true);
+    assert.equal(run.Tracker.Probe(player)?.Eligible, true);
+
+    off.clear();
+    run.Lines.length = 0;
+    run.Tracker.Update();
+    assert.deepEqual(run.Lines.map((line) => line.Viewer.id), [ "p", "q" ]);
+
+    layout = Layout.Compute([ V([ hidden ]) ]);
+    run.Lines.length = 0;
+    run.Tracker.Update();
+    assert.equal(run.Lines.length, 0);
+    assert.equal(run.Tracker.Get("p")?.Eligible, true);
+});
+
 test("default colors follow surface, eligibility and observed Use; reactive callbacks override them", () =>
 {
     const panel = N(Kind.Panel, { Width: 16,
@@ -941,4 +973,38 @@ test("renderer roots expose their audience and act as pointer sources", async ()
     {
         await runtime.Dispose();
     }
+});
+
+test("probes revalidate one player now and fail closed on governed targets until admission", () =>
+{
+    const open = N(Kind.Button, { Width: 32,
+        Height: 16 }, [ T("Open") ]);
+    const guarded = N(Kind.Button, { Width: 32,
+        Height: 16,
+        Access: { MaxPlayers: 1 } }, [ T("Guarded") ]);
+    const layout = Layout.Compute([ V([ N(Kind.Column, {}, [ open, guarded ]) ]) ]);
+    const view = layout.Views[0]!;
+    const source = S(layout);
+    const player = new Player("p", Aim(view, { X: 4,
+        Y: 4 }));
+    const run = Track(() => [ source ], [ player ]);
+    assert.deepEqual(run.Tracker.Sources(), []);
+    assert.equal(run.Tracker.Probe(player)!.Eligible, true, "ungoverned targets need no prior update");
+    assert.equal(run.Lines.length, 0, "probes draw nothing");
+    player.Ray = Aim(view, { X: 4,
+        Y: 20 });
+    assert.equal(run.Tracker.Probe(player)!.Denial, "access", "a fresh governed target is not yet admitted");
+    run.Tracker.Update();
+    assert.deepEqual(run.Tracker.Sources(), [ source ]);
+    assert.equal(run.Tracker.Probe(player)!.Eligible, true, "the last update admitted the player");
+    player.Ray = Aim(view, { X: 4,
+        Y: 4 }, 100);
+    assert.equal(run.Tracker.Probe(player), undefined, "probes respect the range");
+    const ray = run.Tracker.Ray(player)!;
+    assert.ok(Object.isFrozen(ray) && Object.isFrozen(ray.Origin));
+    player.isValid = false;
+    assert.equal(run.Tracker.Probe(player), undefined);
+    assert.equal(run.Tracker.Ray(player), undefined);
+    run.Tracker.Dispose();
+    assert.deepEqual(run.Tracker.Sources(), []);
 });

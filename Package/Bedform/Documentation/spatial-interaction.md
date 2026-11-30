@@ -1,0 +1,176 @@
+# Spatial interaction routing
+
+`Spatial.Interaction` (`Source/Spatial/Interaction.ts`) turns native input into
+control events for spatial widgets. It follows a started
+[pointer tracker](spatial-pointer.md) and handles two input routes:
+
+- **Ordinary Use.** The router places an invisible interaction proxy entity where
+  the player's crosshair meets an eligible control. Using the proxy activates
+  the control.
+- **Registered gesture items.** Items you register drive held gestures through
+  their real native item-use start and release events. No proxy is involved.
+
+Importing the module starts nothing. `Interaction.Start` subscribes to native
+events, and proxies appear only once players aim at eligible controls.
+
+## Starting a router
+
+```ts
+import { Spatial } from "bedform";
+import { MolangVariableMap, system, world } from "@minecraft/server";
+
+const tracker = Spatial.Pointer.Start({
+    World: world,
+    System: system,
+    Sources: () => roots,
+    CreateVariables: () => new MolangVariableMap()
+});
+
+const router = Spatial.Interaction.Start({
+    World: world,
+    System: system,
+    Pointer: tracker,
+    // Items whose native start/release lifecycle drives held gestures.
+    Items: [ "minecraft:bow" ],
+    OnError: error => console.warn(error)
+});
+
+// More gesture items can be registered later; registration is reference counted.
+const unregister = router.Register("example:wand");
+
+router.Dispose();
+tracker.Dispose();
+```
+
+Controls receive events through their props:
+
+```tsx
+<Button OnActivate={event => save(event.ViewerId)}>
+    <Text>Save</Text>
+</Button>
+
+<Slider
+    Value={volume}
+    OnChange={(value, event) => setVolume(value)}
+    OnUseStart={event => beginPreview(event.ViewerId)}
+    OnUseRelease={event => endPreview(event.ViewerId)}
+    OnCancel={event => revert(event.ViewerId, event.Reason)}
+/>
+```
+
+Every callback receives a frozen `Activation`. It contains the `ViewerId`, the
+control's committed `TargetId`, the `Kind`, the `Part` (`"track"` for a
+ScrollView scrollbar track), the local `Point` aimed at, the gesture `Item` and,
+for cancellations, a `Reason`. Any item with `OnActivate`, `OnUseStart`,
+`OnUseRelease` or `OnCancel` is an interactive control. `Router.Subscribe`
+observes the same events, with the source and control type added.
+
+## Ordinary Use through proxies
+
+After every tracker update, the router gives each player one proxy when all of
+the following hold:
+
+- the player is aiming at an eligible interactive control;
+- the hit is within native entity reach (`Reach`, default 3 blocks from the eye);
+- the player is not holding a registered gesture item;
+- the player has no active gesture.
+
+The proxy (`Interaction.ProxyType`, BedformCanvas's `InteractionProxy`) is
+invisible, does not collide, has no gravity and takes no damage. Its 0.1-block
+collision box is centred on the hit point, moved 0.05 blocks toward the eye. It
+is teleported only when the hit point moves more than 0.01 blocks. It is
+removed when the conditions stop holding, when the player leaves or changes
+dimension, and when the router is disposed. A `Proxies` backend can replace
+native spawning; `Proxies: false` disables proxies.
+
+Using any proxy works as follows:
+
+1. The router cancels the native interaction.
+2. It routes the Use in the same tick, after the read-only before-event handler
+   returns.
+3. It revalidates the player with `Pointer.Tracker.Probe`: a fresh ray, occlusion,
+   disabled controls, maximum distance, required items and admission. It also
+   checks reach again. The proxy alone is never trusted.
+4. A valid Use calls `OnActivate`, then the control's change callback:
+   - `Toggle`: `OnChange` with the inverted `Checked`;
+   - `Slider`: `OnChange` with the value at the hit point (click-to-set);
+   - ScrollView track: `OnScroll` with the offset at the hit point.
+5. The router reports the control as pressed for `PressTicks` updates (default 4)
+   and shows an observed Use on the pointer line.
+
+Ordinary Use never reports a release, because the native event provides none.
+
+`Router.Activate(player)` routes an ordinary Use directly, with the same
+revalidation. A proxy that the router does not own (for example, one left by an
+earlier session) is removed after it is used. At startup the router also sweeps
+the overworld, nether and end for such proxies; the `Sweep` option changes or
+disables this.
+
+## Registered gesture items
+
+When a player starts using a registered item while aiming at an eligible
+control, a gesture begins:
+
+- **Start.** `OnUseStart` is called. Reach does not apply.
+- **Drag.** A `Slider` sets its value at the start, then follows the ray across
+  the control's plane on every update. A ScrollView track does the same through
+  `OnScroll`, and keeps a `"hover"` scrollbar shown until the gesture ends.
+  During a drag, the change callback receives the gesture's `useStart` event with
+  the current `Point`. Unchanged values are not repeated.
+- **Release.** The native release calls `OnUseRelease`. Press-style controls
+  (buttons, toggles, tab buttons and plain `OnActivate` items) are then
+  activated if the player is still aiming at them and is still eligible.
+- **Stop or completion.** These are ambiguous. If no release follows within one
+  further update, the gesture is cancelled with reason `"stop"`.
+
+Gesture state is per player, so any number of players can hold gestures on the
+same control. Within each update, gestures are processed in the order they
+started, and each change is delivered in that order. A shared controlled value
+therefore follows the serialized order of events, and the last change wins.
+
+## Cancellation
+
+Every update revalidates each gesture. The first failing condition cancels it
+with `OnCancel` and the matching `Reason`. A cancelled gesture is never released.
+
+| Reason | Cause |
+| --- | --- |
+| `item` | The held item changed, the gesture item was unregistered, or another item was released. |
+| `requirement` | A `RequiredItem` on the control or an ancestor no longer matches the held item. |
+| `access` | An access policy no longer admits the player (see below). |
+| `disabled` | The control, or its pointer, was disabled. |
+| `distance` | The control now lies beyond its pointer's `MaxDistance`. |
+| `removed` | The root unmounted or lost its layout, or the control was removed, hidden, clipped out of its ScrollView viewport, or lost its scrollbar track. |
+| `audience` | The player no longer holds a presentation lease on the root. |
+| `disconnect` | The player left or became invalid. |
+| `dimension` | The player changed dimension, or the View is in another dimension. |
+| `death` | The player died. |
+| `stop` | A native stop or completion was not followed by a release. |
+| `replaced` | The player started another item use before the gesture ended. |
+| `disposed` | The router was disposed. |
+
+Access is checked in two ways:
+
+- **While the player aims at the control**, the tracker's admission decides. An
+  admission denial, such as a lock to someone else or a lost place under a
+  player limit, cancels the gesture.
+- **While the player aims elsewhere** (for example, overshooting a slider), the
+  router checks the policies directly: a lock to another player, a zero player
+  limit or a rejecting `Allows` predicate cancels the gesture.
+
+Lock changes are staged, so they take effect on the next input update. That
+update cancels every newly unauthorized gesture.
+
+## Native limitations
+
+- The 3-block reach default follows the native entity-interaction reach. It
+  awaits native qualification, and it can depend on the player through a
+  `Reach` function.
+- Proxies are world-visible entities. Revalidation keeps one player's proxy from
+  activating anything for another player.
+- Whether the native Use of a proxy reaches `playerInteractWithEntity`, and the
+  ordering of item stop and release events, are qualified by the native fixture
+  (`ty2k.17`). The stop grace period tolerates either order.
+- ScrollView arrows and thumb geometry belong to the ScrollView delivery
+  (`ty2k.21`). Track activation currently maps the aimed position along the track
+  onto the scrollable range (`Layout.Item.ScrollRange`).

@@ -29,7 +29,8 @@ export const FixtureEvent = Object.freeze({
  * @since 1.0.0
  */
 export const DynamicProperty = Object.freeze({
-    Session: "bedform_native:session"
+    Session: "bedform_native:session",
+    SpatialProxy: "bedform_native:spatial_proxy"
 } as const);
 
 /**

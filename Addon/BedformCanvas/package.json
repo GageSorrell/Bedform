@@ -23,7 +23,8 @@
     "intent:art": "node --import tsx Tool/IntentArt.mts",
     "intent:art:check": "node --import tsx Tool/IntentArt.mts --check",
     "intent:art:capture": "node --import tsx Tool/IntentArt.mts --capture",
-    "test:native": "npm run build --workspace bedform && node --import tsx Tool/Native.mts"
+    "test:native": "npm run build --workspace bedform && node --import tsx Tool/Native.mts",
+    "test:native:spatial-widgets": "node --import tsx Tool/Native.mts --spatial-widgets"
   },
   "devDependencies": {
     "@minecraft/server-gametest": "1.0.0-beta.1.26.60-stable",

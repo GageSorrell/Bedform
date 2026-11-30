@@ -299,8 +299,9 @@ test("arbitrary rigid orientations round-trip local/world coordinates and preser
     }
 
     const view = Layout.Compute([ V([]) ]).Views[0]!;
-    assert.deepEqual(Layout.Project(view, { X: 16,
-        Y: 16 }), { x: 1,
+    assert.equal(view.PixelsPerBlock, 28);
+    assert.deepEqual(Layout.Project(view, { X: 28,
+        Y: 28 }), { x: 1,
         y: -1,
         z: 0 });
 });
@@ -356,9 +357,9 @@ test("nested and overlaid paint depths agree with targeting across rotated Views
             rotation } });
         const result = Layout.Compute([ root ]);
         const view = result.Views[0]!;
-        assert.equal(view.LayerDepth, 0.01);
+        assert.equal(view.LayerDepth, 0.03);
         assert.deepEqual([ root, panel, nested, overlay ].map((node) => Item(result, node).Depth),
-            [ 0, 0.01, 0.02, 0.03 ]);
+            [ 0, 0.03, 0.06, 0.09 ]);
         const point = { X: 8,
             Y: 8 };
         const hits = Layout.HitTest(result, root.Id, point);
@@ -402,9 +403,9 @@ test("depth allocation ignores clipped and hidden boxes and isolates independent
         Height: 16 }) ], { Width: 16,
         Height: 16 });
     const result = Layout.Compute([ first, second ]);
-    assert.equal(Item(result, visible).Depth, 0.02);
+    assert.equal(Item(result, visible).Depth, 0.06);
     assert.equal(Item(result, second).Depth, 0);
-    assert.equal(Item(result, second.Children[0]!).Depth, 0.01);
+    assert.equal(Item(result, second.Children[0]!).Depth, 0.03);
     assert.ok(!Layout.HitTest(result, first.Id, { X: 8,
         Y: 8 }).some((item) =>
         item.Id === clipped.Id || item.Id === hidden.Id));

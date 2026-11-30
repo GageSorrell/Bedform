@@ -117,6 +117,40 @@ from the passing run on November 18, 2026:
 The full server logs are `dist/native-observed.log`, `dist/native-restart.log` and
 `dist/native-unmodified.log`.
 
+## Spatial widget fixture
+
+```powershell
+npm run test:native:spatial-widgets --workspace bedform-canvas
+```
+
+The `ty2k.17` fixture uses the same fixed executable and lock. It bundles the spatial
+renderer, pointer and interaction router into a GameTest driver and runs two
+processes with the built Canvas packs. The first process uses two simulated
+players to exercise input and presentation in a fresh world. The second reopens
+the world, verifies the saved proxy is present, then verifies startup removes
+that same entity. The report is `dist/native-spatial-widgets.results.json`.
+The server logs are `dist/native-spatial-widgets.log` and
+`dist/native-spatial-widgets-restart.log`.
+
+On BDS 1.26.63.1 (build 53340801), simulated bow use produced
+`itemStartUse`, `itemReleaseUse`, then `itemStopUse`. The router delivered a
+start and release, followed by one activation. The native entity ray acquired
+the proxy, but `SimulatedPlayer.interact` and `interactWithEntity` returned
+`false` and emitted no `playerInteractWithEntity` event for it. The fixture
+records `NativeProxyUse: false` for this case and calls `Router.Activate` to
+verify that the owner can activate and a second player is denied. The client
+Use event remains unqualified.
+
+The fixture checks private and shared `TextPrimitive` audiences through the
+native shape manager, including disconnect and dimension changes. It checks
+gesture cancellation on dimension change, unmount cleanup, held inventory and
+movement permissions. The scroll case exercises the committed viewport and track. The frame case
+exercises tab routing, title and content lifetimes, resize, and invalid ancestry
+through a provider. Scrollbar arrows, component-managed item holders and mobs,
+actor audiences and gameplay safety, and the remaining widget presentation
+deliveries still need coverage as their implementations land. Client rendering
+and privacy remain part of `ty2k.18`.
+
 ## What this does not establish
 
 All audience checks are server-side. They show what Canvas asked the engine to send

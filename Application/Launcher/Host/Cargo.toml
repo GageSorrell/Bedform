@@ -1,0 +1,38 @@
+[package]
+name = "bedform-launcher"
+version = "1.0.0"
+description = "Tauri 2 host for the Bedform desktop launcher: commands, events and the CXX bridge to the C++23 core."
+authors = ["Gage Sorrell"]
+license = "MIT"
+repository = "https://github.com/GageSorrell/Bedform"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+name = "bedform_launcher"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bedform-launcher"
+path = "src/main.rs"
+
+[build-dependencies]
+cmake = "=0.1.58"
+cxx-build = "=1.0.205"
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+cxx = "=1.0.205"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+tauri = { version = "=2.13.0", features = [] }
+
+[dev-dependencies]
+tauri = { version = "=2.13.0", features = ["test"] }
+tempfile = "=3.27.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = "debuginfo"

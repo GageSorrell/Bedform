@@ -1,7 +1,7 @@
 /**
  * Widget demonstration runtime: starts the spatial React runtime with a particle and TextPrimitive
  * backend, a shared scene and a private status panel per player, the pointer tracker with access
- * control, demonstration-only Use activation, and an imperative Canvas gallery.
+ * control, the native interaction router, and an imperative Canvas gallery.
  *
  * @module @sorrell/widget-demo/Script/Main
  *
@@ -15,21 +15,65 @@ import * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
 import * as App from "./App.js";
 import * as Backend from "./Backend.js";
 import * as Gallery from "./Gallery.js";
+import * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
+import type * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
+import * as PanelQuads from "./PanelQuads.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Text from "../../../Package/Bedform/Source/Spatial/Text.js";
 import * as TextFlip from "./TextFlip.js";
-import type { Dimension, DimensionLocation, Player } from "@minecraft/server";
-import { DynamicProperty, Item, Marker, ScriptEvent, TickingArea } from "./Keys.js";
+import { CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
+    TickingArea } from "./Keys.js";
+import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
+    ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
+import type {
+    CustomCommandOrigin,
+    CustomCommandResult,
+    Dimension,
+    DimensionLocation,
+    Entity,
+    PlayerInteractWithEntityBeforeEvent,
+    PlayerSpawnAfterEvent,
+    ScriptEventCommandMessageAfterEvent,
+    StartupEvent
+} from "@minecraft/server";
 import { Floor, Pillar, RowZ, Strip } from "./Scene.js";
-import { ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
-import type { Activation } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
-import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
+import type { Rgba } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 
-const SceneVersion = 1;
+const SceneVersion = 2;
 const Sources: Map<number, Renderer.Root> = new Map();
 const Statuses: Map<string, Renderer.Root> = new Map();
+
+system.beforeEvents.startup.subscribe(({ customCommandRegistry }: StartupEvent) =>
+{
+    customCommandRegistry.registerEnum(CommandId.WidgetAction, [ "cursor" ]);
+    customCommandRegistry.registerCommand({ cheatsRequired: false,
+        description: "Show or hide your widget cursor line.",
+        mandatoryParameters: [ { name: CommandId.WidgetAction,
+            type: CustomCommandParamType.Enum }, { name: "enabled",
+            type: CustomCommandParamType.Boolean } ],
+        name: CommandId.Widget,
+        permissionLevel: CommandPermissionLevel.Any },
+    ({ sourceEntity }: CustomCommandOrigin, _action: string, enabled: boolean): CustomCommandResult =>
+    {
+        if (!(sourceEntity instanceof Player))
+        {
+            return { message: "Run this command as a player.",
+                status: CustomCommandStatus.Failure };
+        }
+
+        system.run(() =>
+        {
+            if (sourceEntity.isValid)
+            {
+                sourceEntity.setDynamicProperty(DynamicProperty.CursorVisible, enabled);
+                sourceEntity.sendMessage(enabled ? "Widget cursor enabled." : "Widget cursor disabled.");
+            }
+        });
+        return { status: CustomCommandStatus.Success };
+    });
+});
 
 /**
  * Whether widget particles use the depth-writing Canvas variants; toggled with widget_demo:depth.
@@ -77,7 +121,10 @@ const Runtime = Renderer.Start({
                 world.primitiveShapesManager.addText(TextFlip.Unwrap(text), dimension as Dimension),
             CreateText: (location: Text.Location, text: string): Text.Primitive =>
                 TextFlip.Wrap(new TextPrimitive(location as unknown as DimensionLocation, text)),
-            Dimension: (id: string): unknown => world.getDimension(id)
+            Dimension: (id: string): unknown => world.getDimension(id),
+            ResolveColor: (item: Layout.Item, layout: Layout.Result, context: Renderer.SurfaceContext):
+            Rgba | undefined => Backend.LabelColor(item, layout,
+                Backend.HoverOf(Tracker.Get(context.Viewer.id), Sources.get(context.RootId)))
         })
     ),
     System: system,
@@ -98,13 +145,23 @@ Shared.Render(React.createElement(App.Scene, {
 const Tracker = Pointer.Start({
     CreateVariables: Variables,
     OnError: (error: Error): void => Report("pointer", error),
+    ShowLine: (player: Pointer.Player): boolean =>
+        !(player instanceof Player) || player.getDynamicProperty(DynamicProperty.CursorVisible) !== false,
     Sources: (): Iterable<Pointer.Source> => Sources.values(),
     System: system,
     World: world as unknown as Pointer.Players
 });
 
+const Router = Interaction.Start({
+    Items: [ Item.Bow ],
+    OnError: (error: Error): void => Report("interaction", error),
+    Pointer: Tracker,
+    System: system,
+    World: world as unknown as Interaction.World
+});
+
 /**
- * Gives a player the wand and key once.
+ * Supplies the key and the bow equipment when a player has none of the corresponding item.
  *
  * @category Running
  * @since 1.0.0
@@ -117,7 +174,7 @@ function Equip(player: Player): void
         return;
     }
 
-    for (const id of [ Item.Wand, Item.Key ])
+    for (const id of [ Item.Key, Item.Bow, Item.Arrow ])
     {
         let held = false;
         for (let slot = 0; slot < container.size; slot++)
@@ -127,7 +184,7 @@ function Equip(player: Player): void
 
         if (!held)
         {
-            container.addItem(new ItemStack(id));
+            container.addItem(new ItemStack(id, id === Item.Arrow ? 16 : 1));
         }
     }
 }
@@ -154,49 +211,6 @@ function Welcome(player: Player): void
         PlayerId: player.id,
         Tracker: (): Pointer.Tracker | undefined => Tracker
     }));
-}
-
-/**
- * Activates the eligible control under a player's pointer. Bedform's activation proxies and gestures
- * (ty2k.15) are not built yet, so the demonstration routes item Use here instead.
- *
- * @category Running
- * @since 1.0.0
- */
-function Activate(player: Player): void
-{
-    const state = Tracker?.Get(player.id);
-    Tracker?.Press(player.id);
-    const control = state?.Eligible ? state.Hit.Control : undefined;
-    if (!state || !control)
-    {
-        return;
-    }
-
-    const props = control.Props;
-    const event: Activation = {
-        Kind: "activate",
-        TargetId: control.Id,
-        ViewerId: player.id
-    };
-    if (control.Type === Kind.Toggle)
-    {
-        (props.OnChange as ((checked: boolean, event: Activation) => void) | undefined)?.(
-            !props.Checked, event);
-    }
-    else if (control.Type === Kind.Slider)
-    {
-        const minimum = (props.Min as number | undefined) ?? 0;
-        const maximum = (props.Max as number | undefined) ?? 1;
-        const fraction = Math.min(1, Math.max(0, (state.Hit.Point.X - control.Content.X) /
-            Math.max(1, control.Content.Width)));
-        (props.OnChange as ((value: number, event: Activation) => void) | undefined)?.(
-            minimum + fraction * (maximum - minimum), event);
-    }
-    else
-    {
-        (props.OnActivate as ((event: Activation) => void) | undefined)?.(event);
-    }
 }
 
 /**
@@ -280,17 +294,32 @@ function Prepare(): void
             console.warn(`${Marker.Fail} ${String(error)}`);
         }
 
+        const syncPlates = PanelQuads.Create(dimension);
+        system.runInterval(() =>
+        {
+            const layout = Shared.Layout;
+            if (layout)
+            {
+                syncPlates(layout);
+            }
+        }, 1);
+
         system.runTimeout(() =>
         {
             const layout = Shared.Layout;
+            const plates = dimension.getEntities({ type: PanelEntity }).filter((actor: Entity) =>
+                Number(actor.getProperty(EntityProperty.Width)) > 0.01 &&
+                Number(actor.getProperty(EntityProperty.Height)) > 0.01);
             console.warn(`${Marker.Evidence} ${JSON.stringify({
                 Disposed: Shared.Disposed,
                 Items: layout?.Items.length ?? 0,
+                Plates: plates.length,
                 Views: layout?.Views.length ?? 0
             })}`);
-            if (!layout || layout.Views.length !== 4 || Shared.Disposed)
+            if (!layout || layout.Views.length !== 7 || plates.length !== 8 || Shared.Disposed)
             {
-                console.warn(`${Marker.Fail} the shared scene did not commit four views`);
+                console.warn(`${Marker.Fail} expected seven shared views and eight persistent plates`);
+                return;
             }
 
             console.warn(Marker.Ready);
@@ -298,7 +327,15 @@ function Prepare(): void
     }, 10);
 }
 
-world.afterEvents.playerSpawn.subscribe(({ player }: { player: Player }) => Welcome(player));
+world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAfterEvent) =>
+{
+    Welcome(player);
+    if (initialSpawn)
+    {
+        player.sendMessage("Look south for the Use test. Aim at a button and press Use with an empty hand. " +
+            "Then try drawing and releasing your bow.");
+    }
+});
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
 {
     const root = Statuses.get(playerId);
@@ -309,12 +346,26 @@ world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
         void root.Unmount().catch((error: unknown) => Report("unmount", error));
     }
 });
-world.afterEvents.itemUse.subscribe(({ source, itemStack }: { source: Player;
-    itemStack: ItemStack; }) =>
+world.beforeEvents.playerInteractWithEntity.subscribe((event: PlayerInteractWithEntityBeforeEvent) =>
 {
-    if (itemStack.typeId === Item.Wand || itemStack.typeId === Item.Key)
+    if (event.target.typeId === Interaction.ProxyType)
     {
-        Activate(source);
+        console.warn(`${Marker.Proxy} player=${event.player.name} cancelled=${event.cancel}`);
+    }
+});
+Router.Subscribe((event: Interaction.Event) =>
+{
+    const player = world.getEntity(event.ViewerId);
+    if (player instanceof Player)
+    {
+        const messages = { activate: event.Item === Item.Bow ? "Activated on bow release" : "Activated",
+            cancel: `Gesture cancelled (${event.Reason})`,
+            useRelease: "Bow release routed",
+            useStart: "Bow start routed" } as const;
+        if (event.Kind in messages)
+        {
+            player.onScreenDisplay.setActionBar(messages[event.Kind as keyof typeof messages]);
+        }
     }
 });
 const Art = Gallery.Start({
@@ -324,9 +375,14 @@ const Art = Gallery.Start({
     System: system
 });
 Art.SetDepthWrite(Depth.Write);
-system.afterEvents.scriptEventReceive.subscribe(({ id }: { id: string }) =>
+system.afterEvents.scriptEventReceive.subscribe(({ id, sourceEntity }: ScriptEventCommandMessageAfterEvent) =>
 {
-    if (id === ScriptEvent.TextFlip)
+    if (id === ScriptEvent.Activate && sourceEntity instanceof Player)
+    {
+        const activated = Router.Activate(sourceEntity as unknown as Interaction.Player);
+        sourceEntity.sendMessage(activated ? "Direct activation routed." : "No eligible control in reach.");
+    }
+    else if (id === ScriptEvent.TextFlip)
     {
         world.sendMessage(`Widget text flip is now ${TextFlip.Toggle() ? "on" : "off"}.`);
     }

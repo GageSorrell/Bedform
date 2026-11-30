@@ -12,10 +12,11 @@
 /* Pack content retains authored Bedrock key ordering. */
 /* eslint-disable sort-keys */
 
+import { EntityProperty, Item, PanelEntity } from "../Script/Keys.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Build as BuildCanvas } from "../../BedformCanvas/Tool/Build.mts";
-import { Item } from "../Script/Keys.ts";
+import { PanelColor } from "../Script/Scene.ts";
 import { build } from "esbuild";
 import path from "node:path";
 import { unzipSync } from "fflate";
@@ -84,6 +85,86 @@ async function Json(file: string, value: unknown): Promise<void>
 }
 
 /**
+ * Writes the synced, single-face background actor and its emissive texture.
+ *
+ * @category Serialization
+ * @since 1.0.4
+ */
+async function WritePanelQuad(packs: Packs): Promise<void>
+{
+    const slug = "panel_quad";
+    const geometry = `geometry.widget_demo.${slug}`;
+    const animation = `animation.widget_demo.${slug}`;
+    const controller = `controller.render.widget_demo.${slug}`;
+    const texture = `textures/entity/${slug}`;
+    const dimension = { type: "float",
+        range: [ 0.0001, 32.5 ],
+        default: 0.0001,
+        client_sync: true };
+    await Json(path.join(packs.Behavior, `entities/${slug}.json`), { format_version: "1.26.50",
+        "minecraft:entity": { description: { identifier: PanelEntity,
+            is_spawnable: false,
+            is_summonable: true,
+            properties: { [EntityProperty.Width]: dimension,
+                [EntityProperty.Height]: dimension } },
+        components: {
+            "minecraft:collision_box": { width: 0,
+                height: 0 },
+            "minecraft:physics": { has_collision: false,
+                has_gravity: false },
+            "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
+            "minecraft:damage_sensor": { triggers: [ { cause: "all",
+                deals_damage: "no" } ] },
+            "minecraft:fire_immune": {},
+            "minecraft:body_rotation_blocked": {},
+            "minecraft:persistent": {}
+        } } });
+    await Json(path.join(packs.Resource, `entity/${slug}.entity.json`), { format_version: "1.10.0",
+        "minecraft:client_entity": { description: { identifier: PanelEntity,
+            materials: { default: "entity_emissive_alpha" },
+            textures: { default: texture },
+            geometry: { default: geometry },
+            animations: { dimensions: animation },
+            scripts: { animate: [ "dimensions" ] },
+            render_controllers: [ controller ] } } });
+    await Json(path.join(packs.Resource, `models/entity/${slug}.geo.json`), { format_version: "1.19.30",
+        "minecraft:geometry": [ { description: { identifier: geometry,
+            texture_width: 16,
+            texture_height: 16,
+            visible_bounds_width: 16,
+            visible_bounds_height: 16,
+            visible_bounds_offset: [ 0, 0, 0 ] },
+        bones: [ { name: "plate",
+            pivot: [ 0, 0, 0 ],
+            cubes: [ { origin: [ -8, -8, 0 ],
+                size: [ 16, 16, 0 ],
+                uv: { north: { uv: [ 0, 0 ],
+                    uv_size: [ 16, 16 ] } } } ] } ] } ] });
+    await Json(path.join(packs.Resource, `animations/${slug}.animation.json`), { format_version: "1.8.0",
+        animations: { [animation]: { loop: true,
+            bones: { plate: {
+                scale: [ `query.property('${EntityProperty.Width}')`,
+                    `query.property('${EntityProperty.Height}')`, 1 ]
+            } } } } });
+    await Json(path.join(packs.Resource, `render_controllers/${slug}.json`), { format_version: "1.8.0",
+        render_controllers: { [controller]: { geometry: "Geometry.default",
+            materials: [ { "*": "Material.default" } ],
+            textures: [ "Texture.default" ] } } });
+    const tga = Buffer.alloc(18 + 16 * 16 * 4);
+    tga[2] = 2; // Uncompressed true-color image with a BGRA pixel array.
+    tga[12] = 16;
+    tga[14] = 16;
+    tga[16] = 32;
+    tga[17] = 8;
+    const rgb = Buffer.from(PanelColor.slice(1), "hex");
+    // With entity_emissive_alpha, 255 receives lighting. Vanilla spider eyes use mask value 3.
+    tga.fill(Buffer.from([ rgb[2], rgb[1], rgb[0], 3 ]), 18);
+    const file = path.join(packs.Resource, texture + ".tga");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, tga);
+}
+
+/**
  * Builds fresh pack directories under dist and returns their paths.
  *
  * @category Serialization
@@ -124,7 +205,7 @@ export async function Build(): Promise<Packs>
         .split(".").map(Number);
     await Json(path.join(packs.Resource, "manifest.json"), { format_version: 2,
         header: { name: "Widget Demo Resources",
-            description: "Item names for the spatial widget demonstration",
+            description: "Panel geometry and item names for the spatial widget demonstration",
             uuid: Identity.Resource,
             version,
             min_engine_version: [ 1, 26, 60 ] },
@@ -173,6 +254,7 @@ export async function Build(): Promise<Packs>
     await mkdir(path.join(packs.Resource, "texts"), { recursive: true });
     await writeFile(path.join(packs.Resource, "texts/en_US.lang"), lang.join("\n") + "\n");
     await Json(path.join(packs.Resource, "texts/languages.json"), [ "en_US" ]);
+    await WritePanelQuad(packs);
     await build({ absWorkingDir: Root,
         alias: { "bedform/Canvas/Surface": path.join(Source, "Canvas/Surface.ts") },
         bundle: true,

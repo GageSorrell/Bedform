@@ -1,0 +1,213 @@
+/*
+ * Launch button: the large green call to action of a launcher, such as Play.
+ *
+ * Every measurement is a whole number of units, so the bevel stays on the
+ * pixel grid. The face has 2-unit stepped corners, a 1-unit outline, a 1-unit
+ * highlight along the top, 2-unit shading down each side and 1 unit of
+ * shading along the bottom. The whole silhouette casts a hard shadow 2 units
+ * straight down; pressing the button lowers its face into that shadow.
+ *
+ * The label uses Cinnangles Ten at 10 units. That face is drawn on a texel of
+ * 1/20 em, so at the default 2px unit every texel covers one whole CSS pixel.
+ */
+:where(.ore-launch-button) {
+  --ore-launch-button-unit: var(--ore-size-unit);
+  --ore-launch-button-face-default: var(--ore-color-green-50);
+  --ore-launch-button-face-hover: var(--ore-color-green-40);
+  --ore-launch-button-face-pressed: var(--ore-color-green-60);
+  --ore-launch-button-highlight-default: var(--ore-color-green-30);
+  --ore-launch-button-highlight-hover: var(--ore-color-green-20);
+  --ore-launch-button-highlight-pressed: var(--ore-color-green-50);
+  --ore-launch-button-shade-default: var(--ore-color-green-60);
+  --ore-launch-button-shade-hover: var(--ore-color-green-50);
+  --ore-launch-button-shade-pressed: var(--ore-color-green-70);
+  --ore-launch-button-face: var(--ore-launch-button-face-default);
+  --ore-launch-button-highlight: var(--ore-launch-button-highlight-default);
+  --ore-launch-button-shade: var(--ore-launch-button-shade-default);
+  --ore-launch-button-border: var(--ore-color-black);
+  --ore-launch-button-drop-shadow: var(--ore-color-black-opacity-20);
+  --ore-launch-button-focus-ring: var(--ore-color-focus-ring);
+  --ore-launch-button-foreground: var(--ore-color-white);
+  --ore-launch-button-text-shadow: var(--ore-launch-button-unit)
+    var(--ore-launch-button-shade);
+  --ore-launch-button-font-family: "Cinnangles Ten", var(--ore-font-display);
+  --ore-launch-button-font-size: calc(var(--ore-launch-button-unit) * 10);
+  --ore-launch-button-text-transform: uppercase;
+  --ore-launch-button-min-width: calc(var(--ore-launch-button-unit) * 120);
+  --ore-launch-button-min-height: calc(var(--ore-launch-button-unit) * 27);
+  --ore-launch-button-padding-inline: calc(var(--ore-launch-button-unit) * 12);
+  --ore-launch-button-depth: calc(var(--ore-launch-button-unit) * 2);
+  --ore-launch-button-drop: var(--ore-launch-button-depth);
+  --ore-launch-button-offset: 0px;
+  --ore-launch-button-filter: drop-shadow(
+    0 var(--ore-launch-button-drop) 0 var(--ore-launch-button-drop-shadow)
+  );
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  appearance: none;
+  min-width: var(--ore-launch-button-min-width);
+  min-height: var(--ore-launch-button-min-height);
+  margin: 0;
+  padding: calc(
+      var(--ore-launch-button-depth) + var(--ore-launch-button-offset)
+    )
+    var(--ore-launch-button-padding-inline)
+    calc(var(--ore-launch-button-depth) - var(--ore-launch-button-offset));
+  border: 0;
+  border-radius: 0;
+  color: var(--ore-launch-button-foreground);
+  background: none;
+  filter: var(--ore-launch-button-filter);
+  font-family: var(--ore-launch-button-font-family);
+  font-size: var(--ore-launch-button-font-size);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: 0 var(--ore-launch-button-text-shadow);
+  text-transform: var(--ore-launch-button-text-transform);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * The face, painted behind the label. The clip cuts the stepped corners;
+ * whatever the layers leave uncovered inside it is the outline.
+ */
+:where(.ore-launch-button)::before {
+  position: absolute;
+  inset: var(--ore-launch-button-offset) 0
+    calc(var(--ore-launch-button-offset) * -1);
+  z-index: -1;
+  background:
+    linear-gradient(
+        var(--ore-launch-button-highlight),
+        var(--ore-launch-button-highlight)
+      )
+      left calc(var(--ore-launch-button-unit) * 3) top
+      var(--ore-launch-button-unit) /
+      calc(100% - var(--ore-launch-button-unit) * 6)
+      var(--ore-launch-button-unit) no-repeat,
+    linear-gradient(var(--ore-launch-button-shade), var(--ore-launch-button-shade))
+      left calc(var(--ore-launch-button-unit) * 3) bottom
+      var(--ore-launch-button-unit) /
+      calc(100% - var(--ore-launch-button-unit) * 6)
+      var(--ore-launch-button-unit) no-repeat,
+    linear-gradient(var(--ore-launch-button-shade), var(--ore-launch-button-shade))
+      left var(--ore-launch-button-unit) top
+      calc(var(--ore-launch-button-unit) * 3) /
+      calc(var(--ore-launch-button-unit) * 2)
+      calc(100% - var(--ore-launch-button-unit) * 6) no-repeat,
+    linear-gradient(var(--ore-launch-button-shade), var(--ore-launch-button-shade))
+      right var(--ore-launch-button-unit) top
+      calc(var(--ore-launch-button-unit) * 3) /
+      calc(var(--ore-launch-button-unit) * 2)
+      calc(100% - var(--ore-launch-button-unit) * 6) no-repeat,
+    linear-gradient(var(--ore-launch-button-face), var(--ore-launch-button-face))
+      left calc(var(--ore-launch-button-unit) * 3) top
+      var(--ore-launch-button-unit) /
+      calc(100% - var(--ore-launch-button-unit) * 6)
+      calc(100% - var(--ore-launch-button-unit) * 2) no-repeat,
+    var(--ore-launch-button-border);
+  clip-path: polygon(
+    calc(var(--ore-launch-button-unit) * 2) 0,
+    calc(100% - var(--ore-launch-button-unit) * 2) 0,
+    calc(100% - var(--ore-launch-button-unit) * 2)
+      calc(var(--ore-launch-button-unit) * 2),
+    100% calc(var(--ore-launch-button-unit) * 2),
+    100% calc(100% - var(--ore-launch-button-unit) * 2),
+    calc(100% - var(--ore-launch-button-unit) * 2)
+      calc(100% - var(--ore-launch-button-unit) * 2),
+    calc(100% - var(--ore-launch-button-unit) * 2) 100%,
+    calc(var(--ore-launch-button-unit) * 2) 100%,
+    calc(var(--ore-launch-button-unit) * 2)
+      calc(100% - var(--ore-launch-button-unit) * 2),
+    0 calc(100% - var(--ore-launch-button-unit) * 2),
+    0 calc(var(--ore-launch-button-unit) * 2),
+    calc(var(--ore-launch-button-unit) * 2)
+      calc(var(--ore-launch-button-unit) * 2)
+  );
+  content: "";
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(.ore-launch-button):hover:not(
+      :disabled,
+      [data-disabled],
+      [aria-disabled="true"]
+    ) {
+    --ore-launch-button-face: var(--ore-launch-button-face-hover);
+    --ore-launch-button-highlight: var(--ore-launch-button-highlight-hover);
+    --ore-launch-button-shade: var(--ore-launch-button-shade-hover);
+  }
+}
+
+:where(
+  .ore-launch-button:active:not(
+      :disabled,
+      [data-disabled],
+      [aria-disabled="true"]
+    ),
+  .ore-launch-button[data-pressed]:not(
+      :disabled,
+      [data-disabled],
+      [aria-disabled="true"]
+    )
+) {
+  --ore-launch-button-face: var(--ore-launch-button-face-pressed);
+  --ore-launch-button-highlight: var(--ore-launch-button-highlight-pressed);
+  --ore-launch-button-shade: var(--ore-launch-button-shade-pressed);
+  --ore-launch-button-offset: var(--ore-launch-button-depth);
+  --ore-launch-button-drop: 0px;
+}
+
+/*
+ * The focus ring dilates the silhouette by one unit on every side, so it
+ * follows the stepped corners instead of the element's rectangle.
+ */
+:where(.ore-launch-button):focus-visible {
+  --ore-launch-button-filter:
+    drop-shadow(
+      var(--ore-launch-button-unit) 0 0 var(--ore-launch-button-focus-ring)
+    )
+    drop-shadow(
+      calc(var(--ore-launch-button-unit) * -1) 0 0
+        var(--ore-launch-button-focus-ring)
+    )
+    drop-shadow(
+      0 var(--ore-launch-button-unit) 0 var(--ore-launch-button-focus-ring)
+    )
+    drop-shadow(
+      0 calc(var(--ore-launch-button-unit) * -1) 0
+        var(--ore-launch-button-focus-ring)
+    )
+    drop-shadow(
+      0 var(--ore-launch-button-drop) 0 var(--ore-launch-button-drop-shadow)
+    );
+
+  outline: none;
+}
+
+:where(
+  .ore-launch-button:disabled,
+  .ore-launch-button[data-disabled],
+  .ore-launch-button[aria-disabled="true"]
+) {
+  --ore-launch-button-face: var(--ore-color-disabled);
+  --ore-launch-button-highlight: var(--ore-color-gray-20);
+  --ore-launch-button-shade: var(--ore-color-disabled-shadow);
+  --ore-launch-button-border: var(--ore-color-disabled-border);
+  --ore-launch-button-foreground: var(--ore-color-disabled-foreground);
+  --ore-launch-button-text-shadow: 0px transparent;
+
+  cursor: not-allowed;
+}

@@ -415,8 +415,8 @@ fn report(
     // Report the crafting grid's output only where the screen draws that grid and its
     // output, including a creative player's personal crafting view. A station's result
     // (an anvil's, say) is not a crafting-grid output and is not reported here.
-    let shows_output = screen.is_some_and(|screen| {
-        let drawn = drawn_cells(screen, presentation);
+    let drawn = screen.map(|screen| drawn_cells(screen, presentation));
+    let shows_output = drawn.as_ref().is_some_and(|drawn| {
         drawn
             .iter()
             .any(|(hit, _)| *hit == InventoryCellHit::CraftOutput)
@@ -434,12 +434,23 @@ fn report(
         }
         _ => None,
     };
+    let player_slots: Vec<_> = drawn
+        .into_iter()
+        .flatten()
+        .filter_map(|(hit, point)| match hit {
+            InventoryCellHit::Player(slot) => {
+                point.map(|point| json!({"slot": slot, "point": point}))
+            }
+            _ => None,
+        })
+        .collect();
     json!({
         "open": open,
         "ready": open && foreground && ledger.screen_accepts_gestures(),
         "screen": screen.map(screen_name),
         "window": ledger.window_kind().map(|kind| format!("{kind:?}")),
         "pending_requests": ledger.pending_request_count(),
+        "player_slots": player_slots,
         "cursor": item(ledger.cursor_stack()),
         "inventory": (0..protocol::PLAYER_INVENTORY_SLOTS)
             .map(|slot| item(ledger.displayed_stack(slot)))

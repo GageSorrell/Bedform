@@ -15,18 +15,19 @@
 import * as Layout from "bedform/Spatial/Layout";
 import * as Text from "bedform/Spatial/Text";
 import type { Dimension, DimensionLocation, Player } from "@minecraft/server";
-import { TextPrimitive, system, world } from "@minecraft/server";
+import { LegacyGlyph, ParticleSpawnOf, ParticleVariable, TenGlyph } from "../../Public/Glyph.js";
+import { MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
 import type { SurfaceNode } from "bedform/Spatial/Renderer";
 
 /**
  * Checks actual native constructor, registration, flags, arbitrary RGB, private audience, line byte
- * limits, changed setText, static resend, clipping omission and owned removal. No client appearance
- * or native glyph-scissor capability is inferred from these server-side observations.
+ * limits, changed setText, static resend, clipping omission, owned removal and glyph particle tint
+ * forwarding. Client appearance still requires visual verification.
  *
  * @throws { Error } If native text presentation differs from the committed line contract.
  *
  * @category Testing
- * @since 1.0.1
+ * @since 1.0.2
  */
 export async function QualifyText(dimension: Dimension, player: Player): Promise<unknown>
 {
@@ -42,7 +43,14 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
     const changes: Array<string> = [];
     const releases: Array<() => void> = [];
     let removed = 0;
+    const white = { red: 1,
+        green: 1,
+        blue: 1,
+        alpha: 1 };
+    let hovered = false;
     const factory = Text.CreateSurface({ Dimension: () => dimension,
+        ResolveColor: (_item, _layout, context) =>
+            hovered && context.Viewer.id === player.id ? white : undefined,
         CreateText: (location, value) =>
         {
             const primitive = new TextPrimitive(location as DimensionLocation, value);
@@ -88,13 +96,15 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         Hidden: false,
         Text: value });
     const commit = (
-        value: string, clipped: boolean = false, color: string | null = "#19A7D3"
+        value: string, clipped: boolean = false, color: string | null = "#19A7D3",
+        font: (typeof Text.TextFont)[keyof typeof Text.TextFont] = Text.TextFont.Mojangles
     ): Layout.Result =>
     {
         const text: SurfaceNode = { Id: 2,
             Type: "bedform:Text",
             Props: { Width: 100,
                 Color: color ?? undefined,
+                Font: font,
                 Layer: 2 },
             Children: [ raw(value) ],
             Hidden: false };
@@ -133,6 +143,10 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         check(records.every((text) => text.visibleTo.length === 1 && text.visibleTo[0].id === player.id),
             "native audience");
         check(records.every((text) => text.dimension.id === dimension.id), "native dimension");
+        const item = layout.Items.find((entry) => entry.Text)!;
+        check(records.every((text) => text.rotation.y === 180 &&
+            Math.abs(text.location.z - (layout.Views[0].Transform.position.z + item.Depth)) < 0.0001),
+        "native forward yaw and resolved depth");
         check(Math.abs(records[0].color!.red - 0x19 / 255) < 0.0001, "native arbitrary RGB");
         for (let tick = 0; tick < 5; tick++)
         {
@@ -145,6 +159,16 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         check(changes.length === 2, "unchanged text was sent");
         commit("xyz\ni");
         check(changes.length === 3, "changed text was not sent");
+        hovered = true;
+        surface.Update();
+        check(records.length === 2 && records.every((text) => text.color?.red === 1 &&
+            text.color?.green === 1 && text.color?.blue === 1 && text.visibleTo[0]?.id === player.id),
+        "native viewer color override");
+        hovered = false;
+        surface.Update();
+        check(records.length === 2 &&
+            records.every((text) => Math.abs(text.color!.red - 0x19 / 255) < 0.0001),
+        "native viewer color restoration");
         const bytes = commit("界".repeat(100));
         check(bytes.Items.find((item) => item.Text)!.Text!.Lines.every((line) =>
             line.Encoded.length > 0), "byte-wrapped lines missing");
@@ -152,10 +176,52 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         check(Math.abs(records.at(-1)!.color!.red - 0x4D / 255) < 0.0001, "native default dark gray");
         commit("§rreset", false, "#19A7D380");
         check(Math.abs(records.at(-1)!.color!.alpha - 0x80 / 255) < 0.0001, "native explicit alpha");
+        const mixed = commit("aa\n界", false, null, Text.TextFont.Legacy);
+        check(mixed.Items.find((entry) => entry.Text)!.Text!.Lines.map((line) => line.Font).join(",") ===
+            "Legacy,Mojangles", "mixed Legacy and Mojangles line fonts");
+        const ten = commit("§caA界", false, "#19A7D380", Text.TextFont.Ten);
+        const mapped = String.fromCodePoint(TenGlyph(0x41)!);
+        check(records.at(-1)!.text === mapped.repeat(2) + "界", "Ten stand-ins and inline fallback");
+        check(Math.abs(records.at(-1)!.color!.red - 0x4D / 255) < 0.0001 &&
+            records.at(-1)!.color!.alpha === 1, "Ten uses default ink color");
+        check(ten.TextDiagnostics.length === 1, "Ten explicit Color diagnostic");
         const clipped = commit("abc", true);
         check(clipped.Items.filter((item) => item.Text).every((item) =>
             item.Text!.Lines.every((line) => !Layout.TextLineVisible(item, line))), "clipping admission");
         check(removed === records.length, "clipped text remained registered");
+
+        const glyph = LegacyGlyph(0x1_FB_00)!;
+        const rgb = { red: 0.123,
+            green: 0.456,
+            blue: 0.789 };
+        const rgba = { ...rgb,
+            alpha: 0.25 };
+        const dark = 0x4D / 255;
+        const tints = [ undefined, "#4D4D4D", rgb, rgba ] as const;
+        for (const tint of tints)
+        {
+            const spawn = ParticleSpawnOf(glyph, { SizeX: 0.1,
+                SizeY: 0.2,
+                Tint: tint });
+            const color = spawn.Colors[ParticleVariable.Color];
+            const expected = tint === rgba ? rgba
+                : tint === rgb ? { ...rgb,
+                    alpha: 1 } : { red: dark,
+                    green: dark,
+                    blue: dark,
+                    alpha: 1 };
+            check(color.red === expected.red && color.green === expected.green &&
+                color.blue === expected.blue && color.alpha === expected.alpha, "glyph particle tint");
+            const variables = new MolangVariableMap();
+            for (const [ key, value ] of Object.entries(spawn.Floats))
+            {
+                variables.setFloat(key, value);
+            }
+
+            variables.setColorRGBA(ParticleVariable.Color, color);
+            player.spawnParticle(spawn.Particle, player.location, variables);
+        }
+
         return { Lines: layout.Items.find((item) => item.Text)!.Text!.Lines.length,
             NativeAllocations: records.length,
             Removed: removed,
@@ -163,6 +229,9 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
             ArbitraryRGB: true,
             DefaultDarkGray: true,
             ExplicitAlpha: true,
+            FontEncoding: true,
+            ForwardYawAndDepth: true,
+            GlyphTintNativeSpawns: tints.length,
             PrivateAudience: true,
             ByteWrapped: true,
             StaticResendTicks: 5,

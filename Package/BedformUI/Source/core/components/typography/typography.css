@@ -1,0 +1,331 @@
+/*
+ * Text, the Fluent-style typography presets, and Body, the long-form prose
+ * container. Prose uses SUSE, titles and display text use Cinnangles Ten,
+ * monospace text uses Monocraft, and the label font is available through
+ * data-font="label".
+ *
+ * Every rule is :where(), so order decides: presets come first, so that an
+ * explicit data-size, data-weight or data-font on .ore-text overrides them.
+ */
+
+/* Prose is the document default; components set their own label fonts. */
+:where(body) {
+  font-family: var(--ore-font-prose);
+}
+
+:where(code, kbd, pre, samp) {
+  font-family: var(--ore-font-monospace);
+}
+
+:where(.ore-text) {
+  --ore-text-font: var(--ore-font-prose);
+  --ore-text-size: var(--ore-font-size-300);
+  --ore-text-line-height: var(--ore-line-height-300);
+  --ore-text-weight: var(--ore-font-weight-regular);
+
+  display: inline;
+  margin: 0;
+  font-family: var(--ore-text-font);
+  font-size: var(--ore-text-size);
+  font-style: normal;
+  font-weight: var(--ore-text-weight);
+  line-height: var(--ore-text-line-height);
+  white-space: normal;
+}
+
+:where(.ore-body) {
+  --ore-text-font: var(--ore-font-prose);
+  --ore-text-size: var(--ore-font-size-400);
+  --ore-text-line-height: 1.5;
+  --ore-text-weight: var(--ore-font-weight-regular);
+  --ore-body-gap: 0.75em;
+
+  display: block;
+  margin: 0;
+  font-family: var(--ore-text-font);
+  font-size: var(--ore-text-size);
+  font-weight: var(--ore-text-weight);
+  line-height: var(--ore-text-line-height);
+  overflow-wrap: break-word;
+}
+
+:where(.ore-body > *) {
+  margin-block: 0;
+}
+
+:where(.ore-body > * + *) {
+  margin-block-start: var(--ore-body-gap);
+}
+
+/* Presets, in Fluent UI 2's ramp. */
+:where(.ore-text[data-variant="caption2"]) {
+  --ore-text-size: var(--ore-font-size-100);
+  --ore-text-line-height: var(--ore-line-height-100);
+}
+
+:where(.ore-text[data-variant="caption2-strong"]) {
+  --ore-text-size: var(--ore-font-size-100);
+  --ore-text-line-height: var(--ore-line-height-100);
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+:where(.ore-text[data-variant="caption1"]) {
+  --ore-text-size: var(--ore-font-size-200);
+  --ore-text-line-height: var(--ore-line-height-200);
+}
+
+:where(.ore-text[data-variant="caption1-strong"]) {
+  --ore-text-size: var(--ore-font-size-200);
+  --ore-text-line-height: var(--ore-line-height-200);
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+:where(.ore-text[data-variant="caption1-stronger"]) {
+  --ore-text-size: var(--ore-font-size-200);
+  --ore-text-line-height: var(--ore-line-height-200);
+  --ore-text-weight: var(--ore-font-weight-bold);
+}
+
+:where(.ore-text[data-variant="body1"]) {
+  --ore-text-size: var(--ore-font-size-300);
+  --ore-text-line-height: var(--ore-line-height-300);
+}
+
+:where(.ore-text[data-variant="body1-strong"]) {
+  --ore-text-size: var(--ore-font-size-300);
+  --ore-text-line-height: var(--ore-line-height-300);
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+:where(.ore-text[data-variant="body1-stronger"]) {
+  --ore-text-size: var(--ore-font-size-300);
+  --ore-text-line-height: var(--ore-line-height-300);
+  --ore-text-weight: var(--ore-font-weight-bold);
+}
+
+:where(.ore-text[data-variant="body2"]) {
+  --ore-text-size: var(--ore-font-size-400);
+  --ore-text-line-height: var(--ore-line-height-400);
+}
+
+:where(.ore-text[data-variant="subtitle2"]) {
+  --ore-text-size: var(--ore-font-size-400);
+  --ore-text-line-height: var(--ore-line-height-400);
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+:where(.ore-text[data-variant="subtitle2-stronger"]) {
+  --ore-text-size: var(--ore-font-size-400);
+  --ore-text-line-height: var(--ore-line-height-400);
+  --ore-text-weight: var(--ore-font-weight-bold);
+}
+
+:where(.ore-text[data-variant="subtitle1"]) {
+  --ore-text-size: var(--ore-font-size-500);
+  --ore-text-line-height: var(--ore-line-height-500);
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+/*
+ * Titles and display text use the display face. Cinnangles Ten has a single
+ * weight, so these stay regular instead of Fluent's semibold.
+ */
+:where(
+  .ore-text[data-variant="title3"],
+  .ore-text[data-variant="title2"],
+  .ore-text[data-variant="title1"],
+  .ore-text[data-variant="large-title"],
+  .ore-text[data-variant="display"]
+) {
+  --ore-text-font: var(--ore-font-display);
+  --ore-text-weight: var(--ore-font-weight-regular);
+}
+
+:where(.ore-text[data-variant="title3"]) {
+  --ore-text-size: var(--ore-font-size-600);
+  --ore-text-line-height: var(--ore-line-height-600);
+}
+
+:where(.ore-text[data-variant="title2"]) {
+  --ore-text-size: var(--ore-font-size-700);
+  --ore-text-line-height: var(--ore-line-height-700);
+}
+
+:where(.ore-text[data-variant="title1"]) {
+  --ore-text-size: var(--ore-font-size-800);
+  --ore-text-line-height: var(--ore-line-height-800);
+}
+
+:where(.ore-text[data-variant="large-title"]) {
+  --ore-text-size: var(--ore-font-size-900);
+  --ore-text-line-height: var(--ore-line-height-900);
+}
+
+:where(.ore-text[data-variant="display"]) {
+  --ore-text-size: var(--ore-font-size-1000);
+  --ore-text-line-height: var(--ore-line-height-1000);
+}
+
+/* Explicit properties of Text. */
+:where(.ore-text[data-size="100"]) {
+  --ore-text-size: var(--ore-font-size-100);
+  --ore-text-line-height: var(--ore-line-height-100);
+}
+
+:where(.ore-text[data-size="200"]) {
+  --ore-text-size: var(--ore-font-size-200);
+  --ore-text-line-height: var(--ore-line-height-200);
+}
+
+:where(.ore-text[data-size="300"]) {
+  --ore-text-size: var(--ore-font-size-300);
+  --ore-text-line-height: var(--ore-line-height-300);
+}
+
+:where(.ore-text[data-size="400"]) {
+  --ore-text-size: var(--ore-font-size-400);
+  --ore-text-line-height: var(--ore-line-height-400);
+}
+
+:where(.ore-text[data-size="500"]) {
+  --ore-text-size: var(--ore-font-size-500);
+  --ore-text-line-height: var(--ore-line-height-500);
+}
+
+:where(.ore-text[data-size="600"]) {
+  --ore-text-size: var(--ore-font-size-600);
+  --ore-text-line-height: var(--ore-line-height-600);
+}
+
+:where(.ore-text[data-size="700"]) {
+  --ore-text-size: var(--ore-font-size-700);
+  --ore-text-line-height: var(--ore-line-height-700);
+}
+
+:where(.ore-text[data-size="800"]) {
+  --ore-text-size: var(--ore-font-size-800);
+  --ore-text-line-height: var(--ore-line-height-800);
+}
+
+:where(.ore-text[data-size="900"]) {
+  --ore-text-size: var(--ore-font-size-900);
+  --ore-text-line-height: var(--ore-line-height-900);
+}
+
+:where(.ore-text[data-size="1000"]) {
+  --ore-text-size: var(--ore-font-size-1000);
+  --ore-text-line-height: var(--ore-line-height-1000);
+}
+
+/* Body keeps its reading line height at every size. */
+:where(.ore-body[data-size="100"]) {
+  --ore-text-size: var(--ore-font-size-100);
+}
+
+:where(.ore-body[data-size="200"]) {
+  --ore-text-size: var(--ore-font-size-200);
+}
+
+:where(.ore-body[data-size="300"]) {
+  --ore-text-size: var(--ore-font-size-300);
+}
+
+:where(.ore-body[data-size="400"]) {
+  --ore-text-size: var(--ore-font-size-400);
+}
+
+:where(.ore-body[data-size="500"]) {
+  --ore-text-size: var(--ore-font-size-500);
+}
+
+:where(.ore-text[data-weight="regular"]) {
+  --ore-text-weight: var(--ore-font-weight-regular);
+}
+
+:where(.ore-text[data-weight="medium"]) {
+  --ore-text-weight: var(--ore-font-weight-medium);
+}
+
+:where(.ore-text[data-weight="semibold"]) {
+  --ore-text-weight: var(--ore-font-weight-semibold);
+}
+
+:where(.ore-text[data-weight="bold"]) {
+  --ore-text-weight: var(--ore-font-weight-bold);
+}
+
+:where(.ore-text[data-font="prose"], .ore-body[data-font="prose"]) {
+  --ore-text-font: var(--ore-font-prose);
+}
+
+:where(.ore-text[data-font="label"], .ore-body[data-font="label"]) {
+  --ore-text-font: var(--ore-font-label);
+}
+
+:where(.ore-text[data-font="display"], .ore-body[data-font="display"]) {
+  --ore-text-font: var(--ore-font-display);
+}
+
+:where(.ore-text[data-font="monospace"], .ore-body[data-font="monospace"]) {
+  --ore-text-font: var(--ore-font-monospace);
+}
+
+/* The label and display faces have one weight; never fake a bolder one. */
+:where(
+  .ore-text[data-font="label"],
+  .ore-text[data-font="display"],
+  .ore-text[data-variant="title3"],
+  .ore-text[data-variant="title2"],
+  .ore-text[data-variant="title1"],
+  .ore-text[data-variant="large-title"],
+  .ore-text[data-variant="display"],
+  .ore-body[data-font="label"],
+  .ore-body[data-font="display"]
+) {
+  font-synthesis-weight: none;
+}
+
+:where(.ore-text[data-italic]) {
+  font-style: italic;
+}
+
+:where(.ore-text[data-underline]) {
+  text-decoration-line: underline;
+}
+
+:where(.ore-text[data-strikethrough]) {
+  text-decoration-line: line-through;
+}
+
+:where(.ore-text[data-underline][data-strikethrough]) {
+  text-decoration-line: underline line-through;
+}
+
+:where(.ore-text[data-block]) {
+  display: block;
+}
+
+:where(.ore-text[data-wrap="false"]) {
+  white-space: nowrap;
+}
+
+:where(.ore-text[data-truncate]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.ore-text[data-align="start"], .ore-body[data-align="start"]) {
+  text-align: start;
+}
+
+:where(.ore-text[data-align="center"], .ore-body[data-align="center"]) {
+  text-align: center;
+}
+
+:where(.ore-text[data-align="end"], .ore-body[data-align="end"]) {
+  text-align: end;
+}
+
+:where(.ore-text[data-align="justify"], .ore-body[data-align="justify"]) {
+  text-align: justify;
+}

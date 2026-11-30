@@ -218,6 +218,10 @@ test("sync and publishing discovery preserve the fork and handwritten GameTest e
             "\"@bedform/server-gametest\":\"keep\"}";
         writeFileSync(native, sentinel);
         assert.ok(!discoverMirrors(root).includes("Package/Cinnabar"));
+        const library = path.join(root, "Package/BedformUI/package.json");
+        mkdirSync(path.dirname(library), { recursive: true });
+        writeFileSync(library, "{\"name\":\"@bedform/ui\",\"version\":\"0.1.0\"}");
+        assert.ok(!discoverMirrors(root).includes("Package/BedformUI"));
         const entry = path.join(root, "Package/ServerGameTest/Source/index.ts");
         mkdirSync(path.dirname(entry), { recursive: true });
         const extension = "export * from \"@minecraft/server-gametest\";\nexport const Extension = true;\n";

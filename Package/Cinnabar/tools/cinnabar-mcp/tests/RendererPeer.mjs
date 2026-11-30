@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const [mode, , root] = process.argv.slice(2);
+if (process.env.CINNABAR_SIGN_IN_FIXTURE !== undefined) process.exit(18);
 if (mode === "fail") process.exit(17);
 if (mode === "stall") {
     setInterval(() => {}, 1000);
@@ -61,7 +62,7 @@ if (mode === "stall") {
             if (offered !== token) { client.end(JSON.stringify({ id, error: "Unauthorized" }) + "\n"); return; }
             if (cmd === "wait_for") await ready;
             if (cmd === "input") {
-                if (fields.release_all) held.clear();
+                if (fields.release_all || fields.release_control) held.clear();
                 for (const key of fields.release ?? []) held.delete(key);
                 for (const key of fields.hold ?? []) held.add(key);
                 if (held.size || fields.look || fields.text) socket.write(frame(packet));

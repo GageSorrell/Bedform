@@ -1,5 +1,5 @@
 /**
- * Discovers npm mirror workspaces without classifying native forks as mirrors.
+ * Discovers the Bedform workspaces that mirror first-party Minecraft npm packages.
  *
  * @module bedform-monorepo/Script/workspace-mirrors
  *
@@ -14,7 +14,7 @@ import path from "node:path";
 
 /**
  * Returns package directories eligible for the mirror publishing channel.
- * Cinnabar stays excluded even if a local native build adds an npm manifest.
+ * Standalone packages such as Cinnabar and BedformUI stay outside the mirror channel.
  *
  * @category Getter
  * @since 1.0.0
@@ -23,7 +23,7 @@ export function discoverMirrors(repository: string): ReadonlyArray<string>
 {
     return readdirSync(path.join(repository, "Package"), { withFileTypes: true })
         .filter((entry: Dirent) => entry.isDirectory() &&
-            ![ "Bedform", "Cinnabar", "Deprecated", "Effect" ].includes(entry.name) &&
+            ![ "Bedform", "BedformUI", "Cinnabar", "Deprecated", "Effect" ].includes(entry.name) &&
             existsSync(path.join(repository, "Package", entry.name, "package.json")))
         .map((entry: Dirent) => `Package/${entry.name}`)
         .sort();

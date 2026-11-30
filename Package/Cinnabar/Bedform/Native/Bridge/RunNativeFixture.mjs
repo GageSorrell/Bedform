@@ -11,17 +11,19 @@ import { promisify } from "node:util";
 import { strToU8, zipSync } from "fflate";
 import { WorldFixture } from "../../../../../Script/WorldFixture.mts";
 import { HostPeer, PacketPeer, eventually } from "./HostPeer.mjs";
+import { ScriptEvent } from "./FixtureKeys.js";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 const bedform = resolve(root, "Package/Bedform");
 const runtime = join(bedform, "dist/bds-runtime");
 const source = join(runtime, "bedrock_server.exe");
 const lock = join(bedform, "dist/physics-bds.lock");
-const evidenceParent = join(root, "Package/Cinnabar/.local/8ww-3-native");
-const [bridgeDll, patchedExe, releases, runtimeData] = process.argv.slice(2).map(path => resolve(path));
-if (!bridgeDll || !patchedExe || !releases || !runtimeData) {
-    throw Error("Provide bridge DLL, pinned loader-patched BDS, loader release directory, and runtime-data file");
+const args = process.argv.slice(2).map(path => resolve(path));
+const [bridgeDll, patchedExe, releases, runtimeData, mcp, renderer, assets] = args;
+if (args.length !== 4 && args.length !== 7) {
+    throw Error("Provide bridge DLL, patched BDS, loader releases and runtime-data file, followed optionally by MCP, renderer and world carrier");
 }
+const evidenceParent = join(root, "Package/Cinnabar/.local", renderer ? "8ww-6-native" : "8ww-3-native");
 const compatibilityBytes = await fs.readFile(new URL("../../compatibility.json", import.meta.url));
 const pins = JSON.parse(compatibilityBytes);
 const assessment = JSON.parse(await fs.readFile(new URL(`../../bds-${pins.bedformBdsVersion}-assessment.json`, import.meta.url)));
@@ -80,6 +82,20 @@ async function checkStopped() {
         "The fixed fixture runtime already has a live server");
     stock = await fs.readFile(source);
     assert.equal(digest(stock), assessment.engine.sha256);
+    if (renderer) {
+        const command = [
+            "$rules = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program $env:BEDFORM_FIXTURE_BDS -ErrorAction SilentlyContinue | Get-NetFirewallRule)",
+            "$inbound = @($rules | Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' })",
+            "if (($inbound | Where-Object Action -eq 'Allow') -and -not ($inbound | Where-Object Action -eq 'Block')) { exit 0 }",
+            "exit 1"
+        ].join("; ");
+        await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+            env: { ...process.env, BEDFORM_FIXTURE_BDS: source }, windowsHide: true, timeout: 10000
+        }).catch(() => { throw Error("Run the repository's firewall:configure for the fixed BDS path before live qualification"); });
+        await Promise.all([mcp, renderer, assets].map(async path => {
+            assert.ok((await fs.stat(path)).isFile(), `Expected a file at ${path}`);
+        }));
+    }
 }
 
 async function optionalFile(path) {
@@ -115,7 +131,7 @@ function reports() {
     });
 }
 
-const act = name => child.stdin.write(`scriptevent bedform_bridge:test ${name}\n`);
+const act = name => child.stdin.write(`scriptevent ${ScriptEvent.Test} ${name}\n`);
 const state = session => host.call("State", { session });
 const events = () => host.call("PollEvents", { after: 0 });
 const observe = async session => Object.fromEntries((await host.call("Observe", { session })).facts.map(({ fact, value }) => [fact.name, value]));
@@ -138,14 +154,17 @@ try {
     for (const path of [world, behavior, resources, permission]) await make(path);
     await fs.mkdir(join(behavior, "scripts"));
     await fs.mkdir(join(behavior, "structures/proof"), { recursive: true });
-    await fs.copyFile(new URL("./Scenario.js", import.meta.url), join(behavior, "scripts/main.js"));
+    const scenario = renderer ? "./RendererScenario.js" : "./Scenario.js";
+    await fs.copyFile(new URL(scenario, import.meta.url), join(behavior, "scripts/main.js"));
+    await fs.copyFile(new URL("./FixtureKeys.js", import.meta.url), join(behavior, "scripts/FixtureKeys.js"));
     await fs.writeFile(join(behavior, "structures/proof/bridge.mcstructure"), structure);
-    const allowed = ["@minecraft/server", "@minecraft/server-gametest"];
+    const allowed = ["@minecraft/server", "@minecraft/server-gametest", ...(renderer ? ["@minecraft/server-ui"] : [])];
     await writeJson(join(permission, "permissions.json"), { allowed_modules: allowed });
     await writeJson(join(behavior, "manifest.json"), { format_version: 2,
         header: { name: "Bedform Native Bridge Fixture", description: "Disposable test", uuid: behaviorId, version, min_engine_version: [1, 26, 60] },
         modules: [{ type: "script", language: "javascript", uuid: moduleId, version, entry: "scripts/main.js" }],
-        dependencies: allowed.map((module_name, index) => ({ module_name, version: index ? "1.0.0-beta" : pins.apiPins[module_name] })) });
+        dependencies: allowed.map(module_name => ({ module_name,
+            version: module_name === "@minecraft/server-gametest" ? "1.0.0-beta" : pins.apiPins[module_name] })) });
     await fs.mkdir(join(resources, "texts"));
     for (const [file, bytes] of Object.entries(packFiles)) await fs.writeFile(join(resources, file), bytes);
     await fs.writeFile(join(world, "level.dat"), WorldFixture(true));
@@ -192,6 +211,48 @@ try {
     assert.equal(before.length, 2);
     const standalone = before.find(value => value.name === "BridgeStandalone").id;
     const gameTest = before.find(value => value.name === "BridgeGameTest").id;
+    if (renderer) {
+        const { QualifyLiveRenderer } = await import("./LiveRendererFixture.mjs");
+        await QualifyLiveRenderer({ mcp, renderer, assets, evidence, port, token, compatibility, runId, standalone, gameTest,
+            act, reports, stopServer: async () => { child.stdin.write("stop\n"); assert.equal(await exit, 0); } });
+    } else {
+        await qualifyPeer({ before, standalone, gameTest, port, token, resourceId, archive });
+    }
+} finally {
+    try {
+        for (const peer of peers) peer.close();
+        if (child && child.exitCode === null && child.signalCode === null) {
+            child.stdin.write("stop\n");
+            const deadline = setTimeout(() => child.kill(), 8000);
+            try { await exit; } finally { clearTimeout(deadline); }
+        }
+        await fs.writeFile(join(evidence, "server.log"), log);
+        if (host) await writeJson(join(evidence, "operations.json"), host.requests);
+    } finally {
+        try {
+            if (replaced) {
+                await fs.rename(join(evidence, "original-bedrock_server.exe"), source);
+                assert.equal(digest(await fs.readFile(source)), assessment.engine.sha256);
+            }
+            if (oldProperties) {
+                await fs.writeFile(property, oldProperties, { flush: true });
+                assert.deepEqual(await fs.readFile(property), oldProperties);
+            }
+            if (preLoaderRead && !(await optionalFile(preLoaderConfig))?.equals(oldPreLoaderConfig ?? Buffer.alloc(0))) {
+                if (oldPreLoaderConfig) await fs.writeFile(preLoaderConfig, oldPreLoaderConfig, { flush: true });
+                else await fs.rm(preLoaderConfig, { force: true });
+            }
+            for (const path of owned.reverse()) await fs.rm(path, { recursive: true, force: true });
+            await fs.rm(join(evidence, "private.json"), { force: true });
+        } finally {
+            await lease.close();
+            await fs.unlink(lock);
+            console.log(`Evidence ${evidence}`);
+        }
+    }
+}
+
+async function qualifyPeer({ before, standalone, gameTest, port, token, resourceId, archive }) {
     act("beforeTitle");
     await eventually(reports, list => list.some(value => value.stage === "beforeTitle"), "pre-attach UI state");
 
@@ -318,36 +379,4 @@ try {
     await assert.rejects(host.call("Capabilities", {}), error => error.cause?.code === "ECONNREFUSED");
     console.log(JSON.stringify({ original: before, first: first.startGameIdentity(), second: second.startGameIdentity(), rotated, moved, otherRotated,
         route: [first.disconnect, second.disconnect, last.disconnect], restoredFrom: evidence }));
-} finally {
-    try {
-        for (const peer of peers) peer.close();
-        if (child && child.exitCode === null && child.signalCode === null) {
-            child.stdin.write("stop\n");
-            const deadline = setTimeout(() => child.kill(), 8000);
-            try { await exit; } finally { clearTimeout(deadline); }
-        }
-        await fs.writeFile(join(evidence, "server.log"), log);
-        if (host) await writeJson(join(evidence, "operations.json"), host.requests);
-    } finally {
-        try {
-            if (replaced) {
-                await fs.rename(join(evidence, "original-bedrock_server.exe"), source);
-                assert.equal(digest(await fs.readFile(source)), assessment.engine.sha256);
-            }
-            if (oldProperties) {
-                await fs.writeFile(property, oldProperties, { flush: true });
-                assert.deepEqual(await fs.readFile(property), oldProperties);
-            }
-            if (preLoaderRead && !(await optionalFile(preLoaderConfig))?.equals(oldPreLoaderConfig ?? Buffer.alloc(0))) {
-                if (oldPreLoaderConfig) await fs.writeFile(preLoaderConfig, oldPreLoaderConfig, { flush: true });
-                else await fs.rm(preLoaderConfig, { force: true });
-            }
-            for (const path of owned.reverse()) await fs.rm(path, { recursive: true, force: true });
-            await fs.rm(join(evidence, "private.json"), { force: true });
-        } finally {
-            await lease.close();
-            await fs.unlink(lock);
-            console.log(`Evidence ${evidence}`);
-        }
-    }
 }

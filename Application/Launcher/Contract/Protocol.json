@@ -1,0 +1,44 @@
+{
+    "$comment": "Launcher operation contract. TypeScript, Rust and C++ each declare these identifiers and their tests compare them with this manifest. Bump protocol for incompatible changes.",
+    "protocol": 1,
+    "event": "bedform:operation-event",
+    "commands": {
+        "operationRequest": "operation_request",
+        "launcherSession": "launcher_session",
+        "selfTestReport": "self_test_report"
+    },
+    "operations": {
+        "core.describe": { "mode": "query", "available": true },
+        "operations.list": { "mode": "query", "available": true },
+        "operations.get": { "mode": "query", "available": true },
+        "diagnostics.probe": { "mode": "task", "available": true },
+        "profiles.list": { "mode": "query", "available": true },
+        "worlds.list": { "mode": "query", "available": true },
+        "servers.list": { "mode": "query", "available": true },
+        "registry.search": { "mode": "task", "available": false },
+        "installations.plan": { "mode": "task", "available": false },
+        "installations.apply": { "mode": "task", "available": false },
+        "backups.create": { "mode": "task", "available": false },
+        "backups.restore": { "mode": "task", "available": false },
+        "pairing.begin": { "mode": "task", "available": false },
+        "pairing.confirm": { "mode": "task", "available": false }
+    },
+    "eventTypes": [ "started", "progress", "completed", "failed" ],
+    "operationStates": [ "queued", "running", "completed", "failed", "interrupted" ],
+    "errorCodes": [
+        "invalid_request",
+        "protocol_mismatch",
+        "unknown_operation",
+        "unsupported",
+        "not_found",
+        "conflict",
+        "storage",
+        "cancelled",
+        "interrupted",
+        "internal"
+    ],
+    "databases": {
+        "application": { "file": "launcher.sqlite3", "schemaVersion": 2 },
+        "agent": { "file": "agent.sqlite3", "schemaVersion": 2 }
+    }
+}

@@ -1,0 +1,1645 @@
+/**
+ * Native input routing for spatial widgets: invisible interaction proxies placed at eligible hit
+ * points for ordinary Use, explicitly registered items whose native start/release lifecycle drives
+ * held gestures, per-player gesture state, revalidation of targeting and access on every native
+ * interaction, and cancellation of gestures that lose their item, requirement, access, player,
+ * dimension or target. Imports are inert; Start subscribes and spawns nothing until players aim.
+ *
+ * @module bedform/Spatial/Interaction
+ *
+ * @file      Interaction.ts
+ * @author    Gage Sorrell <gage@sorrell.sh>
+ * @copyright (c) 2026 Gage Sorrell
+ * @license   MIT
+ */
+
+import * as Layout from "./Layout.js";
+import * as Pointer from "./Pointer.js";
+import type * as Types from "./ComponentTypes.js";
+import { Kind } from "./Internal/ComponentKind.js";
+
+/**
+ * Interaction value contracts shared with component callback props.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type { Activation, CancelReason, LocalPoint } from "./ComponentTypes.js";
+
+/**
+ * The BedformCanvas entity spawned as an interaction proxy: invisible, noncolliding, gravity-free and
+ * damage-immune, with a 0.1-block collision box whose location is its bottom centre.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const ProxyType = "bedform_canvas:interaction_proxy" as const;
+
+/**
+ * Default router values. Reach is the native entity-interaction reach in blocks from the eye that
+ * limits proxy (ordinary Use) activation; it awaits native qualification. PressTicks is how long
+ * activation feedback is reported as pressed. ProxyInset moves the proxy from the surface toward the
+ * eye, ProxyHalfHeight centres its collision box on the hit point and ProxyTolerance is how far the
+ * hit point may move before the proxy is teleported. StopGraceTicks is how many updates a stopped or
+ * completed item use waits for a matching release before it is treated as a cancellation.
+ *
+ * @category Configuration
+ * @since 1.0.0
+ */
+export const Defaults = Object.freeze({
+    PressTicks: 4,
+    ProxyHalfHeight: 0.05,
+    ProxyInset: 0.05,
+    ProxyTolerance: 0.01,
+    Reach: 3,
+    StopGraceTicks: 1
+} as const);
+
+/**
+ * Dimensions swept at startup for proxies left behind by an earlier session.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const SweptDimensions = Object.freeze([
+    "minecraft:overworld",
+    "minecraft:nether",
+    "minecraft:the_end"
+] as const);
+
+/**
+ * A native item stack; only its type identifier is read.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ItemStack {
+    readonly typeId: string;
+}
+
+/**
+ * The native Entity capabilities used for proxies.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Entity {
+    readonly id: string;
+    readonly typeId: string;
+    readonly isValid: boolean;
+    teleport(location: Types.Vector): void;
+    remove(): void;
+}
+
+/**
+ * An entity query by type, as accepted by the native Dimension.getEntities.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface EntityQuery {
+    readonly type: string;
+}
+
+/**
+ * The native Dimension capabilities used to spawn proxies and sweep stale ones.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Dimension extends Pointer.Dimension {
+    spawnEntity?(identifier: string, location: Types.Vector): Entity;
+    getEntities?(query: EntityQuery): ReadonlyArray<Entity>;
+}
+
+/**
+ * The native Player capabilities used by the router, beyond those of the pointer tracker.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Player extends Pointer.Player {
+    readonly dimension: Dimension;
+}
+
+/**
+ * A native event signal.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface Signal<E> {
+    subscribe(callback: (event: E) => void): unknown;
+    unsubscribe(callback: (event: E) => void): void;
+}
+
+/**
+ * The native before-event of a player using an entity; setting cancel suppresses native handling.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface InteractEvent {
+    readonly player: Player;
+    readonly target: Entity;
+    cancel: boolean;
+}
+
+/**
+ * The native item-use lifecycle after-events: start, release, stop and complete.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ItemUseEvent {
+    readonly source: Player;
+    readonly itemStack?: ItemStack;
+}
+
+/**
+ * The native after-event of a player leaving.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface LeaveEvent {
+    readonly playerId: string;
+}
+
+/**
+ * The native after-event of a player changing dimension.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface DimensionEvent {
+    readonly player: Player;
+}
+
+export namespace DieEvent
+{
+    /**
+     * The entity that died.
+     *
+     * @category Model
+     * @since 1.0.0
+     */
+    export interface DeadEntity
+    {
+        readonly id: string;
+        readonly typeId: string;
+    }
+}
+
+/**
+ * The native after-event of an entity dying.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface DieEvent {
+    readonly deadEntity: DieEvent.DeadEntity;
+}
+
+export namespace World
+{
+    /**
+     * Native before-events used by the router.
+     *
+     * @category Interface
+     * @since 1.0.0
+     */
+    export interface BeforeEvents
+    {
+        readonly playerInteractWithEntity: Signal<InteractEvent>;
+    }
+
+    /**
+     * Native after-events used by the router; entityDie is optional.
+     *
+     * @category Interface
+     * @since 1.0.0
+     */
+    export interface AfterEvents
+    {
+        readonly itemStartUse: Signal<ItemUseEvent>;
+        readonly itemReleaseUse: Signal<ItemUseEvent>;
+        readonly itemStopUse: Signal<ItemUseEvent>;
+        readonly itemCompleteUse: Signal<ItemUseEvent>;
+        readonly playerLeave: Signal<LeaveEvent>;
+        readonly playerDimensionChange: Signal<DimensionEvent>;
+        readonly entityDie?: Signal<DieEvent>;
+    }
+}
+
+/**
+ * The native World capabilities used by the router; native World satisfies it.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface World {
+    readonly getAllPlayers: () => ReadonlyArray<Player>;
+    readonly getDimension?: (identifier: string) => Dimension | undefined;
+    readonly beforeEvents: World.BeforeEvents;
+    readonly afterEvents: World.AfterEvents;
+}
+
+/**
+ * Deferred scheduling; native System satisfies it.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface System {
+    readonly run: (callback: () => void) => number;
+    readonly clearRun: (id: number) => void;
+}
+
+/**
+ * Spawns one proxy entity for a player at a location in the player's dimension. The default spawns
+ * ProxyType through the player's Dimension.spawnEntity.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface ProxyBackend {
+    readonly Spawn: (player: Player, location: Types.Vector) => Entity;
+}
+
+/**
+ * Router configuration. Pointer is a started tracker over the same sources; the router follows its
+ * updates. Items are the initially registered gesture items. Reach limits ordinary (proxy) activation
+ * and may depend on the player. HeldItem should match the tracker's held-item reader. Proxies false
+ * disables proxy placement, leaving Activate as the only route for ordinary Use. Sweep lists the
+ * dimensions searched once at startup for stale proxies; an empty list disables it.
+ *
+ * @category Configuration
+ * @since 1.0.0
+ */
+export interface Configuration {
+    readonly World: World;
+    readonly System: System;
+    readonly Pointer: Pointer.Tracker;
+    readonly Items?: Iterable<string>;
+    readonly Reach?: number | ((player: Player) => number);
+    readonly PressTicks?: number;
+    readonly HeldItem?: (player: Player) => string | undefined;
+    readonly Proxies?: false | ProxyBackend;
+    readonly ProxyType?: string;
+    readonly Sweep?: ReadonlyArray<string>;
+    readonly OnError?: (error: Error) => void;
+}
+
+/**
+ * One player's active held gesture: the source and control it began on, the gesture item, and the
+ * latest local point aimed at on the control's View.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Gesture {
+    readonly ViewerId: string;
+    readonly Source: Pointer.Source;
+    readonly TargetId: number;
+    readonly Type: string;
+    readonly Part: "content" | "track";
+    readonly Item: string;
+    readonly Point?: Types.LocalPoint;
+}
+
+/**
+ * A routed control event as observed by router listeners, with its source and the control's type.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Event extends Types.Activation {
+    readonly Source: Pointer.Source;
+    readonly Type: string;
+}
+
+/**
+ * A running interaction router.
+ *
+ * - Register adds a gesture item (reference counted) and returns its unregistration; unregistering
+ *   the item of an active gesture cancels it. Registered answers whether an item is registered.
+ * - Gesture and Gestures report active gestures per player.
+ * - Pressed lists the players showing pressed feedback on a control: briefly after an activation, and
+ *   throughout a held gesture until it is released, stopping or cancelled.
+ * - Proxy returns a player's current proxy entity.
+ * - Activate routes an ordinary Use by a player now, revalidated exactly like a proxy interaction,
+ *   and returns whether a control was activated.
+ * - Subscribe observes every routed event. Dispose cancels every gesture, removes every proxy and
+ *   unsubscribes; later Register, Activate and Subscribe throw.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface Router {
+    readonly Disposed: boolean;
+    readonly Register: (itemType: string) => () => void;
+    readonly Registered: (itemType: string | undefined) => boolean;
+    readonly Gesture: (viewerId: string) => Gesture | undefined;
+    readonly Gestures: () => ReadonlyMap<string, Gesture>;
+    readonly Pressed: (source: Pointer.Source, itemId: number) => ReadonlyArray<string>;
+    readonly Proxy: (viewerId: string) => Entity | undefined;
+    readonly Activate: (player: Player) => boolean;
+    readonly Subscribe: (listener: (event: Event) => void) => () => void;
+    readonly Dispose: () => void;
+}
+
+/**
+ * Internal state of one active gesture.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Active {
+    readonly Viewer: Player;
+    readonly ViewerId: string;
+    readonly Source: Pointer.Source;
+    readonly TargetId: number;
+    readonly Type: string;
+    readonly Part: "content" | "track";
+    readonly Item: string;
+    readonly Start: Types.Activation;
+    Props: Readonly<Record<string, unknown>>;
+    Point: Types.LocalPoint | undefined;
+    Last: number | Types.LocalPoint | undefined;
+    Stopping: number | undefined;
+    Release: (() => void) | undefined;
+}
+
+/**
+ * One player's proxy and where it was last placed.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Placement {
+    readonly Entity: Entity;
+    readonly Dimension: string;
+    Location: Types.Vector;
+}
+
+/**
+ * Brief pressed feedback of one player on one control.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Press {
+    readonly Source: Pointer.Source;
+    readonly ItemId: number;
+    readonly ViewerId: string;
+    Until: number;
+}
+
+/**
+ * Restricts a number to the unit interval.
+ *
+ * @category Arithmetic
+ * @since 1.0.0
+ */
+function Unit(value: number): number
+{
+    return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Returns a frozen local point.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+function PointOf(point: Types.LocalPoint): Types.LocalPoint
+{
+    return Object.freeze({
+        X: point.X,
+        Y: point.Y
+    });
+}
+
+/**
+ * The value a Slider takes at a local point: its Min-to-Max range laid across its content box from
+ * left to right, clamped at both ends. Returns undefined when the slider has no width or no valid range.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+export function SliderValue(item: Layout.Item, point: Types.LocalPoint): number | undefined
+{
+    const minimum = (item.Props.Min as number | undefined) ?? 0;
+    const maximum = (item.Props.Max as number | undefined) ?? 1;
+    const box = item.Content.Width > 0 ? item.Content : item.Bounds;
+    if (!(box.Width > 0) || !Number.isFinite(minimum) || !Number.isFinite(maximum) || !(maximum > minimum))
+    {
+        return undefined;
+    }
+
+    return minimum + (maximum - minimum) * Unit((point.X - box.X) / box.Width);
+}
+
+/**
+ * The scroll offset a ScrollView's track requests at a local point: the position along the track
+ * mapped onto the scrollable range of its axis, keeping the other axis's offset. Returns undefined
+ * without a track, scrollable range or track length.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+export function ScrollOffset(item: Layout.Item, point: Types.LocalPoint): Types.LocalPoint | undefined
+{
+    const track = item.Track;
+    const range = item.ScrollRange;
+    const scroll = item.Scroll ?? {
+        X: 0,
+        Y: 0
+    };
+    if (!track || !range)
+    {
+        return undefined;
+    }
+
+    if (item.Props.Orientation === "horizontal")
+    {
+        return track.Width > 0
+            ? PointOf({
+                X: range.X * Unit((point.X - track.X) / track.Width),
+                Y: scroll.Y
+            })
+            : undefined;
+    }
+
+    return track.Height > 0
+        ? PointOf({
+            X: scroll.X,
+            Y: range.Y * Unit((point.Y - track.Y) / track.Height)
+        })
+        : undefined;
+}
+
+/**
+ * Checks whether a committed item has been clipped entirely out of its ScrollView viewport.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function Clipped(item: Layout.Item, part: "content" | "track"): boolean
+{
+    const box = part === "track" && item.Track ? item.Track : item.Bounds;
+    const clip = item.Clip;
+    if (!clip)
+    {
+        return false;
+    }
+
+    const width = Math.min(box.X + box.Width, clip.X + clip.Width) - Math.max(box.X, clip.X);
+    const height = Math.min(box.Y + box.Height, clip.Y + clip.Height) - Math.max(box.Y, clip.Y);
+    return !(width > 0 && height > 0);
+}
+
+/**
+ * Checks whether a gesture continuously sets a value while dragged.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function Drags(type: string, part: "content" | "track"): boolean
+{
+    return part === "track" || type === Kind.Slider;
+}
+
+/**
+ * Checks two change values for equality.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function Same(a: number | Types.LocalPoint | undefined, b: number | Types.LocalPoint | undefined): boolean
+{
+    if (typeof a === "object" && typeof b === "object")
+    {
+        return a.X === b.X && a.Y === b.Y;
+    }
+
+    return a === b;
+}
+
+/**
+ * Evaluates whether access policies still permit a player who is not currently aiming at the
+ * control: a lock to another player, a zero player limit or a rejecting predicate deny. Controllers
+ * report the settings currently in effect, which the tracker's admission has already applied.
+ *
+ * @category Validation
+ * @since 1.0.0
+ */
+function Permitted(policies: ReadonlyArray<Types.AccessPolicy>, viewerId: string): boolean
+{
+    for (const policy of policies)
+    {
+        if ((policy.LockedTo !== undefined && policy.LockedTo !== viewerId) || policy.MaxPlayers === 0)
+        {
+            return false;
+        }
+
+        if (typeof policy.Allows === "function")
+        {
+            try
+            {
+                if (policy.Allows(viewerId) !== true)
+                {
+                    return false;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Starts an interaction router over a started pointer tracker.
+ *
+ * Ordinary Use: after every tracker update, each player aiming at an eligible control within reach,
+ * holding no registered gesture item and not in a gesture gets one proxy entity on the hit point.
+ * Using any proxy cancels the native interaction and, in the same tick, revalidates the player with a
+ * fresh pointer probe (targeting, occlusion, disabled, distance, required items and admission) and
+ * the reach. A valid Use activates the control: OnActivate, then the control's change callback
+ * (Toggle OnChange with the inverted Checked, Slider OnChange with the value at the hit point, or a
+ * ScrollView track's OnScroll), with brief pressed feedback and an observed-Use pointer press. It never
+ * reports a release.
+ *
+ * Registered items: the native item-use start of a registered item on an eligible control (no reach
+ * limit, no proxy) begins that player's gesture with OnUseStart. Sliders and ScrollView tracks set
+ * their value at the start and follow the ray across the control's plane on every update; a track
+ * gesture keeps a hover scrollbar shown. The native release ends it with OnUseRelease and, for other
+ * controls still aimed at and eligible, an activation. A stop or completion that no release follows
+ * within StopGraceTicks updates is a cancellation. Each player's gesture is independent and changes
+ * are delivered in update order, gesture by gesture.
+ *
+ * Every update revalidates each gesture and cancels it with OnCancel when the player left, died or
+ * changed dimension, lost the root's audience, the control was removed, hidden, clipped out or lost
+ * its track, the held item changed, a required item no longer matches, the control was disabled, or
+ * access is lost (admission while aimed at, otherwise locks, predicates and zero limits).
+ *
+ * @throws { TypeError } If required services or options are invalid.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Start(configuration: Configuration): Router
+{
+    const world = configuration?.World;
+    if (
+        !configuration ||
+        typeof world?.getAllPlayers !== "function" ||
+        typeof world.beforeEvents?.playerInteractWithEntity?.subscribe !== "function" ||
+        typeof world.afterEvents?.itemStartUse?.subscribe !== "function" ||
+        typeof configuration.System?.run !== "function" ||
+        typeof configuration.System.clearRun !== "function" ||
+        !configuration.Pointer ||
+        configuration.Pointer.Disposed ||
+        typeof configuration.Pointer.Subscribe !== "function" ||
+        typeof configuration.Pointer.Probe !== "function"
+    )
+    {
+        throw new TypeError("Interaction.Start requires World events, System and a running Pointer tracker.");
+    }
+
+    for (const key of [ "HeldItem", "OnError" ] as const)
+    {
+        if (configuration[key] !== undefined && typeof configuration[key] !== "function")
+        {
+            throw new TypeError(`Interaction ${key} must be a function.`);
+        }
+    }
+
+    const reachOption = configuration.Reach ?? Defaults.Reach;
+    if (typeof reachOption !== "function" && !(typeof reachOption === "number" && reachOption > 0))
+    {
+        throw new TypeError("Interaction Reach must be a positive number or a function.");
+    }
+
+    const pressTicks = configuration.PressTicks ?? Defaults.PressTicks;
+    if (!Number.isSafeInteger(pressTicks) || pressTicks <= 0)
+    {
+        throw new TypeError("Interaction PressTicks must be a positive integer.");
+    }
+
+    const backend = configuration.Proxies;
+    if (backend !== undefined && backend !== false && typeof backend?.Spawn !== "function")
+    {
+        throw new TypeError("Interaction Proxies must be false or a backend with Spawn.");
+    }
+
+    const proxyType = configuration.ProxyType ?? ProxyType;
+    if (typeof proxyType !== "string" || !proxyType)
+    {
+        throw new TypeError("Interaction ProxyType must be a nonempty string.");
+    }
+
+    const options = Object.freeze({ ...configuration });
+    const tracker = options.Pointer;
+    const registry = new Map<string, number>();
+    const gestures = new Map<string, Active>();
+    const proxies = new Map<string, Placement>();
+    const presses = new Map<string, Press>();
+    const listeners = new Set<(event: Event) => void>();
+    const reported = new Set<string>();
+    const unsubscribers: Array<() => void> = [];
+    let active = new Set<string>();
+    let tick = 0;
+    let closed = false;
+
+    const raise = (key: string, error: unknown): void =>
+    {
+        active.add(key);
+        if (reported.has(key))
+        {
+            return;
+        }
+
+        reported.add(key);
+        try
+        {
+            options.OnError?.(error instanceof Error ? error : new Error(String(error)));
+        }
+        catch
+        {
+            /* Diagnostics cannot interrupt input routing. */
+        }
+    };
+
+    const report = (error: unknown): void =>
+    {
+        try
+        {
+            options.OnError?.(error instanceof Error ? error : new Error(String(error)));
+        }
+        catch
+        {
+            /* Diagnostics cannot interrupt input routing. */
+        }
+    };
+
+    const reach = (player: Player): number =>
+    {
+        const value = typeof reachOption === "function" ? reachOption(player) : reachOption;
+        return typeof value === "number" && value > 0 ? value : 0;
+    };
+
+    const held = (player: Player): string | undefined =>
+    {
+        const value = (options.HeldItem ?? Pointer.HeldItem)(player);
+        return typeof value === "string" ? value : undefined;
+    };
+
+    const registered = (itemType: string | undefined): boolean =>
+        itemType !== undefined && (registry.get(itemType) ?? 0) > 0;
+
+    for (const item of options.Items ?? [])
+    {
+        if (typeof item !== "string" || !item)
+        {
+            throw new TypeError("Interaction Items must be nonempty item type identifiers.");
+        }
+
+        registry.set(item, (registry.get(item) ?? 0) + 1);
+    }
+
+    /* Calls one control callback, isolating its failure. */
+    const call = (props: Readonly<Record<string, unknown>>, key: string, ...values: Array<unknown>): void =>
+    {
+        const callback = props[key];
+        if (typeof callback !== "function")
+        {
+            return;
+        }
+
+        try
+        {
+            (callback as (...values: Array<unknown>) => void)(...values);
+        }
+        catch (error)
+        {
+            report(new Error(`Spatial ${key} callback failed.`, { cause: error }));
+        }
+    };
+
+    const emit = (event: Event): void =>
+    {
+        for (const listener of [ ...listeners ])
+        {
+            try
+            {
+                listener(event);
+            }
+            catch (error)
+            {
+                report(new Error("Interaction listener failed.", { cause: error }));
+            }
+        }
+    };
+
+    /* Builds a frozen activation and its listener event. */
+    const eventOf = (
+        kind: Types.Activation["Kind"],
+        viewerId: string,
+        source: Pointer.Source,
+        target: Pick<Layout.Item, "Id" | "Type">,
+        part: "content" | "track",
+        extra: Partial<Pick<Types.Activation, "Point" | "Item" | "Reason">> = {}
+    ): Event => Object.freeze({
+        Kind: kind,
+        Part: part,
+        Source: source,
+        TargetId: target.Id,
+        Type: target.Type,
+        ViewerId: viewerId,
+        ...(extra.Point ? { Point: PointOf(extra.Point) } : {}),
+        ...(extra.Item === undefined ? {} : { Item: extra.Item }),
+        ...(extra.Reason === undefined ? {} : { Reason: extra.Reason })
+    });
+
+    /* Strips the listener-only fields from an event before it reaches a component callback. */
+    const activationOf = (event: Event): Types.Activation => Object.freeze({
+        Kind: event.Kind,
+        TargetId: event.TargetId,
+        ViewerId: event.ViewerId,
+        ...(event.Part === undefined ? {} : { Part: event.Part }),
+        ...(event.Point === undefined ? {} : { Point: event.Point }),
+        ...(event.Item === undefined ? {} : { Item: event.Item }),
+        ...(event.Reason === undefined ? {} : { Reason: event.Reason })
+    });
+
+    /* Delivers a control's value change for a point: slider value, scroll offset or toggle inversion. */
+    const change = (
+        item: Layout.Item,
+        part: "content" | "track",
+        point: Types.LocalPoint | undefined,
+        activation: Types.Activation
+    ): number | Types.LocalPoint | undefined =>
+    {
+        if (part === "track")
+        {
+            const offset = point && ScrollOffset(item, point);
+            if (offset)
+            {
+                call(item.Props, "OnScroll", offset, activation);
+            }
+
+            return offset;
+        }
+
+        if (item.Type === Kind.Slider)
+        {
+            const value = point && SliderValue(item, point);
+            if (value !== undefined)
+            {
+                call(item.Props, "OnChange", value, activation);
+            }
+
+            return value;
+        }
+
+        if (item.Type === Kind.Toggle)
+        {
+            call(item.Props, "OnChange", item.Props.Checked !== true, activation);
+        }
+
+        return undefined;
+    };
+
+    const press = (source: Pointer.Source, itemId: number, viewerId: string): void =>
+    {
+        const key = `${viewerId}\u0000${itemId}`;
+        const existing = presses.get(key);
+        if (existing && existing.Source === source)
+        {
+            existing.Until = tick + pressTicks;
+        }
+        else
+        {
+            presses.set(key, {
+                ItemId: itemId,
+                Source: source,
+                Until: tick + pressTicks,
+                ViewerId: viewerId
+            });
+        }
+
+        try
+        {
+            tracker.Press(viewerId);
+        }
+        catch
+        {
+            /* A disposed tracker shows no line feedback. */
+        }
+    };
+
+    /* Activates the eligible control of a fresh probe. */
+    const activate = (state: Pointer.State): void =>
+    {
+        const control = state.Hit.Control!;
+        const event = eventOf("activate", state.ViewerId, state.Hit.Source, control, state.Hit.Part,
+            { Point: state.Hit.Point });
+        const activation = activationOf(event);
+        press(state.Hit.Source, control.Id, state.ViewerId);
+        emit(event);
+        call(control.Props, "OnActivate", activation);
+        change(control, state.Hit.Part, state.Hit.Point, activation);
+    };
+
+    const removeProxy = (viewerId: string): void =>
+    {
+        const placement = proxies.get(viewerId);
+        if (!placement)
+        {
+            return;
+        }
+
+        proxies.delete(viewerId);
+        try
+        {
+            if (placement.Entity.isValid)
+            {
+                placement.Entity.remove();
+            }
+        }
+        catch (error)
+        {
+            report(new Error(`Interaction could not remove the proxy of ${viewerId}.`, { cause: error }));
+        }
+    };
+
+    const cancel = (gesture: Active, reason: Types.CancelReason): void =>
+    {
+        if (gestures.get(gesture.ViewerId) !== gesture)
+        {
+            return;
+        }
+
+        gestures.delete(gesture.ViewerId);
+        gesture.Release?.();
+        const event = eventOf("cancel", gesture.ViewerId, gesture.Source, {
+            Id: gesture.TargetId,
+            Type: gesture.Type
+        }, gesture.Part, {
+            Item: gesture.Item,
+            Point: gesture.Point,
+            Reason: reason
+        });
+        emit(event);
+        call(gesture.Props, "OnCancel", activationOf(event));
+    };
+
+    const cancelPlayer = (viewerId: string, reason: Types.CancelReason): void =>
+    {
+        const gesture = gestures.get(viewerId);
+        if (gesture)
+        {
+            cancel(gesture, reason);
+        }
+    };
+
+    /* Finds a gesture's control in its source's current layout, or why it is gone. */
+    const locate = (gesture: Active): Layout.Item | Types.CancelReason =>
+    {
+        const source = gesture.Source;
+        const layout = source.Layout;
+        if (!layout || !tracker.Sources().includes(source))
+        {
+            return "removed";
+        }
+
+        if (!Array.isArray(source.Audience) || !source.Audience.includes(gesture.ViewerId))
+        {
+            return "audience";
+        }
+
+        const item = layout.Items.find((entry: Layout.Item) => entry.Id === gesture.TargetId);
+        if (
+            !item ||
+            item.Hidden ||
+            item.Type !== gesture.Type ||
+            (gesture.Part === "track" && !item.Track) ||
+            Clipped(item, gesture.Part)
+        )
+        {
+            return "removed";
+        }
+
+        return item;
+    };
+
+    /* Revalidates one gesture; returns its control, or the reason it must be cancelled. */
+    const validate = (
+        gesture: Active,
+        player: Player | undefined,
+        state: Pointer.State | undefined
+    ): Layout.Item | Types.CancelReason =>
+    {
+        if (!player || player.isValid !== true)
+        {
+            return "disconnect";
+        }
+
+        const item = locate(gesture);
+        if (typeof item === "string")
+        {
+            return item;
+        }
+
+        gesture.Props = item.Props;
+        const view = gesture.Source.Layout!.Views.find((entry: Layout.View) => entry.Id === item.ViewId);
+        if (!view || view.Dimension !== player.dimension.id)
+        {
+            return "dimension";
+        }
+
+        const holding = held(player);
+        if (holding !== gesture.Item || !registered(holding))
+        {
+            return "item";
+        }
+
+        if (item.Pointer.Enabled === false || item.Props.Disabled === true)
+        {
+            return "disabled";
+        }
+
+        if (item.RequiredItems.some((required: string) => required !== holding))
+        {
+            return "requirement";
+        }
+
+        const aiming =
+            !!state && state.Hit.Source === gesture.Source && Pointer.SubjectOf(state.Hit).Id === item.Id;
+        if (aiming)
+        {
+            if (state.Denial === "access" || state.Denial === "distance")
+            {
+                return state.Denial;
+            }
+        }
+        else if (!Permitted(item.Access, gesture.ViewerId))
+        {
+            return "access";
+        }
+
+        return item;
+    };
+
+    /* Follows a drag gesture's ray across its control's plane and delivers changed values. */
+    const drag = (gesture: Active, item: Layout.Item): void =>
+    {
+        const ray = tracker.Ray(gesture.Viewer);
+        const view = gesture.Source.Layout?.Views.find((entry: Layout.View) => entry.Id === item.ViewId);
+        const intersection = ray && view ? Pointer.Intersect(view, ray, true) : undefined;
+        if (!intersection)
+        {
+            return;
+        }
+
+        gesture.Point = PointOf(intersection.Point);
+        if (!Drags(gesture.Type, gesture.Part))
+        {
+            return;
+        }
+
+        const value =
+            gesture.Part === "track"
+                ? ScrollOffset(item, gesture.Point)
+                : SliderValue(item, gesture.Point);
+        if (value === undefined || Same(value, gesture.Last))
+        {
+            return;
+        }
+
+        gesture.Last = value;
+        const activation = Object.freeze({ ...gesture.Start,
+            Point: gesture.Point });
+        call(item.Props, gesture.Part === "track" ? "OnScroll" : "OnChange", value, activation);
+    };
+
+    const players = (): Map<string, Player> =>
+    {
+        const online = new Map<string, Player>();
+        try
+        {
+            for (const player of world.getAllPlayers())
+            {
+                if (player && player.isValid === true && typeof player.id === "string" && player.id)
+                {
+                    online.set(player.id, player);
+                }
+            }
+        }
+        catch (error)
+        {
+            raise("players", new Error("Interaction could not read players.", { cause: error }));
+        }
+
+        return online;
+    };
+
+    /* Places, moves or removes each player's proxy to match its current eligible hit. */
+    const place = (online: ReadonlyMap<string, Player>, states: ReadonlyMap<string, Pointer.State>): void =>
+    {
+        for (const id of [ ...proxies.keys() ])
+        {
+            if (!online.has(id))
+            {
+                removeProxy(id);
+            }
+        }
+
+        if (backend === false)
+        {
+            return;
+        }
+
+        for (const [ id, player ] of online)
+        {
+            try
+            {
+                const state = states.get(id);
+                const wanted =
+                    !!state &&
+                    state.Eligible &&
+                    !gestures.has(id) &&
+                    !registered(state.Input.HeldItem) &&
+                    state.Hit.Distance <= reach(player);
+                if (!wanted)
+                {
+                    removeProxy(id);
+                    continue;
+                }
+
+                const direction = state.Ray.Direction;
+                const length = Math.hypot(direction.x, direction.y, direction.z);
+                const inset = Math.min(Defaults.ProxyInset, state.Hit.Distance) / length;
+                const location = Object.freeze({
+                    x: state.Hit.Position.x - direction.x * inset,
+                    y: state.Hit.Position.y - direction.y * inset - Defaults.ProxyHalfHeight,
+                    z: state.Hit.Position.z - direction.z * inset
+                });
+                const existing = proxies.get(id);
+                if (existing && (!existing.Entity.isValid || existing.Dimension !== player.dimension.id))
+                {
+                    removeProxy(id);
+                }
+
+                const current = proxies.get(id);
+                if (current)
+                {
+                    const moved = Math.hypot(
+                        current.Location.x - location.x,
+                        current.Location.y - location.y,
+                        current.Location.z - location.z
+                    );
+                    if (moved > Defaults.ProxyTolerance)
+                    {
+                        current.Entity.teleport(location);
+                        current.Location = location;
+                    }
+
+                    continue;
+                }
+
+                const entity = backend
+                    ? backend.Spawn(player, location)
+                    : player.dimension.spawnEntity?.(proxyType, location);
+                if (!entity)
+                {
+                    throw new Error(`Dimension ${player.dimension.id} cannot spawn ${proxyType}.`);
+                }
+
+                proxies.set(id, {
+                    Dimension: player.dimension.id,
+                    Entity: entity,
+                    Location: location
+                });
+            }
+            catch (error)
+            {
+                raise(`proxy:${id}`, new Error(`Interaction could not place the proxy of ${id}.`,
+                    { cause: error }));
+            }
+        }
+    };
+
+    const update = (states: ReadonlyMap<string, Pointer.State>): void =>
+    {
+        if (closed)
+        {
+            return;
+        }
+
+        tick++;
+        active = new Set();
+        const online = players();
+        for (const gesture of [ ...gestures.values() ])
+        {
+            try
+            {
+                if (gesture.Stopping !== undefined && tick > gesture.Stopping + Defaults.StopGraceTicks)
+                {
+                    cancel(gesture, "stop");
+                    continue;
+                }
+
+                const result = validate(gesture, online.get(gesture.ViewerId), states.get(gesture.ViewerId));
+                if (typeof result === "string")
+                {
+                    cancel(gesture, result);
+                }
+                else if (gesture.Stopping === undefined)
+                {
+                    drag(gesture, result);
+                }
+            }
+            catch (error)
+            {
+                report(new Error(`Interaction could not update the gesture of ${gesture.ViewerId}.`,
+                    { cause: error }));
+                cancel(gesture, "removed");
+            }
+        }
+
+        for (const [ key, entry ] of presses)
+        {
+            if (entry.Until <= tick || !online.has(entry.ViewerId))
+            {
+                presses.delete(key);
+            }
+        }
+
+        place(online, states);
+        for (const key of [ ...reported ])
+        {
+            if (!active.has(key))
+            {
+                reported.delete(key);
+            }
+        }
+    };
+
+    /* Routes an ordinary Use: a fresh probe, eligibility and reach decide; returns whether it activated. */
+    const use = (player: Player): boolean =>
+    {
+        if (closed || !player || player.isValid !== true)
+        {
+            return false;
+        }
+
+        const state = tracker.Probe(player);
+        if (!state || !state.Eligible || !state.Hit.Control || state.Hit.Distance > reach(player))
+        {
+            return false;
+        }
+
+        activate(state);
+        return true;
+    };
+
+    const startUse = (event: ItemUseEvent): void =>
+    {
+        const player = event.source;
+        const item = event.itemStack?.typeId;
+        if (closed || !player || player.isValid !== true)
+        {
+            return;
+        }
+
+        cancelPlayer(player.id, "replaced");
+        if (!registered(item))
+        {
+            return;
+        }
+
+        const state = tracker.Probe(player);
+        const control = state?.Hit.Control;
+        if (!state || !state.Eligible || !control)
+        {
+            return;
+        }
+
+        const part = state.Hit.Part;
+        const start = eventOf("useStart", player.id, state.Hit.Source, control, part, {
+            Item: item,
+            Point: state.Hit.Point
+        });
+        const gesture: Active = {
+            Item: item!,
+            Last: undefined,
+            Part: part,
+            Point: PointOf(state.Hit.Point),
+            Props: control.Props,
+            Release: undefined,
+            Source: state.Hit.Source,
+            Start: activationOf(start),
+            Stopping: undefined,
+            TargetId: control.Id,
+            Type: control.Type,
+            Viewer: player,
+            ViewerId: player.id
+        };
+        gestures.set(player.id, gesture);
+        removeProxy(player.id);
+        if (part === "track")
+        {
+            try
+            {
+                gesture.Release = tracker.Retain(player.id, state.Hit.Source, control.Id);
+            }
+            catch (error)
+            {
+                report(new Error("Interaction could not retain the hover scrollbar.", { cause: error }));
+            }
+        }
+
+        emit(start);
+        call(control.Props, "OnUseStart", gesture.Start);
+        if (gestures.get(player.id) === gesture && Drags(control.Type, part))
+        {
+            gesture.Last = change(control, part, state.Hit.Point, gesture.Start);
+        }
+    };
+
+    const releaseUse = (event: ItemUseEvent): void =>
+    {
+        const player = event.source;
+        const gesture = player ? gestures.get(player.id) : undefined;
+        if (closed || !gesture)
+        {
+            return;
+        }
+
+        if (event.itemStack !== undefined && event.itemStack.typeId !== gesture.Item)
+        {
+            cancel(gesture, "item");
+            return;
+        }
+
+        const result = validate(gesture, player, tracker.Get(player.id));
+        if (typeof result === "string")
+        {
+            cancel(gesture, result);
+            return;
+        }
+
+        drag(gesture, result);
+        if (gestures.get(player.id) !== gesture)
+        {
+            return;
+        }
+
+        gestures.delete(player.id);
+        gesture.Release?.();
+        const release = eventOf("useRelease", player.id, gesture.Source, result, gesture.Part, {
+            Item: gesture.Item,
+            Point: gesture.Point
+        });
+        emit(release);
+        call(result.Props, "OnUseRelease", activationOf(release));
+        if (!Drags(gesture.Type, gesture.Part))
+        {
+            const state = tracker.Probe(player);
+            if (
+                state?.Eligible &&
+                state.Hit.Source === gesture.Source &&
+                state.Hit.Control?.Id === gesture.TargetId &&
+                state.Hit.Part === gesture.Part
+            )
+            {
+                activate(state);
+            }
+        }
+    };
+
+    const stopUse = (event: ItemUseEvent): void =>
+    {
+        const gesture = event.source ? gestures.get(event.source.id) : undefined;
+        if (closed || !gesture)
+        {
+            return;
+        }
+
+        if (event.itemStack !== undefined && event.itemStack.typeId !== gesture.Item)
+        {
+            cancel(gesture, "item");
+        }
+        else
+        {
+            gesture.Stopping ??= tick;
+        }
+    };
+
+    const listen = <E>(signal: Signal<E> | undefined, callback: (event: E) => void): void =>
+    {
+        if (!signal)
+        {
+            return;
+        }
+
+        const guarded = (event: E): void =>
+        {
+            try
+            {
+                callback(event);
+            }
+            catch (error)
+            {
+                report(new Error("Interaction event handling failed.", { cause: error }));
+            }
+        };
+
+        signal.subscribe(guarded);
+        unsubscribers.push(() => signal.unsubscribe(guarded));
+    };
+
+    const owned = (entity: Entity): boolean =>
+        [ ...proxies.values() ].some((placement: Placement) => placement.Entity === entity ||
+            placement.Entity.id === entity.id);
+
+    const discard = (entity: Entity): void =>
+    {
+        try
+        {
+            if (entity.isValid && entity.typeId === proxyType && !owned(entity))
+            {
+                entity.remove();
+            }
+        }
+        catch (error)
+        {
+            report(new Error("Interaction could not remove a stale proxy.", { cause: error }));
+        }
+    };
+
+    const dispose = (): void =>
+    {
+        if (closed)
+        {
+            return;
+        }
+
+        for (const gesture of [ ...gestures.values() ])
+        {
+            cancel(gesture, "disposed");
+        }
+
+        closed = true;
+        for (const id of [ ...proxies.keys() ])
+        {
+            removeProxy(id);
+        }
+
+        for (const unsubscribe of unsubscribers.splice(0))
+        {
+            try
+            {
+                unsubscribe();
+            }
+            catch (error)
+            {
+                report(new Error("Interaction could not unsubscribe.", { cause: error }));
+            }
+        }
+
+        if (sweep !== undefined)
+        {
+            try
+            {
+                options.System.clearRun(sweep);
+            }
+            catch
+            {
+                /* The sweep may already have run. */
+            }
+        }
+
+        presses.clear();
+        registry.clear();
+        listeners.clear();
+    };
+
+    const check = (): void =>
+    {
+        if (closed)
+        {
+            throw new Error("Interaction router is disposed.");
+        }
+    };
+
+    let sweep: number | undefined;
+    try
+    {
+        listen(world.beforeEvents.playerInteractWithEntity, (event: InteractEvent) =>
+        {
+            const target = event.target;
+            if (closed || target?.typeId !== proxyType)
+            {
+                return;
+            }
+
+            const player = event.player;
+            if (registered(held(player)))
+            {
+                return;
+            }
+
+            /* Native handling is suppressed now; routing runs once the read-only handler returns. */
+            event.cancel = true;
+            void Promise.resolve().then(() =>
+            {
+                use(player);
+                discard(target);
+            }).catch((error: unknown) => report(new Error("Interaction could not route a Use.",
+                { cause: error })));
+        });
+        listen(world.afterEvents.itemStartUse, startUse);
+        listen(world.afterEvents.itemReleaseUse, releaseUse);
+        listen(world.afterEvents.itemStopUse, stopUse);
+        listen(world.afterEvents.itemCompleteUse, stopUse);
+        listen(world.afterEvents.playerLeave, (event: LeaveEvent) =>
+        {
+            cancelPlayer(event.playerId, "disconnect");
+            removeProxy(event.playerId);
+        });
+        listen(world.afterEvents.playerDimensionChange, (event: DimensionEvent) =>
+        {
+            cancelPlayer(event.player.id, "dimension");
+            removeProxy(event.player.id);
+        });
+        listen(world.afterEvents.entityDie, (event: DieEvent) =>
+        {
+            if (event.deadEntity?.typeId === "minecraft:player")
+            {
+                cancelPlayer(event.deadEntity.id, "death");
+                removeProxy(event.deadEntity.id);
+            }
+        });
+        unsubscribers.push(tracker.Subscribe(update));
+        const dimensions = options.Sweep ?? SweptDimensions;
+        if (dimensions.length && typeof world.getDimension === "function")
+        {
+            sweep = options.System.run(() =>
+            {
+                sweep = undefined;
+                for (const identifier of dimensions)
+                {
+                    try
+                    {
+                        const found = world.getDimension!(identifier)?.getEntities?.({ type: proxyType });
+                        for (const entity of found ?? [])
+                        {
+                            discard(entity);
+                        }
+                    }
+                    catch (error)
+                    {
+                        report(new Error(`Interaction could not sweep ${identifier} for stale proxies.`,
+                            { cause: error }));
+                    }
+                }
+            });
+        }
+    }
+    catch (error)
+    {
+        dispose();
+        throw error;
+    }
+
+    return Object.freeze({
+        Activate: (player: Player): boolean =>
+        {
+            check();
+            return use(player);
+        },
+        Dispose: dispose,
+        get Disposed(): boolean
+        {
+            return closed;
+        },
+        Gesture: (viewerId: string): Gesture | undefined =>
+        {
+            const gesture = gestures.get(viewerId);
+            return gesture
+                ? Object.freeze({
+                    Item: gesture.Item,
+                    Part: gesture.Part,
+                    Source: gesture.Source,
+                    TargetId: gesture.TargetId,
+                    Type: gesture.Type,
+                    ViewerId: gesture.ViewerId,
+                    ...(gesture.Point ? { Point: gesture.Point } : {})
+                })
+                : undefined;
+        },
+        Gestures: (): ReadonlyMap<string, Gesture> =>
+        {
+            const result = new Map<string, Gesture>();
+            for (const id of gestures.keys())
+            {
+                const gesture = gestures.get(id)!;
+                result.set(id, Object.freeze({
+                    Item: gesture.Item,
+                    Part: gesture.Part,
+                    Source: gesture.Source,
+                    TargetId: gesture.TargetId,
+                    Type: gesture.Type,
+                    ViewerId: gesture.ViewerId,
+                    ...(gesture.Point ? { Point: gesture.Point } : {})
+                }));
+            }
+
+            return Object.freeze(result);
+        },
+        Pressed: (source: Pointer.Source, itemId: number): ReadonlyArray<string> =>
+        {
+            const viewers = new Set<string>();
+            for (const entry of presses.values())
+            {
+                if (entry.Source === source && entry.ItemId === itemId && entry.Until > tick)
+                {
+                    viewers.add(entry.ViewerId);
+                }
+            }
+
+            for (const gesture of gestures.values())
+            {
+                if (
+                    gesture.Source === source &&
+                    gesture.TargetId === itemId &&
+                    gesture.Stopping === undefined
+                )
+                {
+                    viewers.add(gesture.ViewerId);
+                }
+            }
+
+            return Object.freeze([ ...viewers ]);
+        },
+        Proxy: (viewerId: string): Entity | undefined => proxies.get(viewerId)?.Entity,
+        Register: (itemType: string): (() => void) =>
+        {
+            check();
+            if (typeof itemType !== "string" || !itemType)
+            {
+                throw new TypeError("Gesture items must be nonempty item type identifiers.");
+            }
+
+            registry.set(itemType, (registry.get(itemType) ?? 0) + 1);
+            let released = false;
+            return (): void =>
+            {
+                if (released || closed)
+                {
+                    return;
+                }
+
+                released = true;
+                const count = (registry.get(itemType) ?? 0) - 1;
+                if (count > 0)
+                {
+                    registry.set(itemType, count);
+                    return;
+                }
+
+                registry.delete(itemType);
+                for (const gesture of [ ...gestures.values() ])
+                {
+                    if (gesture.Item === itemType)
+                    {
+                        cancel(gesture, "item");
+                    }
+                }
+            };
+        },
+        Registered: registered,
+        Subscribe: (listener: (event: Event) => void): (() => void) =>
+        {
+            check();
+            if (typeof listener !== "function")
+            {
+                throw new TypeError("Interaction listeners must be functions.");
+            }
+
+            listeners.add(listener);
+            return (): void =>
+            {
+                listeners.delete(listener);
+            };
+        }
+    });
+}

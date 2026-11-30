@@ -1,0 +1,62 @@
+/* Layout of the launcher view; @bedform/ui styles the controls. (c) 2026 Gage Sorrell. MIT License. */
+
+:root
+{
+    color-scheme: dark;
+}
+
+body
+{
+    margin: 0;
+    background: var(--ore-color-neutral-surface-sunken);
+}
+
+.launcher
+{
+    display: grid;
+    gap: 16px;
+    max-width: 960px;
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 24px;
+    align-content: start;
+}
+
+.launcher .ore-card
+{
+    width: 100%;
+    padding: 16px;
+}
+
+.launcher dl
+{
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    align-items: baseline;
+}
+
+.launcher dd
+{
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.launcher ol
+{
+    margin: 0;
+}
+
+.launcher .ore-progress-bar
+{
+    display: block;
+    width: 100%;
+    margin: 12px 0;
+}
+
+.launcher-error
+{
+    color: #ffb4a8;
+}

@@ -14,7 +14,6 @@
 /* eslint-disable @typescript-eslint/typedef, sort-keys */
 
 import * as Surface from "bedform/Canvas/Surface";
-import { ParticleDefinition, ParticleVariants } from "../Source/Build/CanvasParticle.js";
 import type { Vector3 } from "@minecraft/server";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -314,7 +313,7 @@ test("overlapping sprites separate in paint order while disjoint sprites stay on
         y: 1,
         z: 0 });
     const quads = Surface.Project(placed, Wall, basis);
-    assert.deepEqual(quads.map((quad) => quad.Location.x), [ 0, 0.01, 0.02, 0, -0.02 ]);
+    assert.deepEqual(quads.map((quad) => quad.Location.x), [ 0, 0.03, 0.06, 0, -0.06 ]);
     assert.deepEqual(placed.map((sprite) => sprite.Key),
         [ "background", "nested", "front", "disjoint", "behind" ]);
     assert.deepEqual(quads[0]!.Floats, quads[1]!.Floats);
@@ -356,7 +355,7 @@ test("layer separation follows clipped overlap and survives viewer-facing orient
                 Width: 16,
                 Height: 16 })
         ] });
-    assert.deepEqual(Surface.Depths(placed), [ 0, 0, 0.01 ]);
+    assert.deepEqual(Surface.Depths(placed), [ 0, 0, 0.03 ]);
     for (const eye of [ { x: 0,
         y: 10,
         z: 4 }, { x: 5,
@@ -371,9 +370,9 @@ test("layer separation follows clipped overlap and survives viewer-facing orient
         const delta = { x: quads[2]!.Location.x - samePlane.Location.x,
             y: quads[2]!.Location.y - samePlane.Location.y,
             z: quads[2]!.Location.z - samePlane.Location.z };
-        Near(delta.x, basis.Normal.x * 0.01);
-        Near(delta.y, basis.Normal.y * 0.01);
-        Near(delta.z, basis.Normal.z * 0.01);
+        Near(delta.x, basis.Normal.x * 0.03);
+        Near(delta.y, basis.Normal.y * 0.03);
+        Near(delta.z, basis.Normal.z * 0.03);
     }
 });
 

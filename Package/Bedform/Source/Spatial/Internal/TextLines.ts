@@ -11,8 +11,8 @@
 
 import * as Measurement from "../Measurement.js";
 import type { Line, Run } from "../Layout.js";
+import { TextFont, type TextProps } from "../ComponentTypes.js";
 import { Canvas } from "./TextMetrics.generated.js";
-import type { TextProps } from "../ComponentTypes.js";
 import { Tint } from "../../Canvas/Surface.js";
 
 /**
@@ -51,9 +51,16 @@ const Palette = Object.freeze({
     u: "#9A5CC6",
     v: "#EB7114"
 });
+// The stock Unicode page's U+2065 cell has no ink. Canvas PUA alone does not select the fine font.
+const SwitchCharacter = "\u2065";
+const SwitchAdvance = Measurement.GlyphWidth(SwitchCharacter.codePointAt(0)!, TextFont.Mojangles);
+// The 16-row Canvas cell reserves rows 4–13 for capitals and keeps descending ink on a separate row.
+const TenCellHeight = 16;
+const TenLineCharacters = 42;
 
 /**
- * A transmitted visual line, retaining source offsets and the client's padded centering extent.
+ * A transmitted visual line, retaining source offsets and the advance of the encoded payload.
+ * `PaddedWidth` is the total advance including both font switches, when present.
  *
  * @category Model
  * @since 1.0.0
@@ -62,6 +69,20 @@ export interface PreparedLine extends Line {
     readonly Encoded: string;
     readonly PaddedWidth: number;
     readonly PrefixWidth: number;
+    readonly Height: number;
+    readonly Font: NonNullable<TextProps["Font"]>;
+}
+
+/**
+ * Places the visible line within the available width, leaving overwide glyphs at the start.
+ *
+ * @category Converting
+ * @since 1.0.0
+ */
+export function LineOffset(visible: number, available: number, align: TextProps["TextAlign"]): number
+{
+    const remaining = Math.max(0, available - visible);
+    return align === "center" ? remaining / 2 : align === "end" ? remaining : 0;
 }
 
 /**
@@ -105,30 +126,236 @@ function ColorCode(color: TextProps["Color"], base: TextProps["Color"]): string
 }
 
 /**
- * Encodes nested runs before wrapping. Colors are indivisible tokens, Unicode code points are never
- * split, and every final line includes its reset, font switch and EvenPad in the native byte budget.
- * Width-changing codes require an explicit Measure override. Font substitution is a separate stage.
+ * A source token expands to zero or more native characters before entering the line wrapper.
  *
- * @throws { Error } If NUL, unsupported formatting or an unrepresentable token is encountered.
+ * @category Model
+ * @since 1.0.0
+ */
+interface Token {
+    readonly Source: string;
+    readonly Encoded: string;
+    readonly Formatting: boolean;
+    readonly Run?: Run;
+}
+
+/**
+ * Text transformed once per layout, regardless of how often its available width is measured.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Substitution {
+    readonly Lines: ReadonlyArray<ReadonlyArray<Token>>;
+    readonly ForceFine: boolean;
+}
+
+/**
+ * Collects nonfatal font substitutions with their originating inline Text identity.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type Report = (message: string, run?: Run) => void;
+
+/**
+ * An unsupported source character with its inline component identity for error-boundary routing.
+ *
+ * @category Error
+ * @since 1.0.0
+ */
+export class UnsupportedGlyph extends Error
+{
+    constructor(message: string, readonly NodeId?: number)
+    {
+        super(message);
+    }
+}
+
+/**
+ * Returns the Canvas Ten stand-in for printable ASCII, using the capital for lowercase letters.
  *
  * @category Encoding
  * @since 1.0.0
  */
-export function Prepare(value: string, runs: ReadonlyArray<Run>, props: TextProps,
-    width?: number): ReadonlyArray<PreparedLine>
+function Ten(character: string): string | undefined
+{
+    let code = character.codePointAt(0)!;
+    if (code < 0x20 || code > 0x7E)
+    {
+        return undefined;
+    }
+
+    if (code >= 0x61 && code <= 0x7A)
+    {
+        code -= 0x20;
+    }
+
+    return String.fromCodePoint(Canvas.TenBase + code - 0x20 - (code >= 0x7B ? 26 : 0));
+}
+
+/**
+ * Applies the chosen fallback once per unsupported source character. Explicit source line breaks
+ * and original UTF-16 offsets survive substitution, including when wrapping splits a replacement.
+ *
+ * @throws { Error } If text contains NUL, a fixed replacement is invalid, or fallback is Error.
+ *
+ * @category Transforming
+ * @since 1.0.0
+ */
+export function Substitute(value: string, runs: ReadonlyArray<Run>, props: TextProps,
+    report?: Report): Substitution
 {
     if (value.includes("\u0000"))
     {
         throw new Error("Text cannot contain U+0000.");
     }
 
-    const font = props.Font ?? "Mojangles";
+    const font = props.Font ?? TextFont.Mojangles;
+    const fallback = props.Fallback ?? TextFont.Mojangles;
+    const native = (character: string): string | undefined =>
+    {
+        if (character === "\n" || character === "\u0000" || character === "§")
+        {
+            return undefined;
+        }
+
+        if (font === TextFont.Ten)
+        {
+            return Ten(character);
+        }
+
+        return font === TextFont.Mojangles || Measurement.HasGlyph(character.codePointAt(0)!, TextFont.Legacy)
+            ? character : undefined;
+    };
+
+    if (font !== TextFont.Mojangles && typeof fallback === "object" &&
+        [ ...fallback.Replace ].some((character: string) => native(character) === undefined))
+    {
+        throw new Error(`Text Fallback.Replace must contain only ${font} characters.`);
+    }
+
+    let forceFine = false;
+    let offset = 0;
+    let runIndex = 0;
+    const lines = value.split("\n").map((line: string, index: number): ReadonlyArray<Token> =>
+    {
+        let column = 0;
+        const tokens = (line.match(/§.|[^]/gu) ?? []).map((source: string): Token =>
+        {
+            while (runIndex < runs.length && offset >= runs[runIndex].Start + runs[runIndex].Length)
+            {
+                runIndex++;
+            }
+
+            const run = runs[runIndex]?.Start <= offset ? runs[runIndex] : undefined;
+            const start = column;
+            offset += source.length;
+            column += source.length;
+            const formatting = source.startsWith("§");
+            let encoded = source;
+            if (formatting)
+            {
+                const code = source.slice(1).toLowerCase();
+                if (!(code in Palette) && code !== "r" &&
+                    !(code.length === 1 && "klo".includes(code) && props.Measure))
+                {
+                    throw new Error(`Unsupported Text formatting ${source}.`);
+                }
+
+                if (font === TextFont.Ten)
+                {
+                    encoded = "";
+                }
+            }
+            else
+            {
+                const glyph = native(source);
+                if (glyph !== undefined)
+                {
+                    encoded = glyph;
+                }
+                else if (fallback === TextFont.Mojangles)
+                {
+                    forceFine ||= font === TextFont.Legacy && props.FallbackScope === "Text";
+                }
+                else if (fallback === "Error")
+                {
+                    const location = `line ${index + 1}, offset ${start}`;
+                    throw new UnsupportedGlyph(
+                        `${font} Text cannot render ${JSON.stringify(source)} at ${location}.`, run?.Id
+                    );
+                }
+                else
+                {
+                    const replacement = typeof fallback === "function" ? fallback(source, start, line)
+                        : typeof fallback === "object" ? fallback.Replace : "";
+                    encoded = "";
+                    let accepted = "";
+                    let omitted = "";
+                    for (const character of replacement)
+                    {
+                        const mapped = native(character);
+                        if (mapped === undefined)
+                        {
+                            omitted += character;
+                        }
+                        else
+                        {
+                            accepted += character;
+                            encoded += mapped;
+                        }
+                    }
+
+                    const action = accepted
+                        ? `Replaced ${JSON.stringify(source)} with ${JSON.stringify(accepted)}`
+                        : `Omitted ${JSON.stringify(source)}`;
+                    const detail = omitted
+                        ? `; omitted unsupported replacement ${JSON.stringify(omitted)}`
+                        : "";
+                    const location = `line ${index + 1}, offset ${start}`;
+                    report?.(`${action} in ${font} Text at ${location}${detail}.`, run);
+                }
+            }
+
+            return { Encoded: encoded,
+                Formatting: formatting,
+                Run: run,
+                Source: source };
+        });
+        offset++;
+        return tokens;
+    });
+    return { ForceFine: forceFine,
+        Lines: lines };
+}
+
+/**
+ * Selects the client font and measures the encoded payload, excluding the switch from visible width.
+ *
+ * @throws { RangeError } If a custom measure returns an invalid width.
+ *
+ * @category Encoding
+ * @since 1.0.0
+ */
+function EncodeLine(body: string, props: TextProps, forceFine: boolean):
+Pick<PreparedLine, "Encoded" | "Font" | "Height" | "PaddedWidth" | "PrefixWidth" | "Width">
+{
+    const font = props.Font ?? TextFont.Mojangles;
+    const visible = body.replace(/§./gu, "");
+    const points = [ ...visible ].map((character: string) => character.codePointAt(0)!);
+    const isLarge = (code: number): boolean => Measurement.HasGlyph(code, TextFont.Legacy);
+    const large = points.every(isLarge);
+    const ten = font === TextFont.Ten;
+    const legacy = font === TextFont.Legacy && large && !forceFine;
+    const selected = ten ? TextFont.Ten : legacy ? TextFont.Legacy : TextFont.Mojangles;
+    const needsSwitch = !legacy && points.some(isLarge) && points.every((code: number) =>
+        isLarge(code) || (code >= Canvas.First && code < Canvas.First + Canvas.Advances.length));
+    // Symmetric invisible cells keep the native center independent of their exact advance.
+    const switchCell = needsSwitch ? SwitchCharacter : "";
     const measure = (text: string): number =>
     {
         const plain = text.replace(/§[0-9a-jm-np-v]/giu, "");
-        const switchCharacter = String.fromCodePoint(Canvas.Switch);
-        const switches = plain.split(switchCharacter).length - 1;
-        const override = props.Measure?.(plain.replaceAll(switchCharacter, ""), font);
+        const override = props.Measure?.(plain, selected);
         if (override !== undefined)
         {
             if (!Number.isFinite(override) || override < 0)
@@ -136,104 +363,129 @@ export function Prepare(value: string, runs: ReadonlyArray<Run>, props: TextProp
                 throw new RangeError("Text Measure must return a finite nonnegative width.");
             }
 
-            return override + switches * (Canvas.Advances.charCodeAt(Canvas.Switch - Canvas.First) - 48);
+            return override;
         }
 
-        const visible = text.replace(/§./gu, "");
-        const selected = font === "Mojangles" ? "Mojangles" : font === "Ten" ? "Ten" :
-            Measurement.UsesLargeFont(text) ? "Legacy" : "Mojangles";
-        return [ ...visible ].reduce((sum: number, character: string) =>
+        let pixels = 0;
+        for (const character of plain.replace(/§./gu, ""))
         {
             const code = character.codePointAt(0)!;
             const advance = Canvas.Advances.charCodeAt(code - Canvas.First) - 48;
-            return sum + (Number.isNaN(advance) ? Measurement.GlyphWidth(code, selected) : advance);
-        }, 0);
+            pixels += Number.isNaN(advance) ? Measurement.GlyphWidth(code,
+                legacy ? TextFont.Legacy : TextFont.Mojangles) : advance;
+        }
+
+        return pixels;
     };
 
-    const options: Measurement.Options = { Override: measure };
-    const prefix = font === "Mojangles" ? String.fromCodePoint(Canvas.Switch) : "";
-    const prefixWidth = measure(prefix);
-    const encode = (text: string): string =>
-    {
-        const body = prefix + text;
-        return body + Measurement.EvenPad(body, options);
-    };
+    const lineWidth = measure(body);
+    const prefixWidth = needsSwitch ? SwitchAdvance : 0;
+    return { Encoded: switchCell + body + switchCell,
+        Font: selected,
+        Height: ten ? TenCellHeight
+            : legacy ? Measurement.Limits.LargePitch : Measurement.Limits.UnicodePitch,
+        PaddedWidth: lineWidth + 2 * prefixWidth,
+        PrefixWidth: prefixWidth,
+        Width: lineWidth };
+}
 
+/**
+ * Encodes and wraps visual lines in the final font, counting substitutions, formatting, font
+ * switches in the native UTF-8 byte limit.
+ *
+ * @throws { Error } If a token exceeds the byte budget or a measurement is invalid.
+ *
+ * @category Encoding
+ * @since 1.0.0
+ */
+export function Prepare(
+    value: string, runs: ReadonlyArray<Run>, props: TextProps, width?: number,
+    substituted: Substitution = Substitute(value, runs, props)
+): ReadonlyArray<PreparedLine>
+{
+    const ten = props.Font === TextFont.Ten;
+    const finish = (body: string): ReturnType<typeof EncodeLine> =>
+        EncodeLine(body, props, substituted.ForceFine);
     const lines: Array<PreparedLine> = [];
     let body = "";
     let source = "";
     let start = 0;
+    let y = 0;
+    let count = 0;
     let active = "§r";
     let runCode = "§r";
+    let current = finish(body);
     const push = (): void =>
     {
-        const encoded = encode(body);
-        const lineWidth = measure(body);
-        const remaining = Math.max(0, (width ?? lineWidth) - lineWidth);
-        lines.push(Object.freeze({ Encoded: encoded,
+        lines.push(Object.freeze({ ...current,
             Length: source.length,
-            PaddedWidth: measure(encoded),
-            PrefixWidth: prefixWidth,
             Start: start,
             Value: source,
-            Width: lineWidth,
-            X: props.TextAlign === "center" ? remaining / 2 : props.TextAlign === "end" ? remaining : 0,
-            Y: lines.length * ((font === "Legacy" ? 12 : 10) + (props.LineGap ?? 0)) }));
+            X: LineOffset(current.Width, width ?? current.Width, props.TextAlign),
+            Y: y }));
+        y += current.Height + (props.LineGap ?? 0);
         start += source.length;
         source = "";
         body = active === "§r" ? "" : active;
+        count = 0;
+        current = finish(body);
     };
 
-    let offset = 0;
-    const tokens = value.match(/§.|[^]/gu) ?? [];
-    for (const token of tokens)
+    for (const tokens of substituted.Lines)
     {
-        const run = runs.find((entry: Run) => offset >= entry.Start && offset < entry.Start + entry.Length);
-        const nextRun = ColorCode(run?.Color ?? props.Color, props.Color);
-        const transition = nextRun !== runCode ? nextRun : "";
-        runCode = nextRun;
-        let nextActive = transition || active;
-
-        if (token === "\n")
+        for (const token of tokens)
         {
-            active = nextActive;
-            push();
-            start++;
-            offset++;
-            continue;
-        }
-
-        if (token.startsWith("§"))
-        {
-            const code = token.slice(1).toLowerCase();
-            if (!(code in Palette) && code !== "r" && !(/[klo]/u.test(code) && props.Measure))
+            if (!token.Encoded)
             {
-                throw new Error(`Unsupported Text formatting ${token}.`);
+                source += token.Source;
+                continue;
             }
 
-            nextActive = code in Palette || code === "r" ? token : nextActive + token;
+            const nextRun = ten ? "§r" : ColorCode(token.Run?.Color ?? props.Color, props.Color);
+            let transition = nextRun !== runCode ? nextRun : "";
+            runCode = nextRun;
+            const parts = token.Formatting ? [ token.Encoded ] : [ ...token.Encoded ];
+            for (const [ index, part ] of parts.entries())
+            {
+                let candidate = finish(body + transition + part);
+                const tooWide = count > 0 && width !== undefined && candidate.Width > width;
+                const tooMany = ten && count >= TenLineCharacters;
+                const tooLong = Measurement.Utf8Bytes(candidate.Encoded) > Measurement.Limits.LineBytes;
+                if (tooWide || tooMany || ((source || count) && tooLong))
+                {
+                    push();
+                    candidate = finish(body + transition + part);
+                }
+
+                if (Measurement.Utf8Bytes(candidate.Encoded) > Measurement.Limits.LineBytes)
+                {
+                    throw new Error("A Text token exceeds the native line byte budget.");
+                }
+
+                body += transition + part;
+                current = candidate;
+                active = transition || active;
+                if (token.Formatting)
+                {
+                    active = /^§[klo]$/iu.test(part) ? active + part : part;
+                }
+                else
+                {
+                    count++;
+                }
+
+                if (index === 0)
+                {
+                    source += token.Source;
+                }
+
+                transition = "";
+            }
         }
 
-        let candidate = body + transition + token;
-        const fits = (text: string): boolean =>
-            Measurement.Utf8Bytes(encode(text)) <= Measurement.Limits.LineBytes;
-        if (source && ((width !== undefined && measure(candidate) > width) || !fits(candidate)))
-        {
-            push();
-            candidate = (transition || (active === "§r" ? "" : active)) + token;
-        }
-
-        if (!fits(candidate))
-        {
-            throw new Error("A Text token exceeds the native line byte budget.");
-        }
-
-        body = candidate;
-        active = nextActive;
-        source += token;
-        offset += token.length;
+        push();
+        start++;
     }
 
-    push();
     return Object.freeze(lines);
 }

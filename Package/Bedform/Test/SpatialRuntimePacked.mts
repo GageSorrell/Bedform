@@ -28,8 +28,20 @@ import path from "node:path";
 export async function VerifyPackedSpatial(directory: string): Promise<void>
 {
     const api = await Realm("export * as Renderer from \"bedform/Spatial/Renderer\";\n" +
+        "export * as Pointer from \"bedform/Spatial/Pointer\";\n" +
         "export * as React from \"bedform/Spatial/React\";\n" +
+        "export { React as RootReact, Spatial as RootSpatial } from \"bedform\";\n" +
         "export * as Spatial from \"bedform/Spatial\";", directory);
+    const entries = api as typeof api & {
+        readonly Pointer: typeof api.Spatial.Pointer;
+        readonly RootReact: typeof api.React;
+        readonly RootSpatial: typeof api.Spatial;
+    };
+    assert.equal(entries.RootReact.useState, api.React.useState);
+    assert.equal(entries.RootSpatial.Start, api.Spatial.Start);
+    assert.equal(api.Spatial.React.useState, api.React.useState);
+    assert.equal(api.Spatial.Pointer.Start, entries.Pointer.Start);
+    assert.equal(typeof entries.Pointer.Cast, "function");
     assert.equal(api.Spatial.Start, api.Renderer.Start);
     assert.equal(api.Spatial.Renderer.CreateRoot, api.Renderer.CreateRoot);
     const scene = new Scene();

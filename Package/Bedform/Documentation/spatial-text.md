@@ -30,45 +30,79 @@ its own primitives, with `visibleTo` configured before `addText`. Every location
 includes its dimension. Each outer Text's committed visual line gets one
 fixed-rotation primitive; inline Text nodes contribute color runs to those lines.
 Depth testing is enabled, both backface flags are disabled, and backgrounds are
-transparent. Layer offsets use the View's depth setting. Yaw is +F normalized to
-(-180, 180]; client pitch/roll appearance still needs physical verification.
+transparent. The primitive uses the committed paint depth along the View's +Z
+normal, including separation for overlapping equal-layer items. Yaw is +F
+normalized to (-180, 180], where F is the direction from the readable side
+toward the View. The spatial orientation still needs real-client verification.
 
 Layout and presentation share the encoded lines, wrapping and measured anchors.
 Line starts compensate for whole-pixel client rounding. `TextAlign` moves the
-anchor for start, center and end alignment. `EvenPad` adds the established small
-padding characters to obtain an even transmitted extent; these are real glyphs,
-and their ink is included in clipping. They can be visible on a transparent
-background. Font-switch advance is removed from the intended visible start.
-`BlocksPerLargePixel` is the single 0.025 estimate used to derive native scale
-from the View's pixels-per-block setting; it remains uncalibrated.
+anchor for start, center and end alignment. Each visual line gets its own native
+anchor, with the font-switch advance accounted for in the position. The renderer
+transmits the encoded label without adding trailing padding glyphs.
+For Mojangles, the native anchor is half a layout pixel below the line top.
+This accounts for stock fine-font ink appearing below the native anchor.
+`BlocksPerLargePixel` is approximately 0.0266, estimated from the Windows
+client by comparing stock large and fine lines with Canvas rulers. Native
+scale derives from this value and the View's pixels-per-block setting.
 
-Mojangles lines include Canvas's invisible fine-font switch. Its identity and
-all custom PUA advances come from the authoritative Canvas catalogue through
-`Tool/TextMetrics.mts`; using this surface marks a surviving bundle as requiring
-the shared Canvas packs. PUA ink stays baked dark gray and does not inherit Text
-colors. Arbitrary glyph tinting uses Canvas's white particle textures instead.
-The Legacy fallback and Minecraft Ten substitution policies remain the separate
-font feature; this surface does not yet convert Ten ASCII to stand-ins. Use
-Mojangles for native text through this implementation.
+Set `Font` with the frozen `TextFont` record from `bedform/Spatial/Components`
+or `bedform/Spatial/Text`. Nested Text inherits `Font`, `Fallback` and
+`FallbackScope`. It may repeat the inherited values and set its own `Color`.
+
+- `TextFont.Mojangles` is the default. Lines with large-font characters and
+  no stock fine-font trigger get a blank U+2065 at both ends. These cells select
+  the fine font while balancing their advances around the line's center.
+  Canvas private-use glyphs alone did not switch fonts in WidgetDemo.
+- `TextFont.Legacy` uses the large font wherever possible. The default
+  `Fallback="Mojangles"` switches affected visual lines. Set
+  `FallbackScope="Text"` to switch every line when any character is unsupported.
+- `TextFont.Ten` maps printable ASCII through Canvas's packed U+E922–U+E966 catalogue and
+  maps lowercase to the corresponding capitals. The default Mojangles fallback
+  keeps unsupported characters inline and uses fine-font advances for them.
+  Ten uses 16-pixel cell pitch plus `LineGap`, with up to 42 characters per
+  line. Its rounded anchor uses the measured advance.
+  Ten strips color codes and reports explicit `Color` values.
+
+Legacy and Ten also accept `Fallback="Omit"`, `Fallback={{ Replace: "?" }}`,
+a callback, and `Fallback="Error"`. Fixed replacements must be supported by the
+selected font. A callback receives the unsupported character, its zero-based
+UTF-16 index within the original source line, and the complete source line.
+Unsupported characters in its result are omitted. The runtime sends omissions,
+replacements and ignored colors to `OnError` with phase `"diagnostic"` and
+identifies the originating widget View and Text. The `"Error"` policy reaches
+the nearest React error boundary through the render guard.
+
+The Ten stand-ins and custom PUA advances come from the authoritative Canvas
+catalogue. Using this surface marks a surviving bundle as requiring the
+shared Canvas packs. `ToLegacyGlyphs` from `bedform/Spatial/Text` opts into
+Canvas stand-ins for Symbols for Legacy Computing. PUA font ink is baked dark
+gray. Canvas's white glyph particle textures accept arbitrary RGB/RGBA tints.
 
 The outer Text's native color can be arbitrary RGB/RGBA. Both default theme
 foregrounds are #4D4D4D, including `§r` resets, and custom ThemeProvider foreground
 tokens and explicit Color values override them reactively. Nested colors use
 the nearest Bedrock § palette color; nested alpha must equal the outer alpha.
 Nested providers and separate React roots keep their own defaults and overrides.
+`CreateSurface` can resolve an outer color per viewer on each update. Returning
+`undefined` restores the committed color and retains the native line handle.
+Default Callout headings, ItemStack quantities above one, and Canvas PUA
+characters in Text use the same line renderer. A count sits at the bottom-right
+of the stack's content box and is clipped to that box and its ScrollView.
 
 Color codes and `§r` have no width. Unknown codes and U+0000 are rejected during
 layout, before presentation. `§k`, `§l` and `§o` require an explicit `Measure`
-override accepting responsibility for their widths. Measure receives visible
-content with color codes and the internal switch removed; width-changing codes
-remain. Byte wrapping always counts the final transmitted codes, switch and pad,
-including continued color state, against 128 UTF-8 bytes. Wrapping preserves
+override accepting responsibility for their widths. Measure receives substituted
+content and the selected font. The renderer removes color codes and the internal
+switch before measuring and preserves width-changing codes. Byte wrapping counts
+the final transmitted codes and switch, including continued color state, against
+128 UTF-8 bytes. Wrapping preserves
 Unicode code points and explicit empty lines. Right-to-left text draws in stored
 order; the renderer performs no bidirectional reordering.
 
 TextPrimitive exposes no rectangular scissor. A ScrollView line intersecting an
 edge is omitted in full, including from text hit-testing; it becomes visible again
-when scrolling admits the complete line and its padding. This is conservative
+when scrolling admits the complete line. This is conservative
 line clipping, rather than native partial-glyph clipping. Other controls retain
 their own policy and pointer admission rules.
 
@@ -81,8 +115,10 @@ if native allocation or configuration fails.
 private registration, updates/resends, clipping, yaw, themes and root isolation.
 The installed consumer qualification imports the public subpath in both JSX modes.
 `Addon/BedformCanvas/Test/Native/Text.mts` exercises actual native constructor,
-registration, flags, arbitrary RGB, audience, byte-wrapped writes, resend and
-removal through the fixed-path Canvas BDS runner. Native results do not establish
+registration, flags, rotation and depth, arbitrary RGB, audience, byte-wrapped
+writes, resend and removal through the fixed-path Canvas BDS runner. It also
+passes default and explicit glyph particle tints through a native
+`MolangVariableMap` to a private particle spawn. Native results do not establish
 client appearance, font-switch invisibility, alpha, PUA tint fidelity, clipping
 appearance or pixel-to-block calibration.
 

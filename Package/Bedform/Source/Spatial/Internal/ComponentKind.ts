@@ -33,6 +33,7 @@ export const Kind = Object.freeze({
     ScrollView: "bedform:ScrollView",
     Slider: "bedform:Slider",
     Slot: "bedform:Slot",
+    StackCount: "bedform:StackCount",
     TabButton: "bedform:TabButton",
     Tabs: "bedform:Tabs",
     Text: "bedform:Text",
@@ -43,9 +44,10 @@ export const Kind = Object.freeze({
 } as const);
 
 /**
- * Internal host props excluded from committed surface descriptors.
+ * Internal host props for failure routing and explicit Text color tracking.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const InternalProp = Object.freeze({ Failure: "__bedform_failure" } as const);
+export const InternalProp = Object.freeze({ Failure: "__bedform_failure",
+    TextColor: "__bedform_text_color" } as const);

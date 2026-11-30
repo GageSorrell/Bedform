@@ -168,7 +168,9 @@ async function startHost(t, bridge, mode = "normal") {
             shutdownOnStdinClose: true
         }))
     ]);
-    const processHandle = spawn(binary, ["--automation-host", join(root, "host.json")], { windowsHide: true });
+    const processHandle = spawn(binary, ["--automation-host", join(root, "host.json")], {
+        windowsHide: true, env: { ...process.env, CINNABAR_SIGN_IN_FIXTURE: "opened" }
+    });
     const closed = once(processHandle, "exit");
     let stdout = "", stderr = "";
     processHandle.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
@@ -340,6 +342,7 @@ test("script and stdio share an authenticated host, with independently owned nat
     assert.ok(!left.some(event => event.fields?.hold?.includes("KeyW")));
     assert.ok(right.some(event => event.fields?.hold?.includes("KeyW")));
     assert.deepEqual(left.at(-1).held, []);
+    assert.equal(left.at(-1).fields.release_control, true);
     assert.ok(bridge.accepted.some(packet => packet.lease?.id === aLease.id && packet.session.sessionId === a.sessionId));
     assert.ok(bridge.accepted.some(packet => packet.lease?.id === bLease.id && packet.session.sessionId === b.sessionId));
 

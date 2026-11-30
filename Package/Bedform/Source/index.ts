@@ -42,6 +42,14 @@ export * as Diagetic from "./Diagetic.js";
 export * as Spatial from "./Spatial/index.js";
 
 /**
+ * Bedrock-compatible React client shared with the spatial renderer and both JSX runtimes.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as React from "./Spatial/React/index.js";
+
+/**
  * Immutable functional Vector2 values and pure coordinate operations.
  *
  * @category Exports

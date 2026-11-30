@@ -1,0 +1,82 @@
+/*
+ * Prose: SUSE by René Bieder, the variable build published on Google Fonts,
+ * SIL Open Font License 1.1 (see ../assets/fonts/SUSE-OFL.txt). One file per
+ * style covers every weight from 100 to 900.
+ */
+@font-face {
+  font-family: "SUSE";
+  src:
+    url("../assets/fonts/suse-variable.ttf") format("truetype-variations"),
+    url("../assets/fonts/suse-variable.ttf") format("truetype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "SUSE";
+  src:
+    url("../assets/fonts/suse-italic-variable.ttf")
+      format("truetype-variations"),
+    url("../assets/fonts/suse-italic-variable.ttf") format("truetype");
+  font-display: swap;
+  font-style: italic;
+  font-weight: 100 900;
+}
+
+/*
+ * Monospace: Monocraft v4.2.1 by Idrees Hassan, SIL Open Font License 1.1
+ * (see ../assets/fonts/Monocraft-OFL.txt). Unmodified release OTFs.
+ */
+@font-face {
+  font-family: "Monocraft";
+  src: url("../assets/fonts/monocraft-regular.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Monocraft";
+  src: url("../assets/fonts/monocraft-italic.otf") format("opentype");
+  font-display: swap;
+  font-style: italic;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Monocraft";
+  src: url("../assets/fonts/monocraft-bold.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Monocraft";
+  src: url("../assets/fonts/monocraft-bold-italic.otf") format("opentype");
+  font-display: swap;
+  font-style: italic;
+  font-weight: 700;
+}
+
+/* Labels: Minecraft Regular by Jacob Debono, free for commercial use. */
+@font-face {
+  font-family: "Minecraft Regular";
+  src: url("../assets/fonts/minecraft-regular.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+/*
+ * Titles and display text: Cinnangles Ten, from Package/Cinnabar. It draws
+ * Latin, Greek, Cyrillic and symbols only; the font stack covers the rest.
+ */
+@font-face {
+  font-family: "Cinnangles Ten";
+  src: url("../assets/fonts/cinnangles-ten.ttf") format("truetype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}

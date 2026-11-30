@@ -1,0 +1,6 @@
+/*
+ * The stylesheet that every React component imports. Builds replace this file
+ * in Distribution with an import of the flattened stylesheet that
+ * Tool/build-styles.mts writes.
+ */
+@import "./styles/index.css";

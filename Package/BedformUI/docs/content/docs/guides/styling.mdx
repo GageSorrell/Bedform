@@ -1,0 +1,79 @@
+---
+title: Styling
+description: Customize OreUI with CSS variables, TailwindCSS, PandaCSS, and more.
+---
+
+Import the default styles once in your application:
+
+```css
+@import "@bedform/ui/styles.css";
+```
+
+## Classes
+
+Apply classes to the component to override default styles.
+
+```html
+<button class="danger-action" type="button">Delete</button>
+```
+
+```css
+.danger-action {
+  background: #ca3636;
+  color: white;
+  min-height: 3rem;
+}
+
+.danger-action:hover {
+  background: #d54242;
+}
+```
+
+## CSS variables
+
+Modify CSS variables to change default styles.
+
+```html
+<label class="large-thumb"><input type="checkbox" role="switch" />Music</label>
+```
+
+```css
+.large-thumb {
+  --ore-switch-thumb-size: 1.25rem;
+}
+```
+
+## TailwindCSS
+
+Use standard utilities for properties such as sizing and spacing. To preserve a component's state styles, customize its public `--ore-*` variables with arbitrary property utilities.
+
+```html
+<button
+  class="min-h-12 [--ore-button-background-default:#dc2626] [--ore-button-background-hover:#ef4444] [--ore-button-background-pressed:#b91c1c] [--ore-button-foreground:white]"
+  type="button"
+>
+  Delete
+</button>
+```
+
+The Button background draws its face, highlight, border, and shadow together, so a `bg-*` utility would replace that drawing instead of only changing its color.
+
+## PandaCSS
+
+PandaCSS can generate a class that sets the same public variables. Apply the returned class name using your framework's normal class binding.
+
+```tsx
+import { css } from "../styled-system/css";
+
+const dangerAction = css({
+  minHeight: "3rem",
+  "--ore-button-background-default": "#dc2626",
+  "--ore-button-background-hover": "#ef4444",
+  "--ore-button-background-pressed": "#b91c1c",
+  "--ore-button-foreground": "white",
+});
+
+<button className={dangerAction} type="button">
+  Delete
+</button>;
+```

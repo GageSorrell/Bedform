@@ -1,7 +1,7 @@
 # Spatial widgets demonstration
 
-A small, self-contained BDS world for trying what the Bedform React port and
-spatial widgets (`Bedform-ty2k`) can do so far. It runs from its own server
+A self-contained BDS world for the spatial widget fixture (`Bedform-ty2k.17`)
+and real-client acceptance (`Bedform-ty2k.18`). It runs from its own server
 directory with its own copy of the engine, so it never touches
 `C:\MineCraft\Server` or its worlds.
 
@@ -14,21 +14,40 @@ npm run demo:widgets --workspace @sorrell/widget-demo
 ```
 
 Or run `Start Demonstration.cmd` in
-`Addon/WidgetDemo/Demonstration/widgets/server`. The server listens on port
-**19133** (IPv6 19134), so it can run alongside the main server on 19132; other
-demonstrations share 19133, so stop them first. The console shows the LAN
-address and port once the scene is ready. Enter `stop` or press Ctrl+C
-to save and shut down. On first use, run `npm run firewall:configure` from an
-administrator-approved prompt so Windows Firewall admits the demonstration's
-fixed `bedrock_server.exe`.
+`Addon/WidgetDemo/Demonstration/widgets/server`. This launcher runs the bundled
+server directly, so the prepared folder can be used without Node or the source
+checkout. Connect on NetherNet port **19133**. The server also sets
+`server-portv6` to **19134**. Stop any other demonstration using those ports
+first. Enter `stop` in the server console to
+save and shut down. The npm launcher prints the LAN address after startup.
+If Windows Firewall blocks LAN access, the repository's administrator-approved
+`npm run firewall:configure` sets the allow rule for the fixed executable path.
 
-Connect from Minecraft and accept the resource packs. Players join as
-operators in creative mode and receive a **Widget Wand** and a **Widget Key**.
+Connect from Minecraft Bedrock and accept the resource packs. Players join in
+creative mode and receive a bow, arrows, and the **Widget Key**.
 
 ## What to try
 
-Look south from spawn at the row of panels, eight blocks away. From left to
-right they are:
+1. Look south from spawn. Aim at either button on the nearby **Use test** panel
+   with an empty hand and press Use. A successful activation increments the
+   shared counter. The server console records whether it received and cancelled
+   a native proxy interaction.
+2. Equip the bow, hold Use while aimed at the same button, then release while
+   still aiming. The action bar shows the routed gesture and the counter
+   increments on activation. In the back row, draw the bow on the slider or
+   scrollbar track and sweep your aim while holding Use.
+3. Join with a second player to see the same counter and compare the **Only …
+   sees this** panels. The title and pointer readout belong to each player.
+
+Ordinary Use needs to be within three blocks. If a client press does not reach
+the proxy, aim at the button and enter `/scriptevent widget_demo:activate` to
+exercise the direct route. A direct activation does not produce a proxy event
+in the console.
+
+WidgetDemo uses 28 layout pixels per block, so its 128-pixel panels are about 4.57
+blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
+is beyond the Gallery on the left and Text calibration is beyond the private
+Status panel on the right. Between them are these panels:
 
 1. **Gallery.** An imperative BedformCanvas surface with no React. It shows
    vanilla button, toggle, slot and HUD art at GUI scale, plus a marquee of
@@ -45,12 +64,16 @@ right they are:
    otherwise), and **Disabled** is disabled.
 4. **Scrolling.** A clipped list with a `"hover"` scrollbar. Aim at the list's
    right edge to reveal the scrollbar, privately for you. Use on a row picks it;
-   Use on the scrollbar track pages down. **Up** and **Down** scroll by one
-   row. The stone pillar in front of the
+   Use on the scrollbar track selects an offset. **Up** and **Down** scroll by one
+   row. **Track** cycles through hover, always, and hidden. The stone pillar in front of the
    list blocks the pointer, which shows world occlusion.
 5. **Status.** A private panel that only you see. It follows your pointer
    through `useSyncExternalStore`: target, distance, and either "ready" or the
    reason you are denied.
+
+Use `/widget cursor false` to hide your pointer line, or `/widget cursor true`
+to restore normal drawing. Your preference is saved per player. Targeting,
+hover, and Use continue to work when your line is hidden.
 
 Pointer line colors:
 
@@ -63,35 +86,73 @@ Pointer line colors:
 | Magenta | You are not holding the required key |
 | Gray | The control is disabled |
 
-Hold the wand or the key and press **Use** to activate the control under the
-pointer. Activation proxies and gestures (`Bedform-ty2k.15`) are not built
-yet, so this item-Use routing is demonstration glue.
-
 With two players, try the seat, the lock and the hover scrollbar together:
 each player has their own pointer, hover and status panel.
+
+## Client acceptance
+
+- **Text calibration.** Take a straight-on screenshot of the four numbered
+  lines. Measure from the same edge of the first `│` to the same edge of the
+  second `│` in each line, ignoring the extra `∣` after that span.
+  1. Stock large font. Compare the bracket span with the brown 54-pixel ruler.
+  2. Mojangles selected by the renderer's blank U+2065 cells. Compare its span with line 3.
+  3. Stock fine font selected by `∣`. Compare the span with the blue 33.5-pixel ruler.
+  4. Stock fine font with one extra Canvas switch cell inside the bracket span.
+     Look for ink before the first M and compare its span with line 3.
+
+  Lines 2 and 3 should have matching bracket spans. For lines 1 and 3,
+  `0.0266 × bracket span / ruler span` estimates native blocks per large-font
+  pixel, with both spans measured in screenshot pixels.
+  Compare the Ten-only and Ten-with-Ω samples for baseline and row pitch.
+- **Glyph tint.** In the Gallery, compare the four identical octant glyphs
+  beside the HUD icons. Their tints are default, explicit `#4D4D4D`,
+  `#187BA4`, and `#187BA4` at half alpha. Run `/scriptevent widget_demo:depth`
+  to compare blended alpha with the default depth-writing material. Look for
+  seams and flicker in both modes while moving and watching the marquee.
+- **Input and audience.** Try ordinary Use and bow gestures with both a
+  controller and touch. Check where the pointer begins relative to the hand
+  and how it changes as you aim. On two clients, check that both see the same
+  Use counter and each sees their own Status title, pointer and hover. Record
+  ordinary Use separately from the direct activation command.
+- **Frame layout.** Use **R** to change the recipe state and **±** to resize the
+  panel. Aim at the disabled **?**. Inspect tab placement, title centering,
+  content insets, overlap and clipping as the width changes.
+
+Record the client version, device and input method with each result. The
+original [glyph measurement procedure](../DduiImageDemo/ReadMe.md) requires a
+separate DduiImageDemo session and an on-screen, joined Windows Bedrock client.
+Run it after stopping WidgetDemo because both use port 19133. Its
+`dist/glyph-probe/summary.txt` compares the captures to its bundled width table.
 
 ## Known limits
 
 - **Painting.** The particle painting in `Script/Backend.ts` is
-  demonstration-only. Bedform's own widget backend, the real Button, Slot and
+  demonstration-only. It uses neutral white tint for precolored widget textures
+  so their baked colors show through. Button bevels use half a layout pixel
+  per border texel, matching the fine-font pixel size. Labels turn white on green
+  hover and press states, independently for each player. Bedform's own widget backend, the real Button, Slot and
   Bar artwork components, and nine-sliced frames are separate open issues.
-  Text comes from Bedform's in-progress TextPrimitive surface (`ty2k.11`), so
-  text fonts and fallbacks (`ty2k.12`) are not finished either.
+  Text uses Bedform's TextPrimitive surface, including the Mojangles, Legacy
+  and Ten modes. The frame specimen uses rectangular fills and demo buttons.
+  Rounded vanilla frame and tab artwork, component-managed ItemStack and Mob
+  actors, and their two-client entity audience checks require their own
+  implementations. The Gallery samples standalone Canvas assets.
 - **Text orientation.** Canvas surfaces and pointer targeting treat a View's
-  +Z side as its front. The in-progress text surface currently sends a yaw
-  that faces the −Z side. `Script/TextFlip.ts` turns the text around by
-  default. If panel text is mirrored or missing, run
-  `/scriptevent widget_demo:text_flip` to switch between the two orientations
-  and note which one reads correctly.
+  +Z side as its front. Text uses the same front. Run
+  `/scriptevent widget_demo:text_flip` to compare the two yaw orientations.
 - **Particle depth.** Canvas's usual particle material (`particles_blend`)
   never writes depth, so stacked widget layers draw in the client's particle
-  order and flicker like z-fighting. The demo starts with the new depth-writing
+  order and flicker like z-fighting. The demo starts with the depth-writing
   `_oriented_depth` variants (`particles_alpha`). They are alpha-tested, and
   they may be visible from one side only. Run `/scriptevent widget_demo:depth`
-  to switch between the two. Please note whether the depth variants stop the
-  flicker and are visible from the front of the panels.
-- **Client checks.** Layer depths, hand placement, line thickness and text
-  scale are uncalibrated estimates awaiting client checks (`ty2k.18`).
+  to compare the two. Minecraft for Windows 26.65 showed stable front-facing
+  widget stacking with the depth variants and 0.03-block item spacing.
+- **Panel backgrounds.** Light gray backgrounds use persistent flat entity
+  geometry, colored `#C6C6C6` with an emissive material. Each player has a
+  private status title and readout on the same shared blank backing plate.
+  The controls and scrolling gallery art still use particles.
+- **Client checks.** Hand placement, line thickness and text scale are tracked
+  in `ty2k.18`.
 
 ## Rebuild it
 

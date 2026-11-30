@@ -1,0 +1,119 @@
+---
+title: Tooltip
+description: Show short hint information.
+---
+
+import { TooltipStory } from "@/components/stories/tooltip.story";
+
+Tooltip adds a short description to a hovered control.
+
+<TooltipStory />
+
+## Usage
+
+<Tabs groupId="framework" items={["Vanilla", "React", "Astro"]} persist>
+	<Tab value="Vanilla">
+```js
+import "@bedform/ui/vanilla/tooltip";
+```
+
+```html
+<span class="ore-tooltip" data-side="top">
+  <button class="ore-tooltip-trigger" type="button">Copy</button>
+  <div class="ore-tooltip-content">
+    Create a copy of this world
+    <span class="ore-tooltip-arrow" aria-hidden="true"></span>
+  </div>
+</span>
+```
+
+    </Tab>
+    <Tab value="React">
+
+```tsx
+import { Button } from "@bedform/ui/button";
+import { Tooltip } from "@bedform/ui/tooltip";
+
+export function CopyWorld() {
+  return (
+    <Tooltip side="top">
+      <Button className="ore-tooltip-trigger" type="button">
+        Copy
+      </Button>
+      <div className="ore-tooltip-content">
+        Create a copy of this world
+        <span className="ore-tooltip-arrow" aria-hidden="true" />
+      </div>
+    </Tooltip>
+  );
+}
+```
+
+    </Tab>
+    <Tab value="Astro">
+
+```astro
+<span class="ore-tooltip" data-side="top">
+  <button class="ore-tooltip-trigger" type="button">Copy</button>
+	<div class="ore-tooltip-content">
+		Create a copy of this world
+		<span class="ore-tooltip-arrow" aria-hidden="true"></span>
+	</div>
+</span>
+
+<script>
+	import "@bedform/ui/vanilla/tooltip";
+</script>
+```
+
+    </Tab>
+
+</Tabs>
+
+## Placement
+
+Use `data-side="top"`, `"right"`, `"bottom"`, or `"left"` in native HTML. Framework wrappers expose the same setting through the `side` prop. Position updates while the page scrolls or resizes.
+
+## Delay
+
+`data-delay` is the time in milliseconds before the tooltip opens. Default: `500`.
+
+```html
+<span class="ore-tooltip" data-delay="200">...</span>
+```
+
+## Events
+
+`oreui:openchange` fires after the open state changes. Its `detail` is the new boolean state.
+In React, use `onOpenChange`.
+
+## API
+
+| Framework prop | Native attribute    | Type                                     | Default |
+| -------------- | ------------------- | ---------------------------------------- | ------- |
+| `defaultOpen`  | `data-default-open` | `boolean`                                | `false` |
+| `delay`        | `data-delay`        | `number`                                 | `500`   |
+| `open`         | `data-open`         | `boolean`                                | unset   |
+| `side`         | `data-side`         | `"top" \| "right" \| "bottom" \| "left"` | `"top"` |
+
+## Public classes
+
+| Class                  | Purpose                          |
+| ---------------------- | -------------------------------- |
+| `.ore-tooltip-trigger` | Element described by the tooltip |
+| `.ore-tooltip-content` | Popover content                  |
+| `.ore-tooltip-arrow`   | Directional arrow                |
+
+## CSS variables
+
+| Variable                    | Purpose                  |
+| --------------------------- | ------------------------ |
+| `--ore-tooltip-unit`        | Base size unit           |
+| `--ore-tooltip-corner-size` | Cut corner size          |
+| `--ore-tooltip-background`  | Tooltip background color |
+| `--ore-tooltip-border`      | Tooltip and arrow border |
+| `--ore-tooltip-foreground`  | Tooltip text color       |
+
+## Accessibility
+
+Tooltip connects its trigger and content with `aria-describedby` and closes on pointer leave or `Esc`.

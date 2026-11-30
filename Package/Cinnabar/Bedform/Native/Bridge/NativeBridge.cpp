@@ -691,6 +691,7 @@ void NativeBridge::ingress(Session& session, std::string_view payload, Simulated
         switch (packetId) {
         case PacketId::SubChunkRequestPacket: case PacketId::RequestChunkRadius:
         case PacketId::PlayerAuthInputPacket: case PacketId::ModalFormResponse: case PacketId::ServerboundDataDrivenScreenClosed:
+        case PacketId::ServerboundDataStore:
         case PacketId::Interact: case PacketId::PlayerAction: case PacketId::InventoryTransaction:
         case PacketId::ItemStackRequest: case PacketId::ContainerClose: case PacketId::PlayerEquipment:
         case PacketId::Animate: case PacketId::Text: case PacketId::CommandRequest: case PacketId::Respawn:

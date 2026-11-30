@@ -283,6 +283,7 @@ test("the pointer tracker counts every eligible pointer on a controlled subtree,
         Position: "absolute",
         Layer: -1 }, [ T("Behind") ]);
     const layout = Layout.Compute([ N(Kind.View, { Dimension: World,
+        PixelsPerBlock: 16,
         Transform: { position: { x: 0,
             y: 10,
             z: 0 },

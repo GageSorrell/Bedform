@@ -1,8 +1,7 @@
 /**
- * Isolated native BDS qualification of Canvas Intent at the add-on's fixed runtime path. Installs the
- * built Canvas packs, two independently bundled consumer packs and a GameTest driver into a fresh
- * disposable world, runs an observed process and an unmodified restart process, then verifies that
- * the installed Canvas files match the built archive.
+ * Native BDS qualification of Canvas Intent and spatial widgets at the add-on's fixed runtime path.
+ * Installs the built Canvas packs and the selected GameTest driver in a fresh disposable world,
+ * reopens that world to verify restart behavior, and compares the installed Canvas files to the archive.
  *
  * @module bedform-canvas/Tool/Native
  *
@@ -307,8 +306,10 @@ const Results: Record<string, unknown> = { Passed: false,
     ClientAcceptance: false,
     StartedAt: new Date().toISOString() };
 const TextOnly = process.argv.includes("--text-only");
-Results.Selection = TextOnly ? "CanvasIntentAndSpatialText" : "CanvasIntentWidgetsAndSpatialText";
-const ResultsFile = path.join(Root, "dist/native.results.json");
+const SpatialWidgets = process.argv.includes("--spatial-widgets");
+Results.Selection = SpatialWidgets ? "SpatialWidgets" : TextOnly
+    ? "CanvasIntentAndSpatialText" : "CanvasIntentWidgetsAndSpatialText";
+const ResultsFile = path.join(Root, SpatialWidgets ? "dist/native-spatial-widgets.results.json" : "dist/native.results.json");
 try
 {
     await assertStopped(Runtime);
@@ -327,7 +328,8 @@ try
     await Install(resource, canvasResourceDirectory);
     const canvasDependency = { uuid: canvasBehavior.header.uuid,
         version: canvasBehavior.header.version };
-    for (const consumer of [ Pack.ConsumerA, Pack.ConsumerB ])
+    const consumers = SpatialWidgets ? [] : [ Pack.ConsumerA, Pack.ConsumerB ];
+    for (const consumer of consumers)
     {
         await Fixture(consumer, `Canvas Native Consumer ${consumer.Target.toUpperCase()}`,
             await Bundle("Test/Native/Consumer.mts", { NativeConsumerId: JSON.stringify(consumer.Id),
@@ -336,15 +338,16 @@ try
                 version: ServerModule }, canvasDependency ]);
     }
 
-    await Fixture(Pack.Driver, "Canvas Native Driver", await Bundle("Test/Native/Driver.mts",
-        { NativeTextOnly: JSON.stringify(TextOnly) }),
-    [ { module_name: "@minecraft/server",
-        version: ServerModule }, { module_name: "@minecraft/server-gametest",
-        version: GameTestModule } ]);
-    const original = behavior["scripts/main.js"];
-    const observed = Buffer.concat([ Buffer.from("import * as BedformNativeObserverServer from " +
+    const driver = SpatialWidgets ? await Bundle("Test/Native/SpatialWidgets.mts")
+        : await Bundle("Test/Native/Driver.mts", { NativeTextOnly: JSON.stringify(TextOnly) });
+    await Fixture(Pack.Driver, "Canvas Native Driver", driver,
+        [ { module_name: "@minecraft/server",
+            version: ServerModule }, { module_name: "@minecraft/server-gametest",
+            version: GameTestModule }, ...(SpatialWidgets ? [ canvasDependency ] : []) ]);
+    const original = Buffer.from(behavior["scripts/main.js"]);
+    const observed = SpatialWidgets ? original : Buffer.concat([ Buffer.from("import * as BedformNativeObserverServer from " +
         "\"@minecraft/server\";\n" + await Bundle("Test/Native/Observer.mts", {}, "iife") + ObserverSuffix),
-    Buffer.from(original) ]);
+    original ]);
     await rm(path.join(Runtime, "config"), { force: true,
         recursive: true });
     await mkdir(path.join(Runtime, "config/default"), { recursive: true });
@@ -357,25 +360,42 @@ try
     const world = await mkdtemp(path.join(worlds, "canvas-native-"));
     await writeFile(path.join(world, "level.dat"), WorldFixture(true));
     await writeFile(path.join(world, "world_behavior_packs.json"), JSON.stringify([ canvasBehavior.header,
-        { uuid: Pack.ConsumerA.Header }, { uuid: Pack.ConsumerB.Header }, { uuid: Pack.Driver.Header } ]
+        ...consumers.map((consumer: typeof Pack.ConsumerA | typeof Pack.ConsumerB) => ({ uuid: consumer.Header })),
+        { uuid: Pack.Driver.Header } ]
         .map((header: { uuid: string;
             version?: Array<number> }) => ({ pack_id: header.uuid,
             version: header.version ?? [ 1, 0, 0 ] }))));
     await writeFile(path.join(world, "world_resource_packs.json"), JSON.stringify([ { pack_id: canvasResource.header.uuid,
         version: canvasResource.header.version } ]));
     await writeFile(path.join(Runtime, "server.properties"), [
-        "server-name=Canvas Intent native qualification", `level-name=${path.basename(world)}`,
+        `server-name=${SpatialWidgets ? "Spatial widgets" : "Canvas Intent"} native qualification`,
+        `level-name=${path.basename(world)}`,
         "gamemode=creative", "difficulty=peaceful", "allow-cheats=true", "online-mode=false",
         "allow-player-joining=false", "transport=nethernet", "server-port=0", "server-portv6=0",
         "enable-lan-visibility=false", "content-log-console-output-enabled=true",
         "content-log-file-enabled=true", "tick-distance=4", "view-distance=5"
     ].join("\n") + "\n");
 
-    await writeFile(path.join(canvasBehaviorDirectory, "scripts/main.js"), observed);
-    const first = await Run("observed", Marker.Saved, "Injected native fixture particle fault.");
-    const second = await Run("restart", Marker.Saved);
-    await writeFile(path.join(canvasBehaviorDirectory, "scripts/main.js"), original);
-    const third = await Run("unmodified", Marker.Pass);
+    let phases: ReadonlyArray<Phase>;
+    if (SpatialWidgets)
+    {
+        phases = [ await Run("spatial-widgets", Marker.Saved), await Run("spatial-widgets-restart", Marker.Pass) ];
+    }
+    else
+    {
+        await writeFile(path.join(canvasBehaviorDirectory, "scripts/main.js"), observed);
+        try
+        {
+            phases = [ await Run("observed", Marker.Saved, "Injected native fixture particle fault."),
+                await Run("restart", Marker.Saved) ];
+        }
+        finally
+        {
+            await writeFile(path.join(canvasBehaviorDirectory, "scripts/main.js"), original);
+        }
+
+        phases = [ ...phases, await Run("unmodified", Marker.Pass) ];
+    }
 
     const installed = { ...Object.fromEntries(Object.entries(await Files(canvasBehaviorDirectory))
         .map(([ name, bytes ]: [ string, Uint8Array ]) => [ `bp/${name}`, bytes ])),
@@ -392,12 +412,12 @@ try
         throw new Error(`Installed Canvas files differ from the build: ${mismatched.join(", ")}`);
     }
 
-    if (first.ExpectedWarnings < 1)
+    if (!SpatialWidgets && phases[0].ExpectedWarnings < 1)
     {
         throw new Error("The injected renderer fault was not reported through Canvas OnError.");
     }
 
-    const log = await readFile(path.join(Root, "dist/native-unmodified.log"), "utf8");
+    const log = await readFile(path.join(Root, `dist/native-${phases.at(-1)!.Name}.log`), "utf8");
     Object.assign(Results, {
         Archive: { Path: path.relative(Root, archivePath).replaceAll("\\", "/"),
             Sha256: Hash(archive),
@@ -410,17 +430,17 @@ try
             Source: Installation.replaceAll("\\", "/") },
         Modules: { Canvas: canvasBehavior.dependencies.filter((entry: { module_name?: string }) =>
             entry.module_name),
-        Consumers: { "@minecraft/server": ServerModule },
+        ...(SpatialWidgets ? {} : { Consumers: { "@minecraft/server": ServerModule } }),
         Driver: { "@minecraft/server": ServerModule,
             "@minecraft/server-gametest": GameTestModule },
         Experiments: [ "gametest (Beta APIs)" ] },
         Runtime: path.relative(path.join(Root, "../.."), Runtime).replaceAll("\\", "/"),
         World: path.basename(world),
-        Phases: [ first, second, third ],
+        Phases: phases,
         FinishedAt: new Date().toISOString(),
         // Server-side native qualification only; real-client acceptance remains MineCraft-zcmm.10.
-        NativeAcceptance: !TextOnly,
-        SpatialTextAcceptance: true,
+        NativeAcceptance: !TextOnly && !SpatialWidgets,
+        SpatialTextAcceptance: !SpatialWidgets,
         Passed: true });
     await writeFile(ResultsFile, JSON.stringify(Results, null, 2) + "\n");
     console.log(`Canvas native qualification passed; see ${path.relative(process.cwd(), ResultsFile)}`);

@@ -1,0 +1,116 @@
+---
+title: Icon Button
+description: An icon-only button.
+---
+
+import { IconButtonStory } from "@/components/stories/icon-button.story";
+
+<IconButtonStory />
+
+## Usage
+
+<Tabs groupId="framework" items={["Vanilla", "React", "Astro"]} persist>
+	<Tab value="Vanilla">
+```js
+import "@bedform/ui/vanilla/icon";
+import "@bedform/ui/styles.css";
+```
+
+```html
+<button class="ore-icon-button" type="button" aria-label="Close">
+  <ore-icon aria-hidden="true"
+    ><svg viewBox="0 0 8 8">
+      <path
+        fill="currentColor"
+        fill-rule="evenodd"
+        d="M.5.5h1v1h.966v1h-1v-1H.5zm7 1h-1v-1h1zm-2 1v-1h1v1zm-1 1h1v-1h-1zm0 1v-1h-1v-1h-1v1h1v1h-1v1h-1v1h-1v1h1v-1h1v-1h1v-1zm0 0h1v1h-1zm1.034 2H6.5v1h1v-1h-.966v-1h-1z"
+      /></svg
+  ></ore-icon>
+</button>
+```
+
+    </Tab>
+    <Tab value="React">
+
+```tsx
+import { IconButton } from "@bedform/ui/icon-button";
+
+export function CloseButton() {
+  return (
+    <IconButton type="button" aria-label="Close">
+      <ore-icon aria-hidden="true">
+        <svg viewBox="0 0 8 8">
+          <path
+            fill="currentColor"
+            fillRule="evenodd"
+            d="M.5.5h1v1h.966v1h-1v-1H.5zm7 1h-1v-1h1zm-2 1v-1h1v1zm-1 1h1v-1h-1zm0 1v-1h-1v-1h-1v1h1v1h-1v1h-1v1h-1v1h1v-1h1v-1h1v-1zm0 0h1v1h-1zm1.034 2H6.5v1h1v-1h-.966v-1h-1z"
+          />
+        </svg>
+      </ore-icon>
+    </IconButton>
+  );
+}
+```
+
+    </Tab>
+    <Tab value="Astro">
+
+```astro
+<button class="ore-icon-button" type="button" aria-label="Close">
+	<ore-icon aria-hidden="true"><svg viewBox="0 0 8 8"><path fill="currentColor" fill-rule="evenodd" d="M.5.5h1v1h.966v1h-1v-1H.5zm7 1h-1v-1h1zm-2 1v-1h1v1zm-1 1h1v-1h-1zm0 1v-1h-1v-1h-1v1h1v1h-1v1h-1v1h-1v1h1v-1h1v-1h1v-1zm0 0h1v1h-1zm1.034 2H6.5v1h1v-1h-.966v-1h-1z" /></svg></ore-icon>
+</button>
+
+<script>
+	import "@bedform/ui/vanilla/icon";
+  import "@bedform/ui/styles.css";
+</script>
+```
+
+    </Tab>
+
+</Tabs>
+
+## Disabled
+
+```html
+<button class="ore-icon-button" type="button" aria-label="Close" disabled>
+  <ore-icon aria-hidden="true"
+    ><svg viewBox="0 0 8 8">
+      <path
+        fill="currentColor"
+        fill-rule="evenodd"
+        d="M.5.5h1v1h.966v1h-1v-1H.5zm7 1h-1v-1h1zm-2 1v-1h1v1zm-1 1h1v-1h-1zm0 1v-1h-1v-1h-1v1h1v1h-1v1h-1v1h-1v1h1v-1h1v-1h1v-1zm0 0h1v1h-1zm1.034 2H6.5v1h1v-1h-.966v-1h-1z"
+      /></svg
+  ></ore-icon>
+</button>
+```
+
+## API
+
+Icon Button is a native button. It supports standard button attributes, events, form behavior, and focus behavior.
+
+| Property   | Attribute  | Type                            | Default    |
+| ---------- | ---------- | ------------------------------- | ---------- |
+| `disabled` | `disabled` | `boolean`                       | `false`    |
+| `type`     | `type`     | `"button" \|"reset" \|"submit"` | `"submit"` |
+
+## CSS variables
+
+| Variable                         | Purpose                      |
+| -------------------------------- | ---------------------------- |
+| `--ore-icon-button-unit`         | Base size unit               |
+| `--ore-icon-button-background`   | Face background color        |
+| `--ore-icon-button-highlight`    | Top highlight color          |
+| `--ore-icon-button-shadow-color` | Bottom shadow color          |
+| `--ore-icon-button-corner`       | Corner accent color          |
+| `--ore-icon-button-border`       | Border color                 |
+| `--ore-icon-button-foreground`   | Icon and text color          |
+| `--ore-icon-button-place-items`  | Internal grid item alignment |
+| `--ore-icon-button-width`        | Button width                 |
+| `--ore-icon-button-height`       | Button height                |
+| `--ore-icon-button-padding`      | Internal padding             |
+| `--ore-icon-button-box-shadow`   | Additional outer box shadow  |
+
+## Accessibility
+
+Add an `aria-label` to describe the action. The icon inside the button should use `aria-hidden="true"`.

@@ -141,6 +141,7 @@ fn run_plan(plan_file: &Path, output: &Path) -> Result<(), String> {
             binary: &plan.binary,
             args: &args,
             env: &env,
+            remove_env: &[],
             endpoint: &endpoint,
             log: output.join("client.log"),
             timeout: TIMEOUT,

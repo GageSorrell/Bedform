@@ -4,8 +4,8 @@
   "NativeAcceptance": false,
   "ClientAcceptance": false,
   "Selection": "CanvasIntentAndSpatialText",
-  "StartedAt": "2026-11-19T22:50:10.471Z",
-  "FinishedAt": "2026-11-19T22:51:22.913Z",
+  "StartedAt": "2026-11-29T21:10:01.355Z",
+  "FinishedAt": "2026-11-29T21:11:18.952Z",
   "Engine": {
     "Version": "1.26.63.1",
     "Build": "53340801",
@@ -14,8 +14,8 @@
   },
   "Archive": {
     "Path": "dist/bedform-canvas.mcaddon",
-    "Sha256": "4f3cad3abc3fcad832799ec25d0b4f6b26cb024dc7b951cb4358ed4b73e178d9",
-    "InstalledFiles": 394,
+    "Sha256": "84edcebb93de3a4622fdc8f2a12f4982bebf84eafda5eb65bcf9bf7eb5712af4",
+    "InstalledFiles": 514,
     "InstalledMatchesBuild": true,
     "ObservedScriptSuffixMatches": true
   },
@@ -38,15 +38,18 @@
     ]
   },
   "Runtime": "Addon/BedformCanvas/dist/bds-runtime",
-  "World": "canvas-native-aLgSP5",
+  "World": "canvas-native-2RV7GP",
   "SpatialText": {
     "Lines": 2,
-    "NativeAllocations": 14,
-    "Removed": 14,
+    "NativeAllocations": 17,
+    "Removed": 17,
     "NativeSetText": 3,
     "ArbitraryRGB": true,
     "DefaultDarkGray": true,
     "ExplicitAlpha": true,
+    "FontEncoding": true,
+    "ForwardYawAndDepth": true,
+    "GlyphTintNativeSpawns": 4,
     "PrivateAudience": true,
     "ByteWrapped": true,
     "StaticResendTicks": 5,
@@ -71,7 +74,7 @@
     }
   ],
   "Limitations": [
-    "Server-side evidence only; physical-client appearance and pixel calibration remain unverified.",
+    "Real-client orientation, switch invisibility, Ten baseline and pitch, glyph tint and alpha appearance, and pixel calibration remain unverified.",
     "Text-only selection omits widget-actor checks; failures in the full matrix are tracked by Bedform-08p."
   ]
 }

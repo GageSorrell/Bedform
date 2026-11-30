@@ -1,21 +1,22 @@
 # Spatial pointer targeting and lines
 
-`Spatial.Pointer` (`Source/Spatial/Pointer.ts`) finds what each player's crosshair
+`bedform/Spatial/Pointer` (also `Spatial.Pointer` from `bedform`) finds what each player's crosshair
 is aiming at among committed spatial widgets and draws a pointer line from the
 player's estimated hand to that point. Importing it starts nothing. A tracker
 runs only after `Pointer.Start`, and every native service it uses is passed in.
 
-Activation proxies and gestures (`ty2k.15`) build on this module. They are not
-implemented here. The tracker provides the hooks they need: `Press` and
-`Retain`. Access policies are applied through [access control](spatial-access.md).
+Activation proxies and gestures build on this module in
+[interaction routing](spatial-interaction.md). The tracker provides the hooks
+they need: `Probe`, `Ray`, `Sources`, `Press` and `Retain`. Access policies are
+applied through [access control](spatial-access.md).
 
 ## Starting a tracker
 
 ```ts
-import { Spatial } from "bedform";
+import * as Pointer from "bedform/Spatial/Pointer";
 import { MolangVariableMap, system, world } from "@minecraft/server";
 
-const tracker = Spatial.Pointer.Start({
+const tracker = Pointer.Start({
     World: world,
     System: system,
     // Renderer roots satisfy Pointer.Source: { Layout, Audience }.
@@ -54,6 +55,15 @@ Each tick, the tracker does the following for every valid online player:
 themselves use it. `Get(id)` and `All()` return the latest frozen states. A
 player has a state only while a widget surface is hit.
 
+`Probe(player)` revalidates one player immediately, as native interactions
+require. It casts a fresh ray against the current sources with occlusion and
+resolves the disabled, distance and item denials from the current held item. It
+draws nothing and does not run admission. A target governed by access policies
+(or by the `Admit` hook) is eligible only if the last update admitted the player
+to that same target; a newly aimed governed target fails closed until the next
+update. `Ray(player)` returns the current view ray, and `Sources()` the sources
+read by the last update.
+
 `Renderer.Root.Audience` lists the ids of viewers that currently hold a
 presentation lease for the root. A root is therefore targetable only by the
 players it is shown to. After `Unmount` the list is empty.
@@ -75,7 +85,8 @@ players it is shown to. After `Unmount` the list is empty.
   through their empty areas.
 - **Controls.** A hit's `Control` is the hit item or its nearest interactive
   ancestor. Interactive items are `Button`, `Toggle`, `Slider`, `TabButton`, any
-  item with `OnActivate`, and ScrollView tracks. Text inside a button therefore
+  item with `OnActivate`, `OnUseStart`, `OnUseRelease` or `OnCancel`, and
+  ScrollView tracks. Text inside a button therefore
   targets the button.
 - **No click-through.** The nearest surface always wins, whether or not it is
   interactive. A noninteractive or denied surface blocks the controls behind it.
@@ -130,7 +141,9 @@ the access engine throws, the affected candidates are denied for that tick.
   or another backend.
 - **No surface.** When no widget surface is hit, the player has no state and no
   line is drawn.
-- **Hidden lines.** `Pointer.Visible={false}` hides only the line. Targeting,
+- **Hidden lines.** `Pointer.Visible={false}` hides only the line. The tracker
+  can also suppress drawing for an individual player with `ShowLine`.
+  Targeting,
   eligibility and admission counting are unchanged.
 - **Maximum distance.** Beyond `Pointer.MaxDistance` the line is hidden, and the
   hit is denied with `"distance"`.

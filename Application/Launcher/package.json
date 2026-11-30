@@ -1,0 +1,58 @@
+{
+  "name": "@bedform/application",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Bedform desktop launcher: a Tauri 2 host with a React frontend and a C++23 native core.",
+  "type": "module",
+  "author": {
+    "name": "Gage Sorrell",
+    "email": "gage@sorrell.sh",
+    "url": "https://sorrell.sh"
+  },
+  "license": "MIT",
+  "repository": {
+    "directory": "Application/Launcher",
+    "type": "git",
+    "url": "git+https://github.com/GageSorrell/Bedform.git"
+  },
+  "engines": {
+    "node": "24.19.0"
+  },
+  "scripts": {
+    "ui:build": "npm run build --workspace @bedform/ui",
+    "dev": "npm run ui:build && vite",
+    "build:frontend": "npm run ui:build && vite build",
+    "typecheck": "npm run ui:build && tsc -p tsconfig.json",
+    "typecheck:tools": "tsc -p tsconfig.tools.json",
+    "lint": "eslint Source Test Tool vite.config.ts",
+    "test": "node --import tsx --test Test/*.test.mts",
+    "native:configure": "node --import tsx Tool/Native.mts configure",
+    "native:build": "node --import tsx Tool/Native.mts build",
+    "native:test": "node --import tsx Tool/Native.mts test",
+    "host:check": "cargo check --locked --manifest-path Host/Cargo.toml --all-targets",
+    "host:lint": "cargo clippy --locked --manifest-path Host/Cargo.toml --all-targets -- -D warnings && cargo fmt --manifest-path Host/Cargo.toml --check",
+    "host:test": "cargo test --locked --manifest-path Host/Cargo.toml",
+    "tauri": "tauri",
+    "app:dev": "tauri dev --additional-watch-folders Native",
+    "app:build": "tauri build --no-bundle",
+    "icon": "node --import tsx Tool/Icon.mts",
+    "self-test": "node --import tsx Tool/SelfTest.mts",
+    "verify:frontend": "npm run typecheck && npm run typecheck:tools && npm run lint && npm test",
+    "verify:native": "npm run native:test && npm run host:lint && npm run host:test",
+    "verify": "npm run verify:frontend && npm run verify:native && npm run self-test"
+  },
+  "dependencies": {
+    "@bedform/ui": "0.1.0-alpha.1",
+    "@tauri-apps/api": "2.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8"
+  }
+}

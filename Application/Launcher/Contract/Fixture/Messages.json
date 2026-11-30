@@ -1,0 +1,227 @@
+{
+    "$comment": "Wire fixtures shared by the TypeScript, Rust and C++ contract tests. Valid messages must round-trip unchanged; invalid ones name the error code the core reports or are rejected by decoders.",
+    "requests": [
+        {
+            "name": "describe",
+            "valid": true,
+            "message": { "protocol": 1, "operation": "core.describe", "input": {} }
+        },
+        {
+            "name": "probe",
+            "valid": true,
+            "message": { "protocol": 1, "operation": "diagnostics.probe", "input": { "steps": 3 } }
+        },
+        {
+            "name": "operation lookup",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operation": "operations.get",
+                "input": { "operationId": "op_0123456789abcdef0123456789abcdef" }
+            }
+        },
+        {
+            "name": "operation list filtered by state",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operation": "operations.list",
+                "input": { "states": [ "running", "interrupted" ] }
+            }
+        },
+        {
+            "name": "worlds of a profile",
+            "valid": true,
+            "message": { "protocol": 1, "operation": "worlds.list", "input": { "profileId": "profile-1" } }
+        },
+        {
+            "name": "registry search",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operation": "registry.search",
+                "input": { "text": "canvas", "from": 0, "size": 20 }
+            }
+        },
+        {
+            "name": "future protocol",
+            "valid": false,
+            "code": "protocol_mismatch",
+            "message": { "protocol": 2, "operation": "core.describe", "input": {} }
+        },
+        {
+            "name": "unknown operation",
+            "valid": false,
+            "code": "unknown_operation",
+            "message": { "protocol": 1, "operation": "core.reformat", "input": {} }
+        },
+        {
+            "name": "missing input",
+            "valid": false,
+            "code": "invalid_request",
+            "message": { "protocol": 1, "operation": "core.describe" }
+        },
+        {
+            "name": "probe with too many steps",
+            "valid": false,
+            "code": "invalid_request",
+            "message": { "protocol": 1, "operation": "diagnostics.probe", "input": { "steps": 99 } }
+        },
+        {
+            "name": "malformed operation identifier",
+            "valid": false,
+            "code": "invalid_request",
+            "message": { "protocol": 1, "operation": "operations.get", "input": { "operationId": "../etc" } }
+        },
+        {
+            "name": "operation list with an unknown state",
+            "valid": false,
+            "code": "invalid_request",
+            "message": { "protocol": 1, "operation": "operations.list", "input": { "states": [ "paused" ] } }
+        }
+    ],
+    "responses": [
+        {
+            "name": "query result",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "ok": true,
+                "operation": "servers.list",
+                "result": { "servers": [] }
+            }
+        },
+        {
+            "name": "accepted task",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "ok": true,
+                "operation": "diagnostics.probe",
+                "operationId": "op_0123456789abcdef0123456789abcdef"
+            }
+        },
+        {
+            "name": "structured failure",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "ok": false,
+                "operation": "registry.search",
+                "error": {
+                    "code": "unsupported",
+                    "message": "registry.search is not available in this build.",
+                    "retryable": false,
+                    "details": { "operation": "registry.search" }
+                }
+            }
+        },
+        {
+            "name": "failure before the operation is known",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "ok": false,
+                "operation": null,
+                "error": {
+                    "code": "invalid_request",
+                    "message": "The request is not a JSON object.",
+                    "retryable": false,
+                    "details": {}
+                }
+            }
+        },
+        {
+            "name": "success without payload",
+            "valid": false,
+            "message": { "protocol": 1, "ok": true, "operation": "servers.list" }
+        },
+        {
+            "name": "unknown error code",
+            "valid": false,
+            "message": {
+                "protocol": 1,
+                "ok": false,
+                "operation": null,
+                "error": { "code": "teapot", "message": "No.", "retryable": false, "details": {} }
+            }
+        }
+    ],
+    "events": [
+        {
+            "name": "started",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 0,
+                "type": "started"
+            }
+        },
+        {
+            "name": "progress",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 1,
+                "type": "progress",
+                "progress": { "completed": 1, "total": 3, "message": "Step 1 of 3" }
+            }
+        },
+        {
+            "name": "completed",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 4,
+                "type": "completed",
+                "result": { "steps": 3, "stateSchemaVersion": 2 }
+            }
+        },
+        {
+            "name": "failed",
+            "valid": true,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 2,
+                "type": "failed",
+                "error": {
+                    "code": "cancelled",
+                    "message": "The operation was cancelled because the core shut down.",
+                    "retryable": true,
+                    "details": {}
+                }
+            }
+        },
+        {
+            "name": "progress beyond its total",
+            "valid": false,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 1,
+                "type": "progress",
+                "progress": { "completed": 4, "total": 3, "message": "" }
+            }
+        },
+        {
+            "name": "unknown event type",
+            "valid": false,
+            "message": {
+                "protocol": 1,
+                "operationId": "op_0123456789abcdef0123456789abcdef",
+                "operation": "diagnostics.probe",
+                "sequence": 1,
+                "type": "paused"
+            }
+        }
+    ]
+}

@@ -82,6 +82,14 @@ export * as Pointer from "./Pointer.js";
 export * as Access from "./Access.js";
 
 /**
+ * Native input routing: interaction proxies, registered gesture items and per-player gestures.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as Interaction from "./Interaction.js";
+
+/**
  * Explicit private TextPrimitive presentation using the committed text layout.
  *
  * @category Factory

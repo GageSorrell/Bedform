@@ -11,6 +11,7 @@
 
 import * as C from "bedform/Spatial/Components";
 import type { ReactElement } from "bedform/Spatial/React";
+import { useState } from "bedform/Spatial/React";
 
 /**
  * Composes all public component families without ambient React or native types.
@@ -20,49 +21,76 @@ import type { ReactElement } from "bedform/Spatial/React";
  */
 export function Sample(): ReactElement
 {
+    const [ recipeOpen, setRecipeOpen ] = useState(false);
     return <C.ThemeProvider theme="dark"
         Tokens={ { FramePadding: 6 } }>
         <C.View Dimension="test:packed"
             Width={ 220 }
             Height={ 180 }>
-            <C.TitledPanel Width={ 200 }
-                Height={ 160 }
-                Title={ <C.Text>Inventory</C.Text> }>
-                <C.Tabs><C.TabButton Selected
-                    appearance="recipe"><C.Text>Tools</C.Text></C.TabButton></C.Tabs>
-                <C.InputScope RequiredItem="minecraft:stick">
-                    <C.Row Gap={ 2 }>
-                        <C.Slot><C.ItemStack Item="minecraft:stone"
-                            Quantity={ 2 } /></C.Slot>
-                        <C.Image Source={ {
-                            FrameCount: 1,
-                            FrameTicks: 1,
-                            Height: 16,
-                            Id: "packed",
-                            Kind: "image",
-                            Particle: "test:packed",
-                            Version: 1,
-                            Width: 16 } } />
-                        <C.Mob Type="minecraft:pig" />
-                    </C.Row>
-                    <C.ScrollView Height={ 70 }><C.Column>
-                        <C.Panel><C.Button>
-                            <C.Text>Action <C.Text Color="#FF0000">now</C.Text></C.Text>
-                        </C.Button></C.Panel>
-                        <C.Toggle Checked><C.Text>Enabled</C.Text></C.Toggle>
-                        <C.Slider Value={ 0.5 }><C.Text>Volume</C.Text></C.Slider>
-                        <C.Callout Kind="Note"
-                            Heading={ <C.Text>Heading</C.Text> }><C.Text>Body</C.Text></C.Callout>
-                        <C.Divider /><C.Bar Value={ 3 }
-                            Maximum={ 10 }><C.Text>Health</C.Text></C.Bar>
-                    </C.Column></C.ScrollView>
-                </C.InputScope>
-            </C.TitledPanel>
+            <C.ThemeProvider theme="light">
+                <C.TitledPanel Width={ 200 }
+                    Height={ 160 }
+                    Title={ <C.Text>Inventory</C.Text> }>
+                    <C.Tabs>
+                        <C.TabButton Selected={ recipeOpen }
+                            OnActivate={ () => setRecipeOpen((open: boolean) => !open) }
+                            appearance="recipe"><C.Text>Recipes</C.Text></C.TabButton>
+                        <C.TabButton appearance="subtle"><C.Text>?</C.Text></C.TabButton>
+                        <C.TabButton OnActivate={ () => setRecipeOpen(false) }
+                            appearance="subtle"><C.Text>×</C.Text></C.TabButton>
+                    </C.Tabs>
+                    <C.InputScope RequiredItem="minecraft:stick">
+                        <C.Row Gap={ 2 }>
+                            <C.Slot><C.ItemStack Item="minecraft:stone"
+                                Quantity={ 2 } /></C.Slot>
+                            <C.Image Source={ {
+                                FrameCount: 1,
+                                FrameTicks: 1,
+                                Height: 16,
+                                Id: "packed",
+                                Kind: "image",
+                                Particle: "test:packed",
+                                Version: 1,
+                                Width: 16 } } />
+                            <C.Mob Type="minecraft:pig" />
+                        </C.Row>
+                        <C.ScrollView Height={ 70 }
+                            scrollbarVisibility="hover"><C.Column>
+                                <C.Panel><C.Button appearance="disconnect">
+                                    <C.Text>Action <C.Text Color="#FF0000">now</C.Text></C.Text>
+                                </C.Button></C.Panel>
+                                <C.Toggle Checked><C.Text>Enabled</C.Text></C.Toggle>
+                                <C.Slider Value={ 0.5 }><C.Text>Volume</C.Text></C.Slider>
+                                <C.Callout Kind="Note"
+                                    Heading={ <C.Text>Heading</C.Text> }><C.Text>Body</C.Text></C.Callout>
+                                <C.Divider /><C.Bar Value={ 3 }
+                                    Maximum={ 10 }><C.Text>Health</C.Text></C.Bar>
+                            </C.Column></C.ScrollView>
+                    </C.InputScope>
+                </C.TitledPanel>
+            </C.ThemeProvider>
         </C.View>
         <C.View Dimension={ { id: "test:other" } }>
             <C.FramedPanel><C.Text>Other</C.Text></C.FramedPanel>
         </C.View>
     </C.ThemeProvider>;
+}
+
+/**
+ * Places a framed panel behind a provider and a forbidden visual ancestor.
+ *
+ * @category Testing
+ * @since 1.0.0
+ */
+export function InvalidFrame(): ReactElement
+{
+    return <C.View Dimension="test:packed">
+        <C.Row>
+            <C.ThemeProvider>
+                <C.FramedPanel />
+            </C.ThemeProvider>
+        </C.Row>
+    </C.View>;
 }
 
 // @ts-expect-error Bare strings are not container children.

@@ -451,6 +451,13 @@ pub(super) fn snapshot(world: &World) -> Value {
     });
     snapshot["skin_id"] = json!(local_skin_id(world));
     snapshot["inventory"] = super::inventory::snapshot(world);
+    snapshot["data_driven_form"] = json!(data_driven_form_snapshot(world));
+    snapshot["window_visible"] = json!(
+        world
+            .try_query_filtered::<&Window, With<bevy::window::PrimaryWindow>>()
+            .and_then(|mut windows| windows.single(world).ok())
+            .map(|window| window.visible)
+    );
     snapshot["client_part_screens"] = json!(crate::server_experiences::developer_screens(world));
     snapshot["chat"] = json!(world.get_resource::<UiRuntimeResource>().map(|ui| {
         let messages = ui.chat().messages();
@@ -474,6 +481,44 @@ pub(super) fn snapshot(world: &World) -> Value {
         })
         .unwrap_or(Value::Null);
     snapshot
+}
+
+/// Reports the last painted DDUI targets in the coordinates consumed by pointer input.
+fn data_driven_form_snapshot(world: &World) -> Option<Value> {
+    use oreui::data_driven_screen::{FormHit, FormItem};
+
+    let runtime = world.get_resource::<UiRuntimeResource>()?;
+    let active = runtime.data_driven_ui().active()?;
+    let presentation =
+        world.get_resource::<client_shell::ui_resources::UiPresentationResource>()?;
+    if presentation.data_driven_painted_form() != Some(active.instance) {
+        return None;
+    }
+    let form = runtime.data_driven_form()?;
+    let focus = runtime.data_driven_focus_items();
+    let controls: Vec<_> = form
+        .items
+        .iter()
+        .filter_map(|entry| {
+            let bounds = presentation.data_driven_target(FormHit::Item(entry.key))?;
+            let kind = match entry.item {
+                FormItem::Button { .. } => "button",
+                FormItem::TextField { .. } => "text_field",
+                _ => "other",
+            };
+            Some(json!({
+                "index": entry.key,
+                "kind": kind,
+                "bounds": [bounds.min().x(), bounds.min().y(), bounds.max().x(), bounds.max().y()],
+            }))
+        })
+        .collect();
+    Some(json!({
+        "id": active.form_id,
+        "title": form.title,
+        "editing": focus.editing,
+        "controls": controls,
+    }))
 }
 
 /// The HUD text a scripted test reads: the latest title and subtitle, and the

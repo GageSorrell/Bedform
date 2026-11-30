@@ -3,7 +3,9 @@
   "description": "The monorepo for Bedform, the definitive toolset for MineCraft: Bedrock Edition.",
   "private": true,
   "workspaces": [
+    "./Application/*",
     "./Addon/*",
+    "./Documentation/BedformUI",
     "./Package/*",
     "./Package/Deprecated/*",
     "./Script/*",

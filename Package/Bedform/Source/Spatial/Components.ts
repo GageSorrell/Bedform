@@ -26,6 +26,14 @@ import { Tint } from "../Canvas/Surface.js";
 export type * from "./ComponentTypes.js";
 
 /**
+ * Fonts selectable by Text.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export { TextFont } from "./ComponentTypes.js";
+
+/**
  * Customizable palette and layout defaults, without claiming pixel-qualified native screen artwork.
  *
  * @category Constant
@@ -128,6 +136,7 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
     {
         const style = TextStyleOf(input as Props.TextProps, theme.Foreground, parent);
         Object.assign(props, style);
+        props[InternalProp.TextColor] = input.Color !== undefined;
         CheckProps(type, props);
         return Core.createElement(
             TextContext.Provider,
@@ -248,6 +257,14 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
     }
 
     let children = input.children;
+    if (type === Kind.ItemStack && ((input.Quantity ?? 1) as number) > 1)
+    {
+        children = Core.createElement(Kind.StackCount, {
+            Color: theme.Foreground,
+            Position: "absolute"
+        }, String(input.Quantity));
+    }
+
     if (type === Kind.TitledPanel)
     {
         if (!Core.isValidElement(input.Title))

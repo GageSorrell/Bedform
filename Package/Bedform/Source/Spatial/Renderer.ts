@@ -92,6 +92,7 @@ export interface Failure {
     readonly Phase:
         | "render"
         | "caught"
+        | "diagnostic"
         | "recoverable"
         | "audience"
         | "surface"
@@ -561,6 +562,11 @@ class Application
                         Nodes: nodes,
                         Revision: revision
                     });
+                    for (const diagnostic of layout.TextDiagnostics)
+                    {
+                        const component = `Widget View #${diagnostic.ViewId}, Text #${diagnostic.NodeId}`;
+                        this.Report("diagnostic", new Error(`${component}: ${diagnostic.Message}`));
+                    }
                 }
             },
             Factory,

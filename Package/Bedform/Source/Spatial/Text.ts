@@ -11,19 +11,57 @@
 
 import * as Layout from "./Layout.js";
 import type * as Surface from "./Internal/Surface.js";
+import { DefaultTint, Tint } from "../Canvas/Surface.js";
+import { Canvas } from "./Internal/TextMetrics.generated.js";
 import type { Rgba } from "../Canvas/Color.js";
-import { Tint } from "../Canvas/Surface.js";
+import { TextFont } from "./ComponentTypes.js";
 import type { Vector } from "./ComponentTypes.js";
 import type { Viewer } from "./Renderer.js";
 import { WithAssets } from "../Canvas/Dependency.js";
 
 /**
- * Estimated blocks per large-font pixel at native scale one; client calibration remains open.
+ * Fonts selectable by Text.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const BlocksPerLargePixel = 0.025 as const;
+export { TextFont };
+
+let LegacyStandIns: ReadonlyMap<string, string> | undefined;
+
+/**
+ * Opts into the Canvas stand-ins for supported Symbols for Legacy Computing characters. Other
+ * characters keep their original identity. The stand-ins use dark gray baked ink.
+ *
+ * @category Converting
+ * @since 1.0.0
+ */
+export function ToLegacyGlyphs(text: string): string
+{
+    if (!LegacyStandIns)
+    {
+        const standIns = new Map<string, string>();
+        for (const [ index, source ] of [ ...Canvas.LegacySources ].entries())
+        {
+            if (source !== "\u0000")
+            {
+                standIns.set(source, String.fromCodePoint(Canvas.First + index));
+            }
+        }
+
+        LegacyStandIns = standIns;
+    }
+
+    return [ ...text ].map((character: string) => LegacyStandIns!.get(character) ?? character).join("");
+}
+
+/**
+ * Approximate blocks per large-font pixel at native scale one, measured from the Windows client.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const BlocksPerLargePixel = 0.0266 as const;
 
 /**
  * Native location always includes a dimension, preventing cross-dimension text leakage.
@@ -59,6 +97,8 @@ export interface Primitive {
 /**
  * Explicit native adapters. CreateText returns an unregistered primitive; AddText registers it only
  * after its private audience, depth and face flags are set. Dimension resolves native identities.
+ * ResolveColor optionally overrides the outer color per viewer. It is read during updates and
+ * returning undefined restores the committed color. Baked Ten glyphs retain their own color.
  *
  * @category Configuration
  * @since 1.0.0
@@ -67,6 +107,9 @@ export interface Configuration {
     readonly CreateText: (location: Location, text: string) => Primitive;
     readonly AddText: (text: Primitive, dimension: unknown) => void;
     readonly Dimension: (id: string) => unknown;
+    readonly ResolveColor?: (
+        item: Layout.Item, layout: Layout.Result, context: Surface.Context
+    ) => Rgba | undefined;
 }
 
 /**
@@ -81,11 +124,13 @@ interface Entry {
     Value: string;
     Resend: number;
     Signature: string;
+    Color: Rgba;
+    ResolveColor?: () => Rgba;
 }
 
 /**
- * Converts the View's rigid plane to TextPrimitive Euler angles. Yaw uses the client's opposite sign
- * to entities and is normalized to (-180, 180]; pitch and roll preserve arbitrary View orientation.
+ * Converts the View's rigid plane to TextPrimitive Euler angles. The native readable face is local
+ * -Z, so +F describes the direction looking into the View from its +Z side.
  *
  * @category Converting
  * @since 1.0.0
@@ -104,19 +149,25 @@ function Rotation(view: Layout.View): Vector
     const up = { x: upPoint.x - origin.x,
         y: upPoint.y - origin.y,
         z: upPoint.z - origin.z };
-    const yaw = Math.atan2(normal.x, normal.z);
+    const horizontal = Math.hypot(normal.x, normal.z);
+    const yaw = horizontal > 1e-12 ? Math.atan2(-normal.x, -normal.z) : 0;
     const right = { x: Math.cos(yaw),
         z: -Math.sin(yaw) };
+    const pitch = Math.atan2(normal.y, horizontal);
+    const planeUp = { x: Math.sin(yaw) * Math.sin(pitch),
+        y: Math.cos(pitch),
+        z: Math.cos(yaw) * Math.sin(pitch) };
     const degrees = yaw * 180 / Math.PI;
-    return { x: -Math.asin(Math.max(-1, Math.min(1, normal.y))) * 180 / Math.PI,
+    return { x: pitch * 180 / Math.PI,
         y: degrees <= -180 ? 180 : degrees,
-        z: Math.atan2(up.x * right.x + up.z * right.z, up.y) * 180 / Math.PI };
+        z: Math.atan2(up.x * right.x + up.z * right.z,
+            up.x * planeUp.x + up.y * planeUp.y + up.z * planeUp.z) * 180 / Math.PI };
 }
 
 /**
  * Creates an inert text-only surface factory, composable with other visual backends. Each outer Text
  * emits one private primitive per fully visible visual line. Partial ScrollView lines are omitted:
- * TextPrimitive has no native scissor. Native font substitutions remain the font pipeline's concern.
+ * TextPrimitive has no native scissor. Each line uses the committed layout's font and byte encoding.
  *
  * @category Factory
  * @since 1.0.0
@@ -161,7 +212,8 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                         return;
                     }
 
-                    if (!frame.Layout)
+                    const layout = frame.Layout;
+                    if (!layout)
                     {
                         for (const entry of entries.values())
                         {
@@ -173,16 +225,17 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                     }
 
                     const keep = new Set<string>();
-                    for (const item of frame.Layout.Items)
+                    for (const item of layout.Items)
                     {
                         if (!active || item.Hidden || !item.Text)
                         {
                             continue;
                         }
 
-                        const view = frame.Layout.Views.find(
+                        const view = layout.Views.find(
                             (candidate: Layout.View) => candidate.Id === item.ViewId)!;
                         const dimension = configuration.Dimension(view.Dimension);
+                        const rotation = Rotation(view);
                         item.Text.Lines.forEach((
                             line: Layout.TextLayout["Lines"][number], index: number
                         ): void =>
@@ -196,12 +249,19 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
 
                             const key = `${item.Id}:${index}`;
                             keep.add(key);
+                            // The client starts the line at the negative of the rounded-down half-width.
+                            const anchor = Math.floor(line.PaddedWidth / 2) - line.PrefixWidth;
+                            // Stock fine-font ink sits about 4.5 pixels below its native anchor.
+                            const anchorY = y + (line.Font === TextFont.Mojangles ? 0.5 : 6);
                             const location = { ...Layout.Project(view,
-                                { X: x + Math.floor(line.PaddedWidth / 2) - line.PrefixWidth,
-                                    Y: y + 6 }, -item.Layer * view.LayerDepth),
+                                { X: x + anchor,
+                                    Y: anchorY }, item.Depth),
                             dimension };
-                            const rotation = Rotation(view);
-                            const color = Tint(item.Props.Color as Parameters<typeof Tint>[0]);
+                            const color = line.Font === TextFont.Ten
+                                ? DefaultTint : Tint(item.Props.Color as Parameters<typeof Tint>[0]);
+                            const resolveColor = configuration.ResolveColor && line.Font !== TextFont.Ten
+                                ? (): Rgba => configuration.ResolveColor?.(item, layout, context) ?? color
+                                : undefined;
                             const signature = JSON.stringify([
                                 view.Dimension, location.x, location.y, location.z,
                                 rotation, color, view.PixelsPerBlock ]);
@@ -233,7 +293,9 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                                     throw error;
                                 }
 
-                                entry = { Primitive: primitive,
+                                const initialColor = resolveColor?.() ?? color;
+                                entry = { Color: initialColor,
+                                    Primitive: primitive,
                                     Release: release,
                                     Resend: (context.System.currentTick ?? tick) + 5,
                                     Signature: signature,
@@ -243,7 +305,7 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                                 primitive.useRotation = true;
                                 primitive.rotation = rotation;
                                 primitive.scale = 1 / (view.PixelsPerBlock * BlocksPerLargePixel);
-                                primitive.color = color;
+                                primitive.color = initialColor;
                                 primitive.backgroundColorOverride = { alpha: 0,
                                     blue: 0,
                                     green: 0,
@@ -262,6 +324,8 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                                 entry.Value = line.Encoded;
                                 entry.Resend = Infinity;
                             }
+
+                            entry.ResolveColor = resolveColor;
                         });
                     }
 
@@ -285,6 +349,17 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                     tick++;
                     for (const entry of entries.values())
                     {
+                        const color = entry.ResolveColor?.();
+                        if (color && (color.red !== entry.Color.red || color.green !== entry.Color.green ||
+                            color.blue !== entry.Color.blue || color.alpha !== entry.Color.alpha))
+                        {
+                            entry.Primitive.color = color;
+                            // Resend to refresh the native line after a visual-state change.
+                            entry.Primitive.setText(entry.Value);
+                            entry.Color = color;
+                            entry.Resend = Infinity;
+                        }
+
                         if ((context.System.currentTick ?? tick) >= entry.Resend)
                         {
                             entry.Primitive.setText(entry.Value);

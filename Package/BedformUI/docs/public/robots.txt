@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /OreUI/
+
+Sitemap: https://katorly.dev/OreUI/sitemap.xml

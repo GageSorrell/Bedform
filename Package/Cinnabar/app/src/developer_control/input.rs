@@ -128,6 +128,7 @@ pub(super) fn apply(world: &mut World, command: &InputCommand) -> Result<Value, 
             .events
             .retain(|event| matches!(event, InputEvent::Button(_, ButtonState::Released)));
         driver.text.clear();
+        driver.look = None;
         world.remove_resource::<DrivenInput>();
         if let Some(mut menu) = world.get_resource_mut::<client_shell::menu::MenuRuntime>() {
             menu.set_transient_toggles(false);
@@ -458,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn handing_back_control_discards_unconsumed_pointer_and_text() {
+    fn handing_back_control_discards_unconsumed_pointer_text_and_look() {
         let mut world = World::new();
         world.init_resource::<Driver>();
         world.init_resource::<DrivenInput>();
@@ -474,6 +475,12 @@ mod tests {
             .events
             .push_back(super::InputEvent::Wheel(super::Wheel::default()));
         driver.text.push_back("queued text".into());
+        driver.look = Some(super::Look {
+            yaw: 20.0,
+            pitch: 1.0,
+            relative: false,
+            frames: 0,
+        });
         let command = serde_json::from_value(serde_json::json!({
             "release_control": true
         }))
@@ -490,6 +497,7 @@ mod tests {
         ));
         assert!(driver.held.is_empty());
         assert!(driver.text.is_empty());
+        assert!(driver.look.is_none());
         assert!(!world.contains_resource::<DrivenInput>());
     }
 

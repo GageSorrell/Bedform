@@ -166,6 +166,14 @@ needs both of these:
 Otherwise the back can be drawn over the front. This happened when the back
 was nearer to a viewer standing below a tall display's centre.
 
+**Spatial widgets over particle backgrounds** *(Widget Demo, Minecraft for
+Windows 26.65, 2026-11-30)*. The demo projects depth-tested labels and
+depth-writing particle artwork from the same committed layout. Using an older
+particle-plane offset of nearly half a block caused visible parallax between
+the artwork and labels, especially when viewed off-axis. The shared layout
+now separates overlapping items by 0.03 blocks. The 0.005-block text overlay
+spacing above is specific to the separate text-only overlay.
+
 **§k does not animate** *(Verified)*. It replaces each letter with a random
 glyph once, and the glyphs then stay fixed. With `§k§l` the replacements
 overlap. Whether `setText` picks new glyphs is untested.
@@ -177,7 +185,7 @@ overlap. Whether `setText` picks new glyphs is untested.
 | **Large-font pixel** | One texel of `default8.png`. All widths, `lineGapHeight` and pitches below are in these. |
 | **Fine (Unicode-font) pixel** | Half a large pixel. Vanilla `glyph_XX.png` pages are drawn at this size. |
 | **PUA texel** | One texel of a Private Use Area glyph page. Drawn as one **large** pixel (§7.2). |
-| **Blocks per large pixel at scale 1** | About **0.025** (`PixelSize` in the demo). An estimate, never calibrated; the demo lets you adjust it. |
+| **Blocks per large pixel at scale 1** | About **0.0266** in WidgetDemo, estimated on Windows from stock font spans against Canvas rulers. The older DduiImageDemo starts at an adjustable 0.025. |
 
 `scale` multiplies everything: glyphs, pitch and the gap.
 
@@ -203,7 +211,9 @@ font.
 The 438-entry character-to-cell table is in `Minecraft.Windows.exe` as
 UTF-32 pairs. `Tool/GlyphWidths.mjs` reads it, together with the font sheets
 from the client's `font.brarchive`. U+2223, U+258F, U+01C0, U+2065 and U+2069
-all switch a line; U+2502 does not.
+all switch a line; U+2502 does not. WidgetDemo showed a Canvas private-use cell
+followed by ASCII staying in the large font. Spatial widgets use the blank stock
+U+2065 cell at both ends when a mixed or ASCII line needs the fine font.
 
 **Forcing the Unicode font with nothing visible:** put a U+2800 BRAILLE
 PATTERN BLANK in the background's colour at the start of the line. Its dotted
@@ -277,15 +287,22 @@ not been run yet.
 - A 39-pixel line starts at −19, not −19.5.
 - Two displays at different scales therefore disagree by half a pixel on odd
   or fractional widths.
-- **Fix:** pad each line to an even width. The demo's `EvenPad` uses pads
+- **Paired overlay layers:** pad each line to an even width. The overlay demo's `EvenPad` uses pads
   whose ink stays inside a row: `·` U+00B7, `∙` U+2219 and `l`. Bars reach
   into the rows above and below.
+- **Spatial widget labels:** place each line in its own primitive and offset its
+  anchor by the rounded half-width. In WidgetDemo, ordinary padding glyphs
+  appeared at the ends of transparent labels, so the spatial renderer omits them.
 
 **Vertical:**
 
 - **Pitch** *(Verified, 1.1.53 and 1.1.62)*. Large-font lines are
   12 + `lineGapHeight`; Unicode-font lines are 10 + `lineGapHeight`. Custom
   glyphs don't change it.
+- **Spatial Mojangles anchor.** The Windows WidgetDemo screenshot placed the
+  ink center of ordinary button labels about 4.5 large-font pixels below the
+  native anchor. For a dedicated primitive per line, spatial Text uses an
+  anchor about 0.5 pixels below the top of its 10-pixel line box.
 - **Mixed fonts.** A display whose lines mix fonts has uneven pitch, so force
   every line into one font.
 - **16-fine-pixel rows,** one glyph cell: use Unicode-font lines with
@@ -676,14 +693,13 @@ correct only on that green.
 Glyph tables generated from the client's fonts reflect the client installed
 at generation time. Regenerate them after a client update.
 
-## Planned Canvas glyph assets and particle tint
-
+## Canvas glyph assets and particle tint
 
 - `Addon/BedformCanvas` (`bedform-canvas`) owns terminal/spatial custom glyph assets and their generators; unrelated DDUI/control assets remain in BedformCommon.
 - Generate custom font pages with dark gray glyph ink `#4D4D4D`. TextPrimitive presentation uses the same default dark gray text color, including ordinary text and `§r` resets. PUA glyph ink is baked into the font PNG and is not recolored by TextPrimitive color or `§` codes.
 - Generate matching particle-accessible texture copies of every custom glyph page with white glyph ink `#FFFFFF`, from the same authoritative glyph source. Preserve glyph shapes, source/stand-in identities, cell/UV layout, metrics and ink alpha; retain invisible width/switch helpers as metadata, not visible particle ink. Remove demo-specific baked color, background and shadow treatments from the particle ink mask so they cannot prevent arbitrary tinting. Keep any required text-overlay masking treatment separate from that mask.
 - All glyph-particle spawn/render helpers, including one-shot and managed entry points, accept an explicit arbitrary RGB/RGBA tint and apply it to the white texture. If tint is omitted, apply dark gray `#4D4D4D` with alpha 1; explicit tint takes precedence. Do not quantize particle tint to the `§` palette or require precolored texture variants. Preserve texture alpha when tinting.
 - Inventory every current demo page and later custom font family, including wide/seamless, octant and region glyphs. Preserve shapes and metrics while normalizing colors; pixel-for-pixel reproduction of the demo's cyan, multicolor or white font ink is not required. Keep provenance/licenses, deterministic generation, descriptors, packaging and freshness checks aligned for both representations. Future Nerd Fonts follow the same contract when implemented.
-- Verify dark gray font ink and default TextPrimitive color, white particle ink and matching alpha/UVs, omitted-tint parity with explicit dark gray, explicit non-palette RGB and RGBA overrides, transparent cells and generated/packed asset availability. Native tests exercise actual tint forwarding; real-client checks establish appearance, alpha and arbitrary tint fidelity. This is a specification update, not evidence of implementation or visual acceptance.
+- Canvas tests verify the dark gray font ink, white particle ink, matching alpha and UVs, transparent cells and packed assets. The fixed-path BDS fixture checks the default TextPrimitive color and forwards omitted, explicit dark gray, arbitrary RGB and arbitrary RGBA tints to native glyph particle spawns. Real-client appearance and tint fidelity remain open. [Spatial text native results](../Package/Bedform/Documentation/spatial-text-native.results.json)
 
-The earlier demo color/page descriptions in this document record measured or historical behavior. This planned Canvas contract changes the shared asset output, not those observations or the demo itself.
+The earlier demo color and page descriptions record observations of the demo. The Canvas contract applies to the shared Bedform assets.

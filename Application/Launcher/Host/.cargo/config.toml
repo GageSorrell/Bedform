@@ -1,0 +1,3 @@
+# Build output stays in the workspace's ignored Intermediate directory.
+[build]
+target-dir = "../Intermediate/Cargo"

@@ -415,7 +415,10 @@ export const TenAdvances = ${JSON.stringify(tenAdvances)};
  */
 export const Canvas = Object.freeze(${JSON.stringify({ Advances: GlyphData.Advances,
     First: GlyphData.First,
-    Switch: GlyphData.Switch })} as const);
+    LegacySources: String.fromCodePoint(...GlyphData.Kinds.slice(0, GlyphData.Kinds.lastIndexOf("N") + 1)
+        .split("").map((kind: string, index: number) => kind === "N" ? GlyphData.Sources[index] : 0)),
+    Switch: GlyphData.Switch,
+    TenBase: GlyphData.TenBase })} as const);
 `;
 }
 

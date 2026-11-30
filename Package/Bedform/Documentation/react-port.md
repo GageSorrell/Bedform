@@ -4,9 +4,11 @@ Bedform vendors `react@19.3.1`, `react-reconciler@0.34.0` and its scheduler cont
 `scheduler@0.28.0`, so React can run inside Bedrock's script engine without Node, a
 browser or global polyfills. The public client is available at
 `bedform/Spatial/React`, `bedform/Spatial/React/jsx-runtime` and
-`bedform/Spatial/React/jsx-dev-runtime`, and as `Spatial.React` from `bedform`.
+`bedform/Spatial/React/jsx-dev-runtime`. The root package exports it as both
+`React` and `Spatial.React`.
 The shared [spatial runtime and root lifetimes](spatial-runtime.md) are available
-separately; concrete drawing and widget layout retain their own implementation gates.
+separately. See the [component catalog](spatial-layout.md#component-catalog) for
+the layout and surface contracts.
 
 ## Consumer configuration
 

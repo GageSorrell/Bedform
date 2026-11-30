@@ -1,11 +1,8 @@
 /**
- * Demonstration-only TextPrimitive wrapper that can turn text to face a View's +Z side.
+ * Demonstration-only TextPrimitive wrapper for comparing both yaw orientations.
  *
  * Canvas particle surfaces, Layout depth and pointer targeting treat a View's local +Z side as its
- * front. Bedform's in-progress text surface (ty2k.11) currently sends a yaw that, per the recorded
- * client finding (yaw θ is readable toward (−sin θ, −cos θ)), faces the −Z side. Until that is
- * settled, this wrapper adds 180° of yaw when flipping is on, and /scriptevent widget_demo:text_flip
- * toggles it so both orientations can be compared in the client.
+ * front, as does the spatial text surface. The comparison toggle adds 180° of yaw when enabled.
  *
  * @module @sorrell/widget-demo/Script/TextFlip
  *
@@ -31,7 +28,7 @@ interface Wrapped {
 
 const Natives: WeakMap<object, Wrapped> = new WeakMap();
 const Live: Set<Wrapped> = new Set();
-let Flip = true;
+let Flip = false;
 
 /**
  * Forwarded TextPrimitive properties.

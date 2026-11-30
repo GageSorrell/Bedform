@@ -637,7 +637,7 @@ export default defineConfig(
         }
     },
     {
-        files: [ "Addon/**/Tool/**/*.mts", "Script/**/*.mts" ],
+        files: [ "Addon/**/Tool/**/*.mts", "Application/**/Tool/**/*.mts", "Script/**/*.mts" ],
         rules: { "no-console": "off" }
     },
     {

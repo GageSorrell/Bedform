@@ -1,0 +1,82 @@
+{
+  "name": "@bedform/ui",
+  "version": "0.1.0-alpha.1",
+  "description": "The React framework for user interfaces of Minecraft-related tools.",
+  "author": {
+    "email": "gage@sorrell.sh",
+    "name": "Gage Sorrell",
+    "url": "https://sorrell.sh"
+  },
+  "license": "MPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GageSorrell/Bedform.git",
+    "directory": "Package/BedformUI"
+  },
+  "homepage": "https://bedform.dev/docs/ui",
+  "bugs": {
+    "url": "https://github.com/GageSorrell/Bedform/issues"
+  },
+  "keywords": [
+    "bedform",
+    "minecraft",
+    "bedrock",
+    "react",
+    "react-component",
+    "component-library",
+    "css",
+    "pixel",
+    "ui"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "Distribution/core/components/**/*.js"
+  ],
+  "files": [
+    "Distribution",
+    "License.md",
+    "ReadMe.md"
+  ],
+  "main": "./Distribution/index.js",
+  "module": "./Distribution/index.js",
+  "types": "./Distribution/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./Distribution/index.d.ts",
+      "import": "./Distribution/index.js"
+    },
+    "./styles.css": "./Distribution/styles.css",
+    "./icons/*": "./Distribution/icons/*.svg",
+    "./package.json": "./package.json",
+    "./*": {
+      "types": "./Distribution/components/*.d.ts",
+      "import": "./Distribution/components/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node --import tsx Tool/build-styles.mts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:tools": "tsc -p tsconfig.tools.json",
+    "verify": "npm run typecheck && npm run build && npm run typecheck:tools",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -289,6 +289,10 @@
       "types": "./Distribution/Spatial/Renderer.d.ts",
       "import": "./Distribution/Spatial/Renderer.js"
     },
+    "./Spatial/Pointer": {
+      "types": "./Distribution/Spatial/Pointer.d.ts",
+      "import": "./Distribution/Spatial/Pointer.js"
+    },
     "./Spatial/Components": {
       "types": "./Distribution/Spatial/Components.d.ts",
       "import": "./Distribution/Spatial/Components.js"
@@ -379,7 +383,8 @@
     "test:spatial-runtime": "npm run build && node --import tsx --test Test/SpatialRuntime.test.mts Test/ReactPacked.test.mts",
     "test:spatial-layout": "npm run build && node --import tsx --test Test/SpatialLayout.test.mts Test/ReactPacked.test.mts",
     "test:spatial-pointer": "node --import tsx --test Test/SpatialPointer.test.mts",
-    "test:spatial-access": "node --import tsx --test Test/SpatialAccess.test.mts"
+    "test:spatial-access": "node --import tsx --test Test/SpatialAccess.test.mts",
+    "test:spatial-interaction": "node --import tsx --test Test/SpatialInteraction.test.mts"
   },
   "peerDependenciesMeta": {
     "effect": {

@@ -167,6 +167,7 @@ impl Server {
             binary: &binary,
             args: &args,
             env: &env,
+            remove_env: &[],
             endpoint: &endpoint,
             log,
             timeout,

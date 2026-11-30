@@ -59,12 +59,9 @@ blocks per pixel. The orientation is one of:
 at `Layer * LayerDepth`; overlapping sprites move forward as needed to remain at least
 `LayerDepth` blocks in front of earlier paint entries. Disjoint sprites keep their original
 plane. This also separates nested backgrounds and fractional layers without changing bounds,
-clipping, UVs or emission order. `LayerDepth` defaults to 0.01 blocks and must be positive
+clipping, UVs or emission order. `LayerDepth` defaults to 0.03 blocks and must be positive
 and finite; zero and negative values now fail validation instead of collapsing or reversing
 the paint stack. Explicit positive spacing remains configurable.
-
-The depth policy has host regression coverage. Client observation from multiple angles and
-distances is still required to qualify flicker, transparency sorting and visible parallax.
 
 ### Depth writing
 
@@ -78,10 +75,12 @@ flickers like z-fighting.
 `particles_alpha`: alpha-tested (pixels are either drawn or cut, so a partial alpha such as
 `#00000080` does not blend) and depth-writing, so layer offsets decide what is in front.
 
-Unlike `particles_blend`, `particles_alpha` does not disable culling, so these quads may
-show only one face. Whether depth variants stop the flicker, and which face they show, are
-pending client checks. The widget demonstration's `/scriptevent widget_demo:depth` toggles
-between the two variants.
+The depth-writing quads rendered from the front in Minecraft for Windows 26.65.
+At the same oblique camera position, the blended material let panel backgrounds obscure
+nested controls between frames. At about 20 blocks, a depth-writing button over a panel
+still showed speckling with 0.01-block spacing. Increasing the spacing to 0.03 blocks
+cleared that artifact at the same position. The widget demonstration's
+`/scriptevent widget_demo:depth` toggles between the two materials.
 
 ## Emission and audiences
 

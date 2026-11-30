@@ -26,6 +26,15 @@ The runner uses `Package/Bedform/dist/bds-runtime/bedrock_server.exe` and the pa
 
 The host peer validates the v1 JSON envelopes and decodes Cinnabar packet frames. The scenario exercises both spawn APIs concurrently and checks `StartGame` IDs against the script IDs, native terrain and pack bytes, existing and targeted UI state, virtual and native movement lease isolation, native look input, death and respawn, a dimension transition, stale session rejection, detach and reattach, GameTest completion, explicit removal, socket loss, and orderly shutdown. Production host and renderer gameplay, inventory, and DDUI qualification are tracked in `Bedform-8ww.6`.
 
+For production integration, pass three additional paths to the same runner:
+
+```powershell
+node --import tsx Package/Cinnabar/Bedform/Native/Bridge/RunNativeFixture.mjs `
+    $bridgeDll $patchedBds $loaderReleases $runtimeData $mcpExe $rendererExe $worldCarrier
+```
+
+Build the renderer with the `developer-control` feature and supply its compiled world carrier file, `vanilla-v2225.mcbea`. The other compiled carriers must be present in the renderer's development or install layout. The runner checks the firewall rule for the fixed BDS executable before starting the live scenario. It connects through the separately built MCP host, derives pointer coordinates from painted inventory and DDUI targets, and checks script-side outcomes after the renderer sends ordinary input. It retains server and host logs, screenshots, and partial or completed results under `Package/Cinnabar/.local/8ww-6-native/`. Each run uses a hidden standalone renderer and an explicitly visible GameTest renderer.
+
 ## Native evidence
 
 The November 23, 2026 run `cinnabar-bridge-c2b2fec5-8b9f-4fd5-9137-de2f19b3d8cb` passed on BDS 1.26.60.6 build 52886189 with wire protocol 2225, LeviLamina 26.60.8, SDK 26.60.6-server.16, and PreLoader 1.16.8. The standalone script and native `StartGame` IDs were `4294967297` and runtime `1`. The GameTest IDs were `4294967298` and runtime `2`. Script enumeration contained the same two original actors before and after attachment. Native yaw changed to 45° for the standalone player and approximately −30° for the GameTest player under their respective leases. The standalone player moved about 0.098 blocks in the horizontal plane under virtual input. The fixture also verified targeted UI isolation, the resource pack byte hash on both streams, a fresh reattach generation, and terminal packet delivery for detach, GameTest completion, native removal, and shutdown. The fixed executable and server properties were restored and verified.

@@ -90,7 +90,7 @@ export const DefaultLimits = Object.freeze({ MaxSpawns: 2_048,
  * @category Configuration
  * @since 1.0.0
  */
-export const Defaults = Object.freeze({ LayerDepth: 0.01,
+export const Defaults = Object.freeze({ LayerDepth: 0.03,
     MaxDistance: 64 } as const);
 
 /**

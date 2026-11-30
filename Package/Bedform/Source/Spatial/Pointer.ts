@@ -221,6 +221,19 @@ const Controls: ReadonlySet<string> = new Set<string>([
 ]);
 
 /**
+ * Interaction callbacks that make any item an interactive control.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+const Callbacks: ReadonlyArray<string> = Object.freeze([
+    "OnActivate",
+    "OnUseStart",
+    "OnUseRelease",
+    "OnCancel"
+]);
+
+/**
  * Adds a scaled vector.
  *
  * @category Arithmetic
@@ -383,14 +396,15 @@ function EndOf(layout: Layout.Result, item: Layout.Item): number
 
 /**
  * Checks whether a committed item is an interactive control: a Button, Toggle, Slider or TabButton,
- * or any item with an OnActivate callback. ScrollView tracks are interactive regions of their own.
+ * or any item with an OnActivate, OnUseStart, OnUseRelease or OnCancel callback. ScrollView tracks are
+ * interactive regions of their own.
  *
  * @category Predicate
  * @since 1.0.0
  */
 export function Interactive(item: Layout.Item): boolean
 {
-    return Controls.has(item.Type) || typeof item.Props.OnActivate === "function";
+    return Controls.has(item.Type) || Callbacks.some((key: string) => typeof item.Props[key] === "function");
 }
 
 /**
@@ -618,7 +632,7 @@ export function Cast(sources: Iterable<Source>, ray: Ray, options: CastOptions):
  * @category Getter
  * @since 1.0.0
  */
-function SubjectOf(hit: Hit): Layout.Item
+export function SubjectOf(hit: Hit): Layout.Item
 {
     return hit.Control ?? hit.Item;
 }
@@ -990,7 +1004,6 @@ export function SegmentOf(
         }))!;
     return Object.freeze({
         Pose: Object.freeze({
-            LayerDepth: 0,
             Orientation: Object.freeze({
                 Right: Freeze(along),
                 Up: Freeze(Cross(normal, along))
@@ -1056,7 +1069,8 @@ export interface Candidate {
  * policies on the target and its ancestors are always applied by the tracker's own admission (see
  * Access.CreateAdmission). Admit is an optional further hook: it receives every interactive candidate
  * still eligible after that and returns the ids it denies access. Draw replaces the default private
- * particle line, which needs CreateVariables.
+ * particle line, which needs CreateVariables. ShowLine can suppress the line for a player without
+ * changing targeting or admission. A true result still requires a hit that permits a line.
  *
  * @category Configuration
  * @since 1.0.0
@@ -1067,6 +1081,7 @@ export interface Configuration {
     readonly Sources: () => Iterable<Source>;
     readonly CreateVariables?: () => Variables;
     readonly Draw?: (line: Line) => void;
+    readonly ShowLine?: (player: Player) => boolean;
     readonly View?: (player: Player) => Ray | undefined;
     readonly Hand?: (player: Player, ray: Ray) => Types.Vector;
     readonly HeldItem?: (player: Player) => string | undefined;
@@ -1086,6 +1101,13 @@ export interface Configuration {
  * answers whether a ScrollView's scrollbar is shown to a player. Subscribe receives the states after
  * every update. Dispose stops updates and clears all state; later Press, Retain and Subscribe throw.
  *
+ * Probe revalidates one player now, as native interactions require: it casts a fresh ray against the
+ * current sources with world occlusion, and resolves the disabled, distance and item denials from the
+ * player's current held item. It draws nothing and does not run admission; instead a target governed
+ * by access policies (or by the Admit hook) is eligible only when the last update admitted the player
+ * to that same target, so a fresh target fails closed until the next update admits it. Ray returns the
+ * player's current view ray. Sources lists the sources read by the last update.
+ *
  * @category Interface
  * @since 1.0.0
  */
@@ -1093,6 +1115,9 @@ export interface Tracker {
     readonly Disposed: boolean;
     readonly Get: (viewerId: string) => State | undefined;
     readonly All: () => ReadonlyMap<string, State>;
+    readonly Probe: (player: Player) => State | undefined;
+    readonly Ray: (player: Player) => Ray | undefined;
+    readonly Sources: () => ReadonlyArray<Source>;
     readonly Press: (viewerId: string) => void;
     readonly Retain: (viewerId: string, source: Source, itemId: number) => () => void;
     readonly ScrollbarVisible: (viewerId: string, source: Source, item: Layout.Item) => boolean;
@@ -1153,7 +1178,9 @@ export function Start(configuration: Configuration): Tracker
         );
     }
 
-    for (const key of [ "Draw", "View", "Hand", "HeldItem", "Admit", "OnError", "CreateVariables" ] as const)
+    for (const key of [
+        "Draw", "ShowLine", "View", "Hand", "HeldItem", "Admit", "OnError", "CreateVariables"
+    ] as const)
     {
         if (configuration[key] !== undefined && typeof configuration[key] !== "function")
         {
@@ -1174,6 +1201,7 @@ export function Start(configuration: Configuration): Tracker
     let closed = false;
     let tick = 0;
     let states: ReadonlyMap<string, State> = Object.freeze(new Map());
+    let current: ReadonlyArray<Source> = Object.freeze([]);
     const presses = new Map<string, number>();
     const retained = new Map<string, Map<Source, Map<number, number>>>();
     const listeners = new Set<(states: ReadonlyMap<string, State>) => void>();
@@ -1202,12 +1230,85 @@ export function Start(configuration: Configuration): Tracker
     };
 
     const view = (player: Player): Ray | undefined =>
-        options.View
+    {
+        const ray = options.View
             ? options.View(player)
             : {
                 Direction: player.getViewDirection(),
                 Origin: player.getHeadLocation()
             };
+        return ray && IsVector(ray.Origin) && IsVector(ray.Direction) && Unit(ray.Direction)
+            ? Object.freeze({
+                Direction: Freeze(ray.Direction),
+                Origin: Freeze(ray.Origin)
+            })
+            : undefined;
+    };
+
+    /* Casts one valid player's ray against the sources presented to it and resolves its denial. */
+    const target = (player: Player, sources: ReadonlyArray<Source>): Pending | undefined =>
+    {
+        const id = player.id;
+        const ray = view(player);
+        if (!ray)
+        {
+            return undefined;
+        }
+
+        let obstruction: number | undefined;
+        if (options.Occlusion !== false)
+        {
+            try
+            {
+                obstruction = (options.Occlusion ?? Obstruction)(player, ray, range);
+            }
+            catch (error)
+            {
+                raise(`occlusion:${id}`, new Error(`Pointer could not test occlusion for ${id}.`,
+                    { cause: error }));
+                obstruction = 0;
+            }
+        }
+
+        const visible = sources.filter(
+            (source: Source) => Array.isArray(source?.Audience) && source.Audience.includes(id)
+        );
+        const hit = Cast(visible, ray, {
+            Dimension: player.dimension.id,
+            DoubleSided: options.DoubleSided,
+            Range: range,
+            ...(obstruction === undefined ? {} : { Obstruction: Math.max(0, obstruction) })
+        });
+        if (!hit)
+        {
+            return undefined;
+        }
+
+        const held = (options.HeldItem ?? HeldItem)(player);
+        const input: Types.PointerInput = Object.freeze({
+            Use: (presses.get(id) ?? 0) > tick,
+            ...(typeof held === "string" ? { HeldItem: held } : {})
+        });
+        return {
+            Denial: Deny(hit, input),
+            Hit: hit,
+            Input: input,
+            Player: player,
+            Ray: ray
+        };
+    };
+
+    /* Freezes one targeting result as a public state. */
+    const stateOf = (entry: Pending, line?: Line): State => Object.freeze({
+        Eligible: entry.Hit.Control !== undefined && entry.Denial === undefined,
+        Hit: entry.Hit,
+        Input: entry.Input,
+        Ray: entry.Ray,
+        Target: TargetOf(entry.Hit),
+        ViewerId: entry.Player.id,
+        ...(entry.Denial === undefined ? {} : { Denial: entry.Denial }),
+        ...(line === undefined ? {} : { Line: line })
+    });
     const draw = (line: Line): void =>
     {
         if (options.Draw)
@@ -1259,6 +1360,8 @@ export function Start(configuration: Configuration): Tracker
             players = [];
         }
 
+        current = Object.freeze([ ...sources ]);
+
         const pending: Array<Pending> = [];
         const online = new Set<string>();
         for (const player of players)
@@ -1273,56 +1376,11 @@ export function Start(configuration: Configuration): Tracker
 
                 id = player.id;
                 online.add(id);
-                const ray = view(player);
-                if (!ray || !IsVector(ray.Origin) || !IsVector(ray.Direction) || !Unit(ray.Direction))
+                const entry = target(player, sources);
+                if (entry)
                 {
-                    continue;
+                    pending.push(entry);
                 }
-
-                let obstruction: number | undefined;
-                if (options.Occlusion !== false)
-                {
-                    try
-                    {
-                        obstruction = (options.Occlusion ?? Obstruction)(player, ray, range);
-                    }
-                    catch (error)
-                    {
-                        raise(`occlusion:${id}`, new Error(`Pointer could not test occlusion for ${id}.`,
-                            { cause: error }));
-                        obstruction = 0;
-                    }
-                }
-
-                const visible = sources.filter(
-                    (source: Source) => Array.isArray(source?.Audience) && source.Audience.includes(id)
-                );
-                const hit = Cast(visible, ray, {
-                    Dimension: player.dimension.id,
-                    DoubleSided: options.DoubleSided,
-                    Range: range,
-                    ...(obstruction === undefined ? {} : { Obstruction: Math.max(0, obstruction) })
-                });
-                if (!hit)
-                {
-                    continue;
-                }
-
-                const held = (options.HeldItem ?? HeldItem)(player);
-                const input: Types.PointerInput = Object.freeze({
-                    Use: (presses.get(id) ?? 0) > tick,
-                    ...(typeof held === "string" ? { HeldItem: held } : {})
-                });
-                pending.push({
-                    Denial: Deny(hit, input),
-                    Hit: hit,
-                    Input: input,
-                    Player: player,
-                    Ray: Object.freeze({
-                        Direction: Freeze(ray.Direction),
-                        Origin: Freeze(ray.Origin)
-                    })
-                });
             }
             catch (error)
             {
@@ -1400,7 +1458,8 @@ export function Start(configuration: Configuration): Tracker
             let line: Line | undefined;
             try
             {
-                if (SubjectOf(entry.Hit).Pointer.Visible !== false && !Beyond(entry.Hit))
+                if (SubjectOf(entry.Hit).Pointer.Visible !== false && !Beyond(entry.Hit) &&
+                    options.ShowLine?.(entry.Player) !== false)
                 {
                     let color: Rgba;
                     try
@@ -1435,16 +1494,7 @@ export function Start(configuration: Configuration): Tracker
                     { cause: error }));
             }
 
-            next.set(id, Object.freeze({
-                Eligible: eligible,
-                Hit: entry.Hit,
-                Input: entry.Input,
-                Ray: entry.Ray,
-                Target: TargetOf(entry.Hit),
-                ViewerId: id,
-                ...(entry.Denial === undefined ? {} : { Denial: entry.Denial }),
-                ...(line === undefined ? {} : { Line: line })
-            }));
+            next.set(id, stateOf(entry, line));
         }
 
         for (const id of [ ...retained.keys() ])
@@ -1505,6 +1555,7 @@ export function Start(configuration: Configuration): Tracker
 
             closed = true;
             states = Object.freeze(new Map());
+            current = Object.freeze([]);
             presses.clear();
             admission.Reset();
             retained.clear();
@@ -1527,6 +1578,67 @@ export function Start(configuration: Configuration): Tracker
         {
             check();
             presses.set(viewerId, tick + 1 + pressTicks);
+        },
+        Probe: (player: Player): State | undefined =>
+        {
+            if (closed || !player || player.isValid !== true || typeof player.id !== "string" || !player.id)
+            {
+                return undefined;
+            }
+
+            try
+            {
+                const entry = target(player, [ ...options.Sources() ]);
+                if (!entry)
+                {
+                    return undefined;
+                }
+
+                if (entry.Denial === undefined)
+                {
+                    const subject = SubjectOf(entry.Hit);
+                    const last = states.get(player.id);
+                    const same =
+                        !!last &&
+                        last.Hit.Source === entry.Hit.Source &&
+                        SubjectOf(last.Hit).Id === subject.Id;
+                    const governed =
+                        subject.Access.length > 0 || (options.Admit !== undefined && !!entry.Hit.Control);
+                    if (
+                        (governed && !(same && last.Denial === undefined)) ||
+                        (same && last.Denial === "access")
+                    )
+                    {
+                        entry.Denial = "access";
+                    }
+                }
+
+                return stateOf(entry);
+            }
+            catch (error)
+            {
+                raise(`probe:${player.id}`, new Error(`Pointer could not probe player ${player.id}.`,
+                    { cause: error }));
+                return undefined;
+            }
+        },
+        Ray: (player: Player): Ray | undefined =>
+        {
+            if (closed || !player || player.isValid !== true)
+            {
+                return undefined;
+            }
+
+            try
+            {
+                return view(player);
+            }
+            catch (error)
+            {
+                raise(`ray:${player.id}`, new Error(`Pointer could not read the view of ${player.id}.`,
+                    { cause: error }));
+                return undefined;
+            }
         },
         Retain: (viewerId: string, source: Source, itemId: number): (() => void) =>
         {
@@ -1583,6 +1695,7 @@ export function Start(configuration: Configuration): Tracker
                 state.Hit.Item.Id === item.Id
             );
         },
+        Sources: (): ReadonlyArray<Source> => current,
         Subscribe: (listener: (states: ReadonlyMap<string, State>) => void): (() => void) =>
         {
             check();

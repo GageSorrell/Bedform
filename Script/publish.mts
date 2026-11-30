@@ -9,11 +9,11 @@
  * @license   SEE LICENSE IN License.md
  */
 // Usage: node --import tsx Script/publish.mts [--dry-run]
-// Order: @bedform/effect, the @bedform/* mirrors, bedform, then bedrock-server-manager. Mirrors publish
-// under the branch's channel tag (`dev` on Master, `beta` on Beta); other prereleases publish under
-// their prerelease identifier, such as `alpha`, and releases under `latest`. A version that is already
-// on the registry is skipped, so an interrupted run can simply be repeated. npm's own prompts, such as
-// two-factor approval in the browser, pass through to the terminal.
+// Order: @bedform/effect, the @bedform/* mirrors, @bedform/ui, bedform, then bedrock-server-manager.
+// Mirrors publish under the branch's channel tag (`dev` on Master, `beta` on Beta). Other prereleases
+// publish under their prerelease identifier, such as `alpha`, and stable releases use `latest`.
+// The publisher skips existing registry versions so an interrupted run can be repeated. npm prompts,
+// such as two-factor approval in the browser, pass through to the terminal.
 import { execFileSync, spawnSync } from "node:child_process";
 import { discoverMirrors } from "./workspace-mirrors.mts";
 import { fileURLToPath } from "node:url";
@@ -52,7 +52,11 @@ const Npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 /** Package directories that are not mirrors, in the order they publish around the mirrors. */
 const First: ReadonlyArray<string> = [ "Package/Effect" ];
-const Last: ReadonlyArray<string> = [ "Package/Bedform", "Package/Deprecated/BedrockServerManager" ];
+const Last: ReadonlyArray<string> = [
+    "Package/BedformUI",
+    "Package/Bedform",
+    "Package/Deprecated/BedrockServerManager"
+];
 
 /**
  * Prints a message and exits with a nonzero status.

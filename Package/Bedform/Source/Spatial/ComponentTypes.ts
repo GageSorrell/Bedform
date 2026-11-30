@@ -179,7 +179,58 @@ export interface PointerSettings {
 }
 
 /**
- * A routed control event; actual native activation and gesture routing have separate owners.
+ * A point in a View's local layout pixels, X right and Y down.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface LocalPoint {
+    readonly X: number;
+    readonly Y: number;
+}
+
+/**
+ * Why an active gesture was cancelled rather than released:
+ *
+ * - "item": the held item changed;
+ * - "requirement": a required item no longer matches the held item;
+ * - "access": an access policy no longer admits the player;
+ * - "disabled": the control or its pointer was disabled;
+ * - "distance": the control now lies beyond its pointer's maximum distance;
+ * - "removed": the control was unmounted, hidden, clipped out of its viewport or lost its scrollbar;
+ * - "audience": the player no longer holds a presentation lease on the root;
+ * - "disconnect": the player left or became invalid;
+ * - "dimension": the player changed dimension or the View moved to another one;
+ * - "death": the player died;
+ * - "stop": the native item use stopped or completed without a release;
+ * - "replaced": a new gesture began before this one ended;
+ * - "disposed": the interaction router stopped.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type CancelReason =
+    | "item"
+    | "requirement"
+    | "access"
+    | "disabled"
+    | "distance"
+    | "removed"
+    | "audience"
+    | "disconnect"
+    | "dimension"
+    | "death"
+    | "stop"
+    | "replaced"
+    | "disposed";
+
+/**
+ * A routed control event. "activate" comes from an ordinary native Use through an interaction proxy,
+ * or from releasing a registered gesture item over a press-style control; "useStart" and "useRelease"
+ * bracket a registered item's native use; "cancel" ends a gesture without a release. TargetId is the
+ * committed layout item of the control. Part is "track" for a ScrollView scrollbar track. Point is the
+ * local point aimed at, when the ray meets the control's View. Item is the gesture item's type id.
+ * Reason accompanies "cancel".
  *
  * @category Model
  * @since 1.0.0
@@ -188,11 +239,18 @@ export interface Activation {
     readonly ViewerId: string;
     readonly TargetId: number;
     readonly Kind: "activate" | "useStart" | "useRelease" | "cancel";
+    readonly Part?: "content" | "track";
+    readonly Point?: LocalPoint;
+    readonly Item?: string;
+    readonly Reason?: CancelReason;
 }
 
 /**
  * Reactive box layout and ancestor policy inputs. Auto sizes use content; flex growth never shrinks.
- * Higher Layer values paint in front; overlapping equal-layer boxes paint in tree order.
+ * Higher Layer values paint in front; overlapping equal-layer boxes paint in tree order. RequiredItem
+ * restricts this item and its descendants to players holding that item, together with every ancestor's
+ * requirement. Any of the interaction callbacks (OnActivate, OnUseStart, OnUseRelease, OnCancel) make
+ * the item an interactive control; Spatial/Interaction routes native input to them.
  *
  * @category Model
  * @since 1.0.0
@@ -218,6 +276,9 @@ export interface BoxProps {
     readonly Access?: AccessPolicy;
     readonly Pointer?: PointerSettings;
     readonly OnActivate?: (event: Activation) => void;
+    readonly OnUseStart?: (event: Activation) => void;
+    readonly OnUseRelease?: (event: Activation) => void;
+    readonly OnCancel?: (event: Activation) => void;
 }
 
 /**
@@ -231,8 +292,17 @@ export interface ContainerProps extends BoxProps {
 }
 
 /**
+ * Default number of layout pixels spanning one block of a spatial View.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const DefaultPixelsPerBlock = 28 as const;
+
+/**
  * One world-space widget: dimension, rigid pose and local X-right/Y-down pixels.
- * LayerDepth is a positive minimum separation in blocks for overlapping paint entries, default 0.01.
+ * PixelsPerBlock defaults to 28.
+ * LayerDepth is a positive minimum separation in blocks for overlapping paint entries, default 0.03.
  *
  * @category Model
  * @since 1.0.0
@@ -255,7 +325,18 @@ export interface Replacement {
 }
 
 /**
- * Requested unsupported-character policy, retained for the shared text-rendering pipeline.
+ * Fonts selectable by spatial Text. Mojangles is the default.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const TextFont = Object.freeze({ Legacy: "Legacy",
+    Mojangles: "Mojangles",
+    Ten: "Ten" } as const);
+
+/**
+ * Requested unsupported-character policy. A callback receives the character, its UTF-16 index
+ * within the original source line, and that line before substitution or wrapping.
  *
  * @category Model
  * @since 1.0.0
@@ -275,12 +356,12 @@ export type Fallback =
  */
 export interface TextProps extends BoxProps {
     readonly children?: TextChild;
-    readonly Font?: "Mojangles" | "Legacy" | "Ten";
+    readonly Font?: (typeof TextFont)[keyof typeof TextFont];
     readonly Fallback?: Fallback;
     readonly FallbackScope?: "Line" | "Text";
     readonly LineGap?: number;
     readonly TextAlign?: "start" | "center" | "end";
-    readonly Measure?: (line: string, font: "Mojangles" | "Legacy" | "Ten") => number | undefined;
+    readonly Measure?: (line: string, font: NonNullable<TextProps["Font"]>) => number | undefined;
 }
 
 /**
@@ -305,7 +386,7 @@ export interface ImageProps extends BoxProps {
 }
 
 /**
- * Inventory presentation descriptor; native pose and count rendering remain a later delivery.
+ * Inventory presentation descriptor. Quantities above one generate a bottom-right text count.
  *
  * @category Model
  * @since 1.0.0
@@ -327,7 +408,9 @@ export interface SlotProps extends BoxProps {
 }
 
 /**
- * Viewport offset and clipping foundations; scrollbar visuals and gestures remain a separate delivery.
+ * Viewport offset and clipping foundations; scrollbar visuals remain a separate delivery. The offset is
+ * controlled: OnScroll receives the offset requested by activating the scrollbar track (click-to-set)
+ * or by dragging along it with a registered gesture item, clamped to the scrollable range.
  *
  * @category Model
  * @since 1.0.0
@@ -338,6 +421,7 @@ export interface ScrollViewProps extends ContainerProps {
     readonly Orientation?: "vertical" | "horizontal";
     readonly scrollbarVisibility?: "always" | "hidden" | "hover";
     readonly Arrows?: boolean;
+    readonly OnScroll?: (offset: LocalPoint, event: Activation) => void;
 }
 
 /**

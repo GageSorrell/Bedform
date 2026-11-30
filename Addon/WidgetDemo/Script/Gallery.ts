@@ -11,9 +11,9 @@
  */
 
 import * as Surface from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { ButtonFace, Picture } from "./Backend.js";
 import { Center, PixelsPerBlock, RowZ, Top } from "./Scene.js";
 import { LegacyGlyph, Lookup, ParticlePrefix, PatternGlyph } from "../../BedformCanvas/Public/Glyph.js";
-import { NineSlice, Picture } from "./Backend.js";
 
 const Width = 128;
 const Height = 112;
@@ -32,7 +32,7 @@ const Rainbow = [ "#FF5555", "#FFAA00", "#FFFF55", "#55FF55", "#55FFFF", "#5555F
  * @category Constructor
  * @since 1.0.0
  */
-function Glyph(code: number, x: number, y: number, tint: Surface.TintInput): Surface.Sprite | undefined
+function Glyph(code: number, x: number, y: number, tint?: Surface.TintInput): Surface.Sprite | undefined
 {
     const entry = Lookup(code);
     if (!entry?.Visible)
@@ -86,30 +86,24 @@ export function Content(offset: number): Surface.Node
 {
     const codes = Codes();
     const children: Array<Surface.Node> = [
-        Surface.Fill({
-            Height,
-            Width,
-            X: 0,
-            Y: 0
-        }, "#C6C6C6", { Layer: -2 }),
-        ...NineSlice("ButtonLightNormal", {
+        ...ButtonFace("ButtonLightNormal", {
             Height: 20,
             Width: 36,
             X: 6,
             Y: 6
-        }, 1, 0),
-        ...NineSlice("ButtonLightHover", {
+        }, 0),
+        ...ButtonFace("ButtonLightHover", {
             Height: 20,
             Width: 36,
             X: 46,
             Y: 6
-        }, 1, 0),
-        ...NineSlice("ButtonLightPressed", {
+        }, 0),
+        ...ButtonFace("ButtonLightPressed", {
             Height: 20,
             Width: 36,
             X: 86,
             Y: 6
-        }, 1, 0),
+        }, 0),
         Picture("ToggleOn", {
             Height: 16,
             Width: 30,
@@ -135,7 +129,16 @@ export function Content(offset: number): Surface.Node
                 Width: 9,
                 X: 6 + index * 12,
                 Y: 54
-            }, 0))
+            }, 0)),
+        ...[ undefined, "#4D4D4D", "#187BA4", "#187BA480" ].flatMap((tint: string | undefined,
+            index: number) =>
+        {
+            const glyph = Glyph(PatternGlyph("Octant", 0x3C), 62 + index * 15, 55, tint);
+            return glyph ? [ { ...glyph,
+                Bounds: { ...glyph.Bounds,
+                    Height: 12,
+                    Width: 12 } } ] : [];
+        })
     ];
     const strip: Array<Surface.Node> = [];
     let x = 0;
@@ -183,7 +186,7 @@ export function Content(offset: number): Surface.Node
  * The gallery's fixed pose: north-facing, below its React title panel.
  *
  * @category Constant
- * @since 1.0.0
+ * @since 1.0.5
  */
 export const GalleryPose: Surface.Pose = Object.freeze({
     Orientation: Object.freeze({
@@ -200,10 +203,24 @@ export const GalleryPose: Surface.Pose = Object.freeze({
     }),
     Position: Object.freeze({
         x: Center.Gallery + Width / PixelsPerBlock / 2,
-        y: Top - 1.2,
+        y: Top - 24 / PixelsPerBlock,
         z: RowZ
     }),
     Scale: 1 / PixelsPerBlock
+});
+
+/**
+ * World center of the persistent quad behind the particle gallery.
+ *
+ * @category Constant
+ * @since 1.0.4
+ */
+export const GalleryPlate = Object.freeze({
+    Height: Height / PixelsPerBlock,
+    Position: Object.freeze({ x: Center.Gallery,
+        y: GalleryPose.Position.y - Height / PixelsPerBlock / 2,
+        z: RowZ + 0.06 }),
+    Width: Width / PixelsPerBlock
 });
 
 /**

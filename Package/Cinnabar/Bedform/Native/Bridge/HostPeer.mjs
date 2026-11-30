@@ -71,7 +71,7 @@ export class HostPeer {
         if (request.v === Version) check("Request", request);
         const result = await fetch(`http://127.0.0.1:${this.#port}${Limits.ControlPath}`, { method: "POST",
             headers: { authorization: `Bearer ${options.token ?? this.#token}`, "content-type": "application/json" },
-            body: JSON.stringify(request), signal: AbortSignal.timeout(3000) });
+            body: JSON.stringify(request), signal: AbortSignal.timeout(options.timeoutMs ? options.timeoutMs + 3000 : 3000) });
         assert.equal(result.status, 200);
         const response = await result.json();
         check("Response", response);
@@ -80,8 +80,8 @@ export class HostPeer {
         return response;
     }
 
-    async call(op, args) {
-        const result = await this.request(op, args);
+    async call(op, args, options) {
+        const result = await this.request(op, args, options);
         assert.ok(result.ok, `${op}: ${JSON.stringify(result.error)}`);
         return result.value;
     }

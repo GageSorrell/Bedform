@@ -14,7 +14,10 @@ import type * as Access from "../../../Package/Bedform/Source/Spatial/Access.js"
 import * as C from "../../../Package/Bedform/Source/Spatial/Components.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
-import { Center, Panel, PixelsPerBlock, Top } from "./Scene.js";
+import { Center, Panel, PixelsPerBlock, Practice, StatusPlate, Top } from "./Scene.js";
+import { Catalogue } from "../../BedformCanvas/Public/Glyph.js";
+import { Item } from "./Keys.js";
+import { LineWidth } from "../../../Package/Bedform/Source/Spatial/Measurement.js";
 import type { ReactElement } from "../../../Package/Bedform/Source/Spatial/React/index.js";
 
 const h = React.createElement;
@@ -51,7 +54,8 @@ function ColorByDenial(context: Pointer.ColorContext): string | undefined
  * @category Constructor
  * @since 1.0.0
  */
-function Card(props: { readonly Title: string;
+function Card(props: { readonly Height?: number;
+    readonly Title: string;
     readonly X: number;
     readonly children?: C.Child; }): ReactElement
 {
@@ -62,6 +66,7 @@ function Card(props: { readonly Title: string;
         Width
     }, h(C.Panel, {
         Gap: 4,
+        Height: props.Height,
         Padding: 6,
         Width
     }, h(C.Text, { Color: "#202020" }, props.Title), props.children));
@@ -76,7 +81,33 @@ function Card(props: { readonly Title: string;
 function Labeled(label: string, props: C.ButtonProps = {}): ReactElement
 {
     return h(C.Button, { Align: "center",
-        ...props }, h(C.Text, null, label));
+        Justify: "center",
+        ...props }, h(C.Text, { TextAlign: "center" }, label));
+}
+
+/**
+ * A pair of reachable buttons with a shared counter for ordinary Use and bow-release activation.
+ *
+ * @category Constructor
+ * @since 1.0.2
+ */
+function PracticeControls(): ReactElement
+{
+    const width = 80;
+    const [ count, setCount ] = React.useState(0);
+    const activate = (): void => setCount((previous: number) => previous + 1);
+    return h(C.View, { Dimension,
+        PixelsPerBlock,
+        Transform: Panel(Practice.X, width, Practice.Top, Practice.Z),
+        Width: width }, h(C.Panel, { Gap: 2,
+        Padding: 4,
+        Width: width },
+    h(C.Text, { TextAlign: "center" }, `Use test: ${count}`),
+    h(C.Row, { Gap: 2 }, Labeled("Pause", { Grow: 1,
+        OnActivate: activate,
+        appearance: "pause" }), Labeled("Quit", { Grow: 1,
+        OnActivate: activate,
+        appearance: "disconnect" }))));
 }
 
 /**
@@ -139,7 +170,7 @@ function Seats(props: { readonly Seat: Access.Controller;
             OnActivate: () => props.OnLock("") })),
     Labeled("Needs the key", { OnActivate: () => setTurns(0),
         Pointer: { Color: ColorByDenial },
-        RequiredItem: "widget_demo:key" }),
+        RequiredItem: Item.Key }),
     Labeled("Disabled", { Disabled: true,
         Pointer: { Color: ColorByDenial } }));
 }
@@ -158,16 +189,16 @@ function List(): ReactElement
     const limit = rows * rowHeight - viewport;
     const [ offset, setOffset ] = React.useState(0);
     const [ picked, setPicked ] = React.useState("none");
+    const [ mode, setMode ] = React.useState<NonNullable<C.ScrollViewProps["scrollbarVisibility"]>>("hover");
     const page = (delta: number): void =>
         setOffset((value: number) => Math.max(0, Math.min(limit, value + delta)));
     return h(Card, { Title: "Scrolling",
         X: Center.Scroll },
     h(C.ScrollView, { Height: viewport,
-        OnActivate: () => setOffset((value: number) =>
-            (value >= limit ? 0 : Math.min(limit, value + viewport))),
+        OnScroll: (point: C.LocalPoint): void => setOffset(point.Y),
         ScrollY: offset,
         Width: 116,
-        scrollbarVisibility: "hover" },
+        scrollbarVisibility: mode },
     ...Array.from({ length: rows }, (_: unknown, index: number) =>
         Labeled(`Item ${index + 1}`, { Height: rowHeight,
             OnActivate: () => setPicked(`Item ${index + 1}`),
@@ -178,7 +209,78 @@ function List(): ReactElement
             OnActivate: () => page(-rowHeight) }),
         Labeled("Down", { Grow: 1,
             OnActivate: () => page(rowHeight) })),
+    Labeled(`Track: ${mode}`, { OnActivate: () => setMode(mode === "hover" ? "always" :
+        mode === "always" ? "hidden" : "hover") }),
     h(C.Text, null, `Picked: ${picked}`));
+}
+
+/**
+ * Compares the stock fonts and Canvas switch against rulers derived from their advances.
+ *
+ * @category Testing
+ * @since 1.0.3
+ */
+function TextSpecimens(): ReactElement
+{
+    const bracket = "│";
+    const sample = "MMMMMMMM";
+    const specimen = bracket + sample + bracket;
+    const switchCell = String.fromCodePoint(Catalogue.Switch);
+    return h(Card, { Title: "Text calibration",
+        X: Center.Text },
+    h(C.Column, null,
+        h(C.Text, { Font: C.TextFont.Legacy }, specimen + " 1"),
+        h(C.Text, { Font: C.TextFont.Mojangles }, specimen + " 2"),
+        h(C.Text, { Font: C.TextFont.Mojangles }, specimen + " ∣ 3"),
+        h(C.Text, { Font: C.TextFont.Mojangles }, bracket + switchCell + sample + bracket + " ∣ 4")),
+    h(C.Row, { Gap: 6 }, h(C.Panel, { BackgroundColor: "#1263A3",
+        Height: 2,
+        Width: LineWidth(bracket + sample, { Font: "Mojangles" }) }),
+    h(C.Panel, { BackgroundColor: "#98611A",
+        Height: 2,
+        Width: LineWidth(bracket + sample, { Font: "Legacy" }) })),
+    h(C.Row, { Gap: 6 }, h(C.Text, { Font: C.TextFont.Ten }, "AXE\nAXE"),
+        h(C.Text, { Font: C.TextFont.Ten }, "AXE Ω\nAXE Ω")),
+    h(C.Column, null,
+        h(C.Text, { TextAlign: "start",
+            Width: 116 }, "Start"),
+        h(C.Text, { TextAlign: "center",
+            Width: 116 }, "Center"),
+        h(C.Text, { TextAlign: "end",
+            Width: 116 }, "End")));
+}
+
+/**
+ * Exercises the released panel layout contract with selectable recipe and resize states.
+ *
+ * @category Testing
+ * @since 1.0.3
+ */
+function FrameSpecimen(): ReactElement
+{
+    const [ selected, setSelected ] = React.useState(false);
+    const [ wide, setWide ] = React.useState(true);
+    const width = wide ? 128 : 86;
+    return h(C.View, { Dimension,
+        PixelsPerBlock,
+        Transform: Panel(Center.Frame, Width),
+        Width },
+    h(C.ThemeProvider, { theme: "dark" },
+        h(C.TitledPanel, { Title: h(C.Text, { Color: "#FFFFFF" }, "Frame layout"),
+            Variant: "crafting",
+            Width: width },
+        h(C.Tabs, null, h(C.TabButton, { OnActivate: () => setSelected(!selected),
+            Selected: selected,
+            Width: 18,
+            appearance: "recipe" }, h(C.Text, null, "R")),
+        h(C.TabButton, { Disabled: true,
+            Width: 18,
+            appearance: "subtle" }, h(C.Text, null, "?")),
+        h(C.TabButton, { OnActivate: () => setWide(!wide),
+            Width: 18,
+            appearance: "subtle" }, h(C.Text, null, "±"))),
+        h(C.Text, { Color: "#FFFFFF" }, selected ? "Recipe selected" : "Recipe unselected"),
+        h(C.Text, { Color: "#FFFFFF" }, "± resizes this panel"))));
 }
 
 /**
@@ -194,6 +296,9 @@ export function Scene(props: { readonly Seat: Access.Controller;
         h(Controls),
         h(Seats, props),
         h(List),
+        h(PracticeControls),
+        h(TextSpecimens),
+        h(FrameSpecimen),
         h(C.View, {
             Dimension,
             PixelsPerBlock,
@@ -237,10 +342,11 @@ export function Status(props: { readonly Name: string;
     const aim = React.useSyncExternalStore(subscribe,
         (): string => Describe(props.Tracker()?.Get(props.PlayerId)));
     return h(C.ThemeProvider, { theme: "light" },
-        h(Card, { Title: `Only ${props.Name} sees this`,
+        h(Card, { Height: StatusPlate.Height,
+            Title: `Only ${props.Name} sees this`,
             X: Center.Status },
         h(C.Text, null, "You are aiming at:"),
         h(C.Text, { Color: "#1F5FBF" }, aim),
-        h(C.Text, { Color: "#555555" }, "Hold the wand or key and"),
-        h(C.Text, { Color: "#555555" }, "press Use to activate.")));
+        h(C.Text, { Color: "#555555" }, "Use up close, or draw and"),
+        h(C.Text, { Color: "#555555" }, "release your bow.")));
 }
