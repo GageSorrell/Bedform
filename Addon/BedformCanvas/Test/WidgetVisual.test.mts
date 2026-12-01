@@ -11,11 +11,13 @@
 
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
-import { EntityProperty, FocusProperty } from "../Public/WidgetVisual.ts";
-import { GenerateWidgets } from "../Tool/WidgetArt.mts";
+import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin }
+    from "../Public/WidgetVisual.ts";
+import { GenerateWidgets, Sources } from "../Tool/WidgetArt.mts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const Molang = (await import(import.meta.resolve("molangjs/dist/molang.esm.js")))
@@ -126,7 +128,7 @@ test("the generated Toggle advances per frame and reverses from the current pose
 
 test("the Toggle thumb render pass selects distinct normal, hovered, pressed and disabled skins", () =>
 {
-    const { Parser, Properties } = FrameDriver();
+    const { Parser, Properties, Step } = FrameDriver();
     const controller = Asset("render_controllers/widget_visual_toggle.json").render_controllers[
         "controller.render.bedform_canvas.widget_visual_toggle_thumb"];
     const expression = controller.textures[0].match(/\[(.*)\]/u)[1];
@@ -138,6 +140,7 @@ test("the Toggle thumb render pass selects distinct normal, hovered, pressed and
             Properties.set(field, 1);
         }
 
+        Step(1 / 60);
         assert.equal(Parser.parse(expression), index);
     }
 
@@ -202,6 +205,28 @@ test("one Button bone shows at a time with fixed atlas UVs and authoritative sty
     assert.equal(atlasSkins.size, ButtonStyles.length);
 });
 
+test("every float actor property declares a non-integral default that BDS accepts", () =>
+{
+    for (const slug of [ "widget_visual_button", "widget_visual_toggle" ])
+    {
+        const file = Assets.get(`behavior_packs/bedform_canvas/entities/${slug}.json`)!;
+        const properties = JSON.parse(Buffer.from(file).toString("utf8"))["minecraft:entity"]
+            .description.properties;
+        let floats = 0;
+        for (const key of Object.keys(properties))
+        {
+            if (properties[key].type === "float")
+            {
+                floats++;
+                const fallback = properties[key].default;
+                assert.ok(typeof fallback === "number" && !Number.isInteger(fallback), `${slug} ${key}`);
+            }
+        }
+
+        assert.ok(floats >= 8);
+    }
+});
+
 test("idle Toggle textures retain a one-pixel inset edge on the face and track", () =>
 {
     const prefix = `${Resource}textures/bedform_canvas/widget/widget_visual_toggle_`;
@@ -264,31 +289,40 @@ function Angles({ x, y, z }: Vector): readonly [ number, number ]
 }
 
 /**
- * Runs one viewer's generated Button render logic for a committed actor and ray.
+ * Runs one viewer's generated Button render logic for a committed actor and ray. An optional
+ * layout-pixel anchor places the actor away from the hit rectangle's center, as a Toggle's is.
  *
  * @category Testing
  * @since 1.0.4
  */
-function CameraStyle(): (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local?: boolean) => number
+function CameraStyle(): (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local?: boolean,
+    anchor?: Layout.Point) => number
 {
     const parser = new Molang();
-    return (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local: boolean = true): number =>
+    return (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local: boolean = true,
+        anchor?: Layout.Point): number =>
     {
         const depth = item.Depth + 0.002;
-        const actor = Layout.Project(view, { X: item.Bounds.X + item.Bounds.Width / 2,
-            Y: item.Bounds.Y + item.Bounds.Height / 2 }, depth);
+        const middle = { X: item.Bounds.X + item.Bounds.Width / 2,
+            Y: item.Bounds.Y + item.Bounds.Height / 2 };
+        const actor = Layout.Project(view, anchor ?? middle, depth);
+        const center = Layout.Project(view, middle, depth);
         const relative = { x: ray.Origin.x - actor.x,
             y: ray.Origin.y - actor.y,
             z: ray.Origin.z - actor.z };
         const eye = Angles(relative);
         const aim = Angles(ray.Direction);
         const properties: Record<string, number> = {
-            [EntityProperty.Width]: item.Bounds.Width / view.PixelsPerBlock,
-            [EntityProperty.Height]: item.Bounds.Height / view.PixelsPerBlock,
+            [EntityProperty.Width]: 0.5,
+            [EntityProperty.Height]: 0.5,
             [EntityProperty.Hovered]: 1,
             [FocusProperty.Depth]: depth,
+            [FocusProperty.Height]: item.Bounds.Height / view.PixelsPerBlock,
             [FocusProperty.Local]: Number(local),
-            [FocusProperty.Reach]: 3 };
+            [FocusProperty.OffsetX]: center.x - actor.x,
+            [FocusProperty.OffsetY]: center.y - actor.y,
+            [FocusProperty.Reach]: 3,
+            [FocusProperty.Width]: item.Bounds.Width / view.PixelsPerBlock };
         parser.variableHandler = (key: string, _variables: object, args?: ReadonlyArray<unknown>): number =>
         {
             switch (key)
@@ -396,4 +430,211 @@ test("client-local focus follows independent rays and agrees with Pointer for th
     compare(viewerA, ray(10, { ...front,
         z: -2 }));
     assert.equal(viewerA(view, buttons[0], ray(21, front), false), 1);
+
+    // A Toggle's actor sits on its switch, so the hit rectangle is offset from the actor.
+    const offset = CameraStyle();
+    const anchor = { X: buttons[0].Bounds.X + 4,
+        Y: buttons[0].Bounds.Y + 3 };
+    for (const x of [ 0.5, 10, 19.5, 21, 30 ])
+    {
+        const aim = ray(x, front);
+        const expected = Pointer.Cast([ source ], aim, { Dimension: view.Dimension,
+            Range: 3 })?.Control?.Id === buttons[0].Id;
+        assert.equal(offset(view, buttons[0], aim, true, anchor) === 1, expected, `x=${x}`);
+    }
+});
+
+test("the Toggle derives its thumb hover from the client camera while local focus is armed", () =>
+{
+    const { Parser, Properties, Step } = FrameDriver();
+    const controller = Asset("render_controllers/widget_visual_toggle.json").render_controllers[
+        "controller.render.bedform_canvas.widget_visual_toggle_thumb"];
+    const expression = controller.textures[0].match(/\[(.*)\]/u)[1];
+    const queries = { aim: [ 0, 0 ],
+        distance: 2,
+        eye: [ 0, 180 ] };
+    Parser.variableHandler = (key: string, _variables: object, args?: ReadonlyArray<unknown>): number =>
+    {
+        switch (key)
+        {
+            case "query.property":
+                return Properties.get(String(args?.[0])) ?? 0;
+            case "query.delta_time":
+                return 1 / 60;
+            case "query.distance_from_camera":
+                return queries.distance;
+            case "query.rotation_to_camera":
+                return queries.eye[Number(args?.[0])];
+            case "query.camera_rotation":
+                return queries.aim[Number(args?.[0])];
+            default:
+                throw new Error(`Unexpected query ${key}`);
+        }
+    };
+
+    for (const [ key, value ] of [ [ EntityProperty.Ready, 1 ], [ EntityProperty.Hovered, 1 ],
+        [ FocusProperty.Local, 1 ], [ FocusProperty.Reach, 3 ], [ FocusProperty.Width, 1 ],
+        [ FocusProperty.Height, 0.5 ], [ FocusProperty.OffsetX, -0.25 ] ] as const)
+    {
+        Properties.set(key, value);
+    }
+
+    // The eye is two blocks north of the actor, looking south; the rectangle spans x -0.75..0.25.
+    Step(1 / 60);
+    assert.equal(Parser.parse(expression), 1);
+    queries.aim = [ 0, 30 ];
+    Step(1 / 60);
+    assert.equal(Parser.parse(expression), 0, "aiming west of the rectangle clears hover");
+    queries.aim = [ 0, -5 ];
+    Step(1 / 60);
+    assert.equal(Parser.parse(expression), 1);
+    Properties.set(FocusProperty.Local, 0);
+    Properties.set(EntityProperty.Hovered, 0);
+    Step(1 / 60);
+    assert.equal(Parser.parse(expression), 0, "without local focus the synced Hovered property rules");
+});
+
+const SkinSlug = "widget_visual_skin";
+const SkinEntity = Asset(`entity/${SkinSlug}.entity.json`)["minecraft:client_entity"].description;
+const SkinModel = Asset(`models/entity/${SkinSlug}.geo.json`)["minecraft:geometry"][0];
+const SkinBones = Asset(`animations/${SkinSlug}.animation.json`).animations[
+    `animation.bedform_canvas.${SkinSlug}`].bones;
+
+/**
+ * Evaluates the skin actor's frame scripts and bone scales for synced properties.
+ *
+ * @category Testing
+ * @since 1.0.10
+ */
+function SkinFrame(properties: Readonly<Record<string, number>>): { readonly Skin: number;
+    readonly Scale: (bone: string) => readonly [ number, number ]; }
+{
+    const parser = new Molang();
+    parser.variableHandler = (key: string, _variables: object, args?: ReadonlyArray<unknown>): number =>
+    {
+        assert.equal(key, "query.property");
+        return properties[String(args?.[0])] ?? 0;
+    };
+
+    for (const expression of SkinEntity.scripts.pre_animation)
+    {
+        parser.parse(expression);
+    }
+
+    return { Scale: (bone: string): readonly [ number, number ] =>
+        [ Number(parser.parse(String(SkinBones[bone].scale[0]))),
+            Number(parser.parse(String(SkinBones[bone].scale[1]))) ],
+    Skin: Number(parser.parse("v.skin")) };
+}
+
+test("skin slices tile the committed rectangle and keep the border thickness at any size", () =>
+{
+    for (const [ width, height, borderX, borderY ] of [ [ 2.2, 0.6, 0.02, 0.02 ], [ 0.4, 0.4, 0.07, 0.14 ],
+        [ 0.3, 0.2, 0, 0 ] ])
+    {
+        const frame = SkinFrame({ [EntityProperty.Width]: width,
+            [EntityProperty.Height]: height,
+            [SkinProperty.BorderX]: borderX,
+            [SkinProperty.BorderY]: borderY });
+        const [ rootX, rootY ] = frame.Scale("size");
+        assert.deepEqual([ rootX, rootY ], [ 16 * width, 16 * height ]);
+        let area = 0;
+        const columns = new Map<number, number>();
+        for (const bone of SkinModel.bones.slice(1))
+        {
+            const [ scaleX, scaleY ] = frame.Scale(bone.name);
+            const [ pivotX, pivotY ] = bone.pivot;
+            const { origin, size } = bone.cubes[0];
+            // Child scale about its pivot, then the root's scale about the origin, in model pixels.
+            const map = (point: number, pivot: number, scale: number, root: number): number =>
+                root * (pivot + scale * (point - pivot)) / 16;
+            const left = map(origin[0], pivotX, scaleX, rootX);
+            const right = map(origin[0] + size[0], pivotX, scaleX, rootX);
+            const bottom = map(origin[1], pivotY, scaleY, rootY);
+            const top = map(origin[1] + size[1], pivotY, scaleY, rootY);
+            area += (right - left) * (top - bottom);
+            assert.ok(left >= -width / 2 - 1e-9 && right <= width / 2 + 1e-9, bone.name);
+            assert.ok(bottom >= -height / 2 - 1e-9 && top <= height / 2 + 1e-9, bone.name);
+            if (pivotX !== 0)
+            {
+                assert.ok(Math.abs(right - left - borderX) < 1e-9, bone.name);
+                assert.ok(Math.abs(Math.abs(pivotX > 0 ? right : left) - width / 2) < 1e-9, bone.name);
+            }
+
+            if (pivotY !== 0)
+            {
+                assert.ok(Math.abs(top - bottom - borderY) < 1e-9, bone.name);
+            }
+
+            columns.set(pivotX, right - left);
+        }
+
+        assert.ok(Math.abs(area - width * height) < 1e-9);
+        assert.ok(Math.abs(columns.get(0)! - (width - 2 * borderX)) < 1e-9);
+    }
+});
+
+test("skin cells keep each art's corners, edges and stretched middle texels", () =>
+{
+    const input = JSON.parse(readFileSync(new URL("../Assets/Widget/Input.json", import.meta.url), "utf8"));
+    const textures = SkinEntity.textures as Record<string, string>;
+    for (const [ name, entry ] of Object.entries(WidgetSkin))
+    {
+        const source = input.Images[Sources[name as keyof typeof Sources]];
+        const rgba = Buffer.from(source.Rgba, "hex");
+        const cell = Buffer.from(Assets.get(`${Resource}${textures[name]}.tga`)!);
+        assert.equal(cell.readUInt16LE(12), 6);
+        const texel = (x: number, y: number): string =>
+        {
+            const offset = 18 + (y * 6 + x) * 4;
+            return Buffer.from([ cell[offset + 2], cell[offset + 1], cell[offset] ]).toString("hex");
+        };
+
+        const original = (x: number, y: number): string =>
+            rgba.subarray((y * source.Width + x) * 4, (y * source.Width + x) * 4 + 3).toString("hex");
+        const [ borderX, borderY ] = entry.Border;
+        if (borderX === 0)
+        {
+            assert.equal(texel(2, 2), original(0, 0), name);
+            assert.equal(texel(3, 3), original(source.Width - 1, source.Height - 1), name);
+            continue;
+        }
+
+        assert.equal(texel(0, 0), original(0, 0), name);
+        assert.equal(texel(5, 5), original(source.Width - 1, source.Height - 1), name);
+        assert.equal(texel(5, 0), original(source.Width - 1, 0), name);
+        assert.equal(texel(2, 2), original(borderX, borderY), name);
+        assert.equal(texel(3, 3), original(source.Width - borderX - 1, source.Height - borderY - 1), name);
+        assert.equal(texel(1, 1), original(borderX - 1, borderY - 1), name);
+    }
+});
+
+test("each client picks the skin for its own hover, behind accepted press and disabled", () =>
+{
+    const base = { [EntityProperty.Width]: 1,
+        [EntityProperty.Height]: 0.5,
+        [SkinProperty.Normal]: HiddenSkin,
+        [SkinProperty.Hover]: WidgetSkin.ScrollGutter.Index,
+        [SkinProperty.Pressed]: WidgetSkin.ScrollThumb.Index,
+        [SkinProperty.Disabled]: WidgetSkin.ButtonDisabled.Index };
+    const idle = SkinFrame(base);
+    assert.equal(idle.Skin, HiddenSkin);
+    assert.deepEqual(idle.Scale("size"), [ 0, 0 ]);
+    assert.equal(SkinFrame({ ...base,
+        [EntityProperty.Hovered]: 1 }).Skin, WidgetSkin.ScrollGutter.Index);
+    assert.equal(SkinFrame({ ...base,
+        [EntityProperty.Hovered]: 1,
+        [EntityProperty.Pressed]: 1 }).Skin, WidgetSkin.ScrollThumb.Index);
+    assert.equal(SkinFrame({ ...base,
+        [EntityProperty.Disabled]: 1,
+        [EntityProperty.Pressed]: 1 }).Skin, WidgetSkin.ButtonDisabled.Index);
+    const controller = Asset(`render_controllers/${SkinSlug}.json`).render_controllers[
+        `controller.render.bedform_canvas.${SkinSlug}`];
+    const names = controller.arrays.textures["Array.skins"].map((texture: string) => texture.split(".")[1]);
+    const order = (Object.keys(WidgetSkin) as Array<keyof typeof WidgetSkin>)
+        .sort((a: keyof typeof WidgetSkin, b: keyof typeof WidgetSkin) =>
+            WidgetSkin[a].Index - WidgetSkin[b].Index);
+    assert.deepEqual(names, order);
+    assert.ok(SkinEntity.scripts.pre_animation.some((line: string) =>
+        line.includes("query.camera_rotation")));
 });

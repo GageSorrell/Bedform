@@ -48,6 +48,65 @@
           "type": "bool",
           "default": false,
           "client_sync": true
+        },
+        "bedform_canvas:widget_focus_depth": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_reach": {
+          "type": "float",
+          "range": [
+            0.0001,
+            128.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_width": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_height": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_offset_x": {
+          "type": "float",
+          "range": [
+            -32.5,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_offset_y": {
+          "type": "float",
+          "range": [
+            -32.5,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_local": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },

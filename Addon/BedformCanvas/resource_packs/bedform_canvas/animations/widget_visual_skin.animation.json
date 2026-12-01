@@ -1,0 +1,80 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.bedform_canvas.widget_visual_skin": {
+      "loop": true,
+      "bones": {
+        "size": {
+          "scale": [
+            "v.skin < 0 ? 0 : 16 * q.property('bedform_canvas:widget_width')",
+            "v.skin < 0 ? 0 : 16 * q.property('bedform_canvas:widget_height')",
+            1
+          ]
+        },
+        "top_left": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        },
+        "top": {
+          "scale": [
+            "math.max(0, q.property('bedform_canvas:widget_width') - 2 * q.property('bedform_canvas:widget_border_x')) / (q.property('bedform_canvas:widget_width') * 0.5)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        },
+        "top_right": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        },
+        "left": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "math.max(0, q.property('bedform_canvas:widget_height') - 2 * q.property('bedform_canvas:widget_border_y')) / (q.property('bedform_canvas:widget_height') * 0.5)",
+            1
+          ]
+        },
+        "center": {
+          "scale": [
+            "math.max(0, q.property('bedform_canvas:widget_width') - 2 * q.property('bedform_canvas:widget_border_x')) / (q.property('bedform_canvas:widget_width') * 0.5)",
+            "math.max(0, q.property('bedform_canvas:widget_height') - 2 * q.property('bedform_canvas:widget_border_y')) / (q.property('bedform_canvas:widget_height') * 0.5)",
+            1
+          ]
+        },
+        "right": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "math.max(0, q.property('bedform_canvas:widget_height') - 2 * q.property('bedform_canvas:widget_border_y')) / (q.property('bedform_canvas:widget_height') * 0.5)",
+            1
+          ]
+        },
+        "bottom_left": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        },
+        "bottom": {
+          "scale": [
+            "math.max(0, q.property('bedform_canvas:widget_width') - 2 * q.property('bedform_canvas:widget_border_x')) / (q.property('bedform_canvas:widget_width') * 0.5)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        },
+        "bottom_right": {
+          "scale": [
+            "q.property('bedform_canvas:widget_border_x') / (q.property('bedform_canvas:widget_width') * 0.25)",
+            "q.property('bedform_canvas:widget_border_y') / (q.property('bedform_canvas:widget_height') * 0.25)",
+            1
+          ]
+        }
+      }
+    }
+  }
+}

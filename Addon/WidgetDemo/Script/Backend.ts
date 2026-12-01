@@ -24,6 +24,7 @@ import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/Component
 import { PanelColor } from "./Scene.js";
 import { ToggleFill } from "./Keys.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
+import type { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
 
 /**
  * Default layout pixels per widget-art texel for the slider and scrollbar skins.
@@ -367,12 +368,24 @@ function Toggle(item: Layout.Item, active: boolean, layer: number, pose?: Toggle
 }
 
 /**
- * Paints a slider's track, progress and thumb from its controlled value.
+ * The committed boxes of a slider's three layers.
  *
- * @category Constructor
- * @since 1.0.0
+ * @category Model
+ * @since 1.0.15
  */
-function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprite>
+interface SliderLayout {
+    readonly Track: Layout.Box;
+    readonly Progress: Layout.Box;
+    readonly Thumb: Layout.Box;
+}
+
+/**
+ * Lays out a slider's track, progress and thumb from its controlled value.
+ *
+ * @category Converting
+ * @since 1.0.15
+ */
+function SliderBoxes(item: Layout.Item): SliderLayout
 {
     const minimum = (item.Props.Min as number | undefined) ?? 0;
     const maximum = (item.Props.Max as number | undefined) ?? 1;
@@ -388,16 +401,30 @@ function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprit
         Y: box.Y + box.Height / 2 - 3
     };
     const thumb = 12;
+    return { Progress: { ...track,
+        Width: Math.max(2, track.Width * fraction) },
+    Thumb: {
+        Height: thumb,
+        Width: thumb,
+        X: box.X + (box.Width - thumb) * fraction,
+        Y: box.Y + box.Height / 2 - thumb / 2
+    },
+    Track: track };
+}
+
+/**
+ * Paints a slider's track, progress and thumb from its controlled value.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprite>
+{
+    const { Progress, Thumb, Track } = SliderBoxes(item);
     return [
-        ...NineSlice(hovered ? "SliderTrackHover" : "SliderTrack", track, 1, layer),
-        ...NineSlice(hovered ? "SliderProgressHover" : "SliderProgress", { ...track,
-            Width: Math.max(2, track.Width * fraction) }, 1, layer + 1),
-        ...NineSlice(hovered ? "SliderThumbHover" : "SliderThumb", {
-            Height: thumb,
-            Width: thumb,
-            X: box.X + (box.Width - thumb) * fraction,
-            Y: box.Y + box.Height / 2 - thumb / 2
-        }, 2, layer + 2)
+        ...NineSlice(hovered ? "SliderTrackHover" : "SliderTrack", Track, 1, layer),
+        ...NineSlice(hovered ? "SliderProgressHover" : "SliderProgress", Progress, 1, layer + 1),
+        ...NineSlice(hovered ? "SliderThumbHover" : "SliderThumb", Thumb, 2, layer + 2)
     ];
 }
 
@@ -409,6 +436,21 @@ function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprit
  */
 function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>, item: Layout.Item,
     layer: number): Array<Sprite>
+{
+    return [
+        ...NineSlice("ScrollGutter", item.Track!, 1, layer),
+        ...NineSlice("ScrollThumb", ScrollThumbBox(layout, byId, item), [ 1, 2, 1, 2 ], layer + 1)
+    ];
+}
+
+/**
+ * Places a ScrollView's scrollbar thumb, sized by its viewport-to-content ratio.
+ *
+ * @category Converting
+ * @since 1.0.15
+ */
+function ScrollThumbBox(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>,
+    item: Layout.Item): Layout.Box
 {
     const track = item.Track!;
     let bottom = item.Content.Y;
@@ -428,15 +470,117 @@ function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>
     const extent = Math.max(item.Content.Height, bottom - item.Content.Y + scroll);
     const height = Math.max(8, track.Height * item.Content.Height / extent);
     const travel = Math.max(0, extent - item.Content.Height);
-    return [
-        ...NineSlice("ScrollGutter", track, 1, layer),
-        ...NineSlice("ScrollThumb", {
-            Height: height,
-            Width: track.Width,
-            X: track.X,
-            Y: track.Y + (travel ? (track.Height - height) * scroll / travel : 0)
-        }, [ 1, 2, 1, 2 ], layer + 1)
-    ];
+    return {
+        Height: height,
+        Width: track.Width,
+        X: track.X,
+        Y: track.Y + (travel ? (track.Height - height) * scroll / travel : 0)
+    };
+}
+
+/**
+ * One nine-slice layer of an entity-backed widget: its committed box, the art shown in each state,
+ * and its border in layout pixels along X and Y. A missing Normal art hides the layer at rest.
+ *
+ * @category Model
+ * @since 1.0.15
+ */
+export interface SkinPart {
+    readonly Box: Layout.Box;
+    readonly Border: readonly [ number, number ];
+    readonly Normal?: SkinArt;
+    readonly Hover: SkinArt;
+    readonly Pressed: SkinArt;
+    readonly Disabled: SkinArt;
+}
+
+/**
+ * Widget art that the Canvas skin actor preloads.
+ *
+ * @category Model
+ * @since 1.0.15
+ */
+export type SkinArt = keyof typeof WidgetSkin & Art;
+
+/**
+ * Converts a texel border to layout pixels using NineSlice's scale, so actors match particle art.
+ *
+ * @category Converting
+ * @since 1.0.15
+ */
+function BorderOf(box: Layout.Box, border: readonly [ number, number ], texelPixels: number = TexelPixels):
+readonly [ number, number ]
+{
+    const scale = Math.min(texelPixels, box.Width / Math.max(1, 2 * border[0]),
+        box.Height / Math.max(1, 2 * border[1]));
+    return [ border[0] * scale, border[1] * scale ];
+}
+
+/**
+ * Describes the nine-slice layers that draw a Button, TabButton, Slider or ScrollView scrollbar, back
+ * to front, exactly as Paint draws them with particles. Returns undefined for other kinds and for a
+ * ScrollView without a shown track. A hover-only scrollbar is hidden at rest.
+ *
+ * @category Converting
+ * @since 1.0.15
+ */
+export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArray<SkinPart> | undefined
+{
+    switch (item.Type)
+    {
+        case Kind.Button:
+        case Kind.TabButton:
+            return [ item.Props.Disabled === true
+                ? { Border: [ 0, 0 ],
+                    Box: item.Bounds,
+                    Disabled: "ButtonDisabled",
+                    Hover: "ButtonDisabled",
+                    Normal: "ButtonDisabled",
+                    Pressed: "ButtonDisabled" }
+                : { Border: BorderOf(item.Bounds, [ 1, 1 ], 0.5),
+                    Box: item.Bounds,
+                    Disabled: "ButtonDisabled",
+                    Hover: "ButtonLightHover",
+                    Normal: "ButtonLightNormal",
+                    Pressed: "ButtonLightPressed" } ];
+        case Kind.Slider:
+        {
+            const { Progress, Thumb, Track } = SliderBoxes(item);
+            const part = (box: Layout.Box, border: number, normal: SkinArt, hover: SkinArt): SkinPart => ({
+                Border: BorderOf(box, [ border, border ]),
+                Box: box,
+                Disabled: normal,
+                Hover: hover,
+                Normal: normal,
+                Pressed: hover });
+            return [ part(Track, 1, "SliderTrack", "SliderTrackHover"),
+                part(Progress, 1, "SliderProgress", "SliderProgressHover"),
+                part(Thumb, 2, "SliderThumb", "SliderThumbHover") ];
+        }
+
+        case Kind.ScrollView:
+        {
+            if (!item.Track || item.Hidden || item.Props.scrollbarVisibility === "hidden")
+            {
+                return undefined;
+            }
+
+            const byId = new Map(layout.Items.map((other: Layout.Item) => [ other.Id, other ] as const));
+            const thumb = ScrollThumbBox(layout, byId, item);
+            const rest = item.Props.scrollbarVisibility === "hover";
+            const part = (box: Layout.Box, border: readonly [ number, number ], art: SkinArt): SkinPart => ({
+                Border: BorderOf(box, border),
+                Box: box,
+                Disabled: art,
+                Hover: art,
+                ...rest ? {} : { Normal: art },
+                Pressed: art });
+            return [ part(item.Track, [ 1, 1 ], "ScrollGutter"), part(thumb, [ 1, 2 ], "ScrollThumb") ];
+        }
+
+        default:
+            return undefined;
+    }
 }
 
 /**

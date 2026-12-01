@@ -1,5 +1,6 @@
 /**
- * Generates inert Canvas visual actors, preloaded skins and render-frame Toggle motion.
+ * Generates inert Canvas visual actors, preloaded skins, render-frame Toggle motion and
+ * client-local camera hover.
  *
  * @module bedform-canvas/Tool/WidgetVisual
  *
@@ -12,7 +13,8 @@
 /* Pack documents retain semantic field order. */
 /* eslint-disable sort-keys */
 
-import { EntityProperty, FocusProperty, WidgetVisualEntity } from "../Public/WidgetVisual.ts";
+import { EntityProperty, FocusProperty, SkinProperty, WidgetSkin, WidgetVisualEntity }
+    from "../Public/WidgetVisual.ts";
 import { PNG } from "pngjs";
 
 /**
@@ -47,10 +49,19 @@ const Focus = [
     `v.hit_t = (${Property(FocusProperty.Depth)} - v.eye_z) / math.max(v.aim_z, 0.000001);`,
     "v.hit_x = v.eye_x - v.hit_t * v.aim_horizontal * math.sin(v.aim_yaw);",
     "v.hit_y = v.eye_y - v.hit_t * math.sin(v.aim_pitch);",
-    `v.half_w = ${Property(EntityProperty.Width)} / 2;`,
-    `v.half_h = ${Property(EntityProperty.Height)} / 2;`,
+    `v.focus_x = v.hit_x - ${Property(FocusProperty.OffsetX)};`,
+    `v.focus_y = v.hit_y - ${Property(FocusProperty.OffsetY)};`,
+    `v.half_w = ${Property(FocusProperty.Width)} / 2;`,
+    `v.half_h = ${Property(FocusProperty.Height)} / 2;`,
     `v.camera_focus = v.aim_z > 0.000001 && v.hit_t >= 0 && v.hit_t <= ${Property(FocusProperty.Reach)} && ` +
-        "v.hit_x <= v.half_w && v.hit_x > -v.half_w && v.hit_y <= v.half_h && v.hit_y > -v.half_h;"
+        "v.focus_x <= v.half_w && v.focus_x > -v.half_w && v.focus_y <= v.half_h && v.focus_y > -v.half_h;"
+] as const;
+// Hover comes from this client's camera every frame while the server arms local focus. Otherwise
+// the synced, tick-rate Hovered property remains the fallback.
+const Style = [
+    `${Property(FocusProperty.Local)} ? { ${Focus.join(" ")} };`,
+    `v.widget_style = ${Skin(`(${Property(FocusProperty.Local)} ? v.camera_focus : ` +
+        `${Property(EntityProperty.Hovered)})`)};`
 ] as const;
 const TrackSteps = 6;
 // At the demo actor's zero yaw, positive model Z brings the thumb toward the viewer.
@@ -71,6 +82,87 @@ const Motion = [
     "v.track = math.lerp(v.track_from, v.to, v.progress);",
     "v.initialized = v.ready;"
 ] as const;
+
+// Every preloaded skin is resampled into the same cell: two texels per corner, edge and middle band.
+const SkinBand = 2;
+const SkinCell = SkinBand * 3;
+// Unit-space width of the side bands. The root bone scales the unit square to the committed size;
+// each slice bone then rescales about its outer anchor so side bands keep the border thickness.
+const SkinCorner = 0.25;
+const SkinSlices = [ [ "top_left", 1, 1 ], [ "top", 0, 1 ], [ "top_right", -1, 1 ],
+    [ "left", 1, 0 ], [ "center", 0, 0 ], [ "right", -1, 0 ],
+    [ "bottom_left", 1, -1 ], [ "bottom", 0, -1 ], [ "bottom_right", -1, -1 ] ] as const;
+const SkinIndex = `v.widget_style == 3 ? ${Property(SkinProperty.Disabled)} : (v.widget_style == 2 ? ` +
+    `${Property(SkinProperty.Pressed)} : (v.widget_style == 1 ? ${Property(SkinProperty.Hover)} : ` +
+    `${Property(SkinProperty.Normal)}))`;
+
+/**
+ * Scales one slice axis. A side band keeps the border thickness and the middle band spans the rest.
+ *
+ * @category Mapping
+ * @since 1.0.10
+ */
+function SliceScale(side: number, size: string, border: string): string
+{
+    return side === 0
+        ? `math.max(0, ${Property(size)} - 2 * ${Property(border)}) / ` +
+            `(${Property(size)} * ${1 - 2 * SkinCorner})`
+        : `${Property(border)} / (${Property(size)} * ${SkinCorner})`;
+}
+
+/**
+ * Maps a skin cell coordinate to its nearest source texel along one axis. Side bands sample the
+ * border and the middle band samples the stretched middle. A zero border samples the whole image
+ * in the middle band.
+ *
+ * @category Mapping
+ * @since 1.0.10
+ */
+function SkinSource(cell: number, size: number, border: number): number
+{
+    const band = Math.floor(cell / SkinBand);
+    const within = cell % SkinBand;
+    if (border === 0)
+    {
+        const position = band === 1 ? within : band === 0 ? 0 : SkinBand - 1;
+        return Math.min(size - 1, Math.floor(position * size / SkinBand));
+    }
+
+    const [ start, length ] = band === 0 ? [ 0, border ]
+        : band === 1 ? [ border, size - 2 * border ] : [ size - border, border ];
+    return start + Math.floor(within * length / SkinBand);
+}
+
+/**
+ * Resamples nine-slice widget art into the shared six-texel skin cell.
+ *
+ * @throws { Error } If the art is not larger than its two borders.
+ *
+ * @category Transforming
+ * @since 1.0.10
+ */
+function SkinImage(input: PNG, border: readonly [ number, number ]): PNG
+{
+    if (input.width <= 2 * border[0] || input.height <= 2 * border[1])
+    {
+        throw new Error(`Skin art ${input.width}x${input.height} is too small for border ` +
+            border.join(","));
+    }
+
+    const image = new PNG({ width: SkinCell,
+        height: SkinCell });
+    for (let y = 0; y < SkinCell; y++)
+    {
+        for (let x = 0; x < SkinCell; x++)
+        {
+            const source = (SkinSource(y, input.height, border[1]) * input.width +
+                SkinSource(x, input.width, border[0])) * 4;
+            input.data.copy(image.data, (y * SkinCell + x) * 4, source, source + 4);
+        }
+    }
+
+    return image;
+}
 
 /**
  * Writes a rectangular pixel-art region in top-down RGBA order.
@@ -231,7 +323,7 @@ function Pass(textures: ReadonlyArray<string>, index: string, hide?: string): ob
 }
 
 /**
- * Adds deterministic Button and Toggle pack assets using the captured light-button artwork.
+ * Adds deterministic Button, Toggle and nine-slice skin actor assets from the captured widget artwork.
  *
  * @category Serialization
  * @since 1.0.3
@@ -252,9 +344,71 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
         range: [ 0.0001, 32.5 ],
         default: 0.0001,
         client_sync: true };
+    // Local hover reaches as far as the Pointer's default 64-block hover range.
+    const reach = { ...dimension,
+        range: [ 0.0001, 128.5 ] };
+    const border = { ...dimension,
+        range: [ 0, 16.5 ] };
+    const skin = { type: "int",
+        range: [ -1, Object.keys(WidgetSkin).length - 1 ],
+        default: 0,
+        client_sync: true };
+    // BDS rejects an integral float default such as 0, which JSON cannot write as 0.0. The server
+    // writes both offsets before it arms local focus, so this default never reaches a hit test.
+    const offset = { type: "float",
+        range: [ -32.5, 32.5 ],
+        default: 0.0001,
+        client_sync: true };
+    const behaviorEntity = (identifier: string, properties: Readonly<Record<string, unknown>>): void =>
+    {
+        write(`${behavior}/entities/${identifier.split(":")[1]}.json`, { format_version: "1.26.50",
+            "minecraft:entity": {
+                description: { identifier,
+                    is_spawnable: false,
+                    is_summonable: true,
+                    properties: { [EntityProperty.Width]: dimension,
+                        [EntityProperty.Height]: dimension,
+                        [EntityProperty.Ready]: flag,
+                        [EntityProperty.Disabled]: flag,
+                        [EntityProperty.Hovered]: flag,
+                        [EntityProperty.Pressed]: flag,
+                        ...properties,
+                        [FocusProperty.Depth]: dimension,
+                        [FocusProperty.Reach]: reach,
+                        [FocusProperty.Width]: dimension,
+                        [FocusProperty.Height]: dimension,
+                        [FocusProperty.OffsetX]: offset,
+                        [FocusProperty.OffsetY]: offset,
+                        [FocusProperty.Local]: flag } },
+                components: { "minecraft:collision_box": { width: 0,
+                    height: 0 },
+                "minecraft:physics": { has_gravity: false,
+                    has_collision: false },
+                "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
+                "minecraft:damage_sensor": { triggers: [ { cause: "all",
+                    deals_damage: "no" } ] },
+                "minecraft:loot": { table: "loot_tables/bedform_canvas/empty.json" },
+                "minecraft:fire_immune": {},
+                "minecraft:body_rotation_blocked": {},
+                "minecraft:persistent": {} }
+            } });
+    };
+
     for (const [ kind, identifier ] of Object.entries(WidgetVisualEntity))
     {
         const slug = identifier.split(":")[1];
+        if (kind === "Skin")
+        {
+            behaviorEntity(identifier, { [SkinProperty.BorderX]: border,
+                [SkinProperty.BorderY]: border,
+                [SkinProperty.Normal]: skin,
+                [SkinProperty.Hover]: skin,
+                [SkinProperty.Pressed]: skin,
+                [SkinProperty.Disabled]: skin });
+            SkinAssets(identifier, art, write, outputs);
+            continue;
+        }
+
         const geometry = `geometry.bedform_canvas.${slug}`;
         const animation = `animation.bedform_canvas.${slug}`;
         const controller = `controller.render.bedform_canvas.${slug}`;
@@ -280,34 +434,7 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
             addTexture("default", ButtonAtlas(skins.map((skin: string) => art.get(skin)!)));
         }
 
-        write(`${behavior}/entities/${slug}.json`, { format_version: "1.26.50",
-            "minecraft:entity": {
-                description: { identifier,
-                    is_spawnable: false,
-                    is_summonable: true,
-                    properties: { [EntityProperty.Width]: dimension,
-                        [EntityProperty.Height]: dimension,
-                        [EntityProperty.Ready]: flag,
-                        [EntityProperty.Disabled]: flag,
-                        [EntityProperty.Hovered]: flag,
-                        [EntityProperty.Pressed]: flag,
-                        ...toggle ? { [EntityProperty.Checked]: flag } : {
-                            [FocusProperty.Depth]: dimension,
-                            [FocusProperty.Reach]: dimension,
-                            [FocusProperty.Local]: flag
-                        } } },
-                components: { "minecraft:collision_box": { width: 0,
-                    height: 0 },
-                "minecraft:physics": { has_gravity: false,
-                    has_collision: false },
-                "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
-                "minecraft:damage_sensor": { triggers: [ { cause: "all",
-                    deals_damage: "no" } ] },
-                "minecraft:loot": { table: "loot_tables/bedform_canvas/empty.json" },
-                "minecraft:fire_immune": {},
-                "minecraft:body_rotation_blocked": {},
-                "minecraft:persistent": {} }
-            } });
+        behaviorEntity(identifier, toggle ? { [EntityProperty.Checked]: flag } : {});
         const enabled = Property(EntityProperty.Ready);
         write(`${resource}/entity/${slug}.entity.json`, { format_version: "1.10.0",
             "minecraft:client_entity": { description: { identifier,
@@ -318,11 +445,7 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
                 scripts: { animate: [ "visual" ],
                     ...toggle ? { initialize: [ "v.initialized = 0; v.to = 0; v.from = 0; v.track_from = 0;",
                         "v.thumb = 0; v.track = 0; v.elapsed = 0;" ],
-                    pre_animation: Motion } : {
-                        pre_animation: [ `${Property(FocusProperty.Local)} ? { ${Focus.join(" ")} };`,
-                            `v.button_style = ${Skin(`(${Property(FocusProperty.Local)} ? v.camera_focus : ` +
-                                `${Property(EntityProperty.Hovered)})`)};` ]
-                    } },
+                    pre_animation: [ ...Motion, ...Style ] } : { pre_animation: Style } },
                 render_controllers: [ { [controller]: enabled },
                     ...toggle ? [ { [controller + "_thumb"]: enabled } ] : [] ] } } });
         write(`${resource}/models/entity/${slug}.geo.json`, { format_version: "1.19.30",
@@ -353,14 +476,87 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
                     scale: [ Property(EntityProperty.Width), Property(EntityProperty.Height), 1 ] },
                 ...toggle ? { thumb: { position: [ "7.5 - 15 * v.thumb", 0, 0 ] } }
                     : Object.fromEntries(Styles.map((style: typeof Styles[number], index: number) =>
-                        [ style, { scale: `v.button_style == ${index} ? 1 : 0` } ])) } } } });
+                        [ style, { scale: `v.widget_style == ${index} ? 1 : 0` } ])) } } } });
         write(`${resource}/render_controllers/${slug}.json`, { format_version: "1.8.0",
             render_controllers: { [controller]: toggle
                 ? Pass(tracks, `math.floor(v.track * ${TrackSteps} + 0.5)`, "thumb")
                 : { geometry: "Geometry.default",
                     materials: [ { "*": "Material.default" } ],
                     textures: [ "Texture.default" ] },
-            ...toggle ? { [controller + "_thumb"]: Pass(Styles, Skin(Property(EntityProperty.Hovered)),
-                "track") } : {} } });
+            ...toggle ? { [controller + "_thumb"]: Pass(Styles, "v.widget_style", "track") } : {} } });
     }
+}
+
+/**
+ * Adds the generic nine-slice skin actor. Each client resolves its own hover and picks the state's
+ * skin texture every frame, while the slice bones keep the border thickness at any size.
+ *
+ * @throws { Error } If a skin's index is out of order or its art was not captured.
+ *
+ * @category Serialization
+ * @since 1.0.10
+ */
+function SkinAssets(identifier: string, art: ReadonlyMap<string, PNG>,
+    write: (name: string, json: unknown) => void, outputs: Map<string, Uint8Array>): void
+{
+    const resource = "resource_packs/bedform_canvas";
+    const slug = identifier.split(":")[1];
+    const geometry = `geometry.bedform_canvas.${slug}`;
+    const animation = `animation.bedform_canvas.${slug}`;
+    const controller = `controller.render.bedform_canvas.${slug}`;
+    const names = (Object.keys(WidgetSkin) as Array<keyof typeof WidgetSkin>)
+        .sort((a: keyof typeof WidgetSkin, b: keyof typeof WidgetSkin) =>
+            WidgetSkin[a].Index - WidgetSkin[b].Index);
+    const textures: Record<string, string> = {};
+    for (const [ index, name ] of names.entries())
+    {
+        const entry = WidgetSkin[name];
+        const input = art.get(name);
+        if (entry.Index !== index || !input)
+        {
+            throw new Error(`Skin ${name} must have index ${index} and captured art`);
+        }
+
+        const texture = `textures/bedform_canvas/widget/${slug}_${name}`;
+        textures[name] = texture;
+        outputs.set(`${resource}/${texture}.tga`, Emissive(SkinImage(input, entry.Border)));
+    }
+
+    const pivot = [ 0, 0, 0 ];
+    write(`${resource}/entity/${slug}.entity.json`, { format_version: "1.10.0",
+        "minecraft:client_entity": { description: { identifier,
+            materials: { default: "entity_emissive_alpha" },
+            textures,
+            geometry: { default: geometry },
+            animations: { visual: animation },
+            scripts: { animate: [ "visual" ],
+                pre_animation: [ ...Style, `v.skin = ${SkinIndex};` ] },
+            render_controllers: [ { [controller]: Property(EntityProperty.Ready) } ] } } });
+    // A north face's texture runs from +X to -X, so texture-left slices sit on +X.
+    const span = (side: number): readonly [ number, number ] => side === 0
+        ? [ -0.5 + SkinCorner, 1 - 2 * SkinCorner ]
+        : side > 0 ? [ 0.5 - SkinCorner, SkinCorner ] : [ -0.5, SkinCorner ];
+    write(`${resource}/models/entity/${slug}.geo.json`, { format_version: "1.19.30",
+        "minecraft:geometry": [ { description: { identifier: geometry,
+            texture_width: SkinCell,
+            texture_height: SkinCell,
+            visible_bounds_width: 16,
+            visible_bounds_height: 16,
+            visible_bounds_offset: [ 0, 0, 0 ] },
+        bones: [ { name: "size",
+            pivot },
+        ...SkinSlices.map(([ name, x, y ]: typeof SkinSlices[number]) => ({ name,
+            parent: "size",
+            pivot: [ x / 2, y / 2, 0 ],
+            cubes: [ Quad([ span(x)[0], span(y)[0], 0 ], [ span(x)[1], span(y)[1], 0 ],
+                [ (1 - x) * SkinBand, (1 - y) * SkinBand ], [ SkinBand, SkinBand ]) ] })) ] } ] });
+    write(`${resource}/animations/${slug}.animation.json`, { format_version: "1.8.0",
+        animations: { [animation]: { loop: true,
+            bones: { size: { scale: [ `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Width)}`,
+                `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Height)}`, 1 ] },
+            ...Object.fromEntries(SkinSlices.map(([ name, x, y ]: typeof SkinSlices[number]) =>
+                [ name, { scale: [ SliceScale(x, EntityProperty.Width, SkinProperty.BorderX),
+                    SliceScale(y, EntityProperty.Height, SkinProperty.BorderY), 1 ] } ])) } } } });
+    write(`${resource}/render_controllers/${slug}.json`, { format_version: "1.8.0",
+        render_controllers: { [controller]: Pass(names, "math.max(0, v.skin)") } });
 }

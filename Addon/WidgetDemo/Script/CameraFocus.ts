@@ -101,6 +101,59 @@ function CrossesLane(view: Layout.View): boolean
 }
 
 /**
+ * Checks that a control's committed rectangle has a single unambiguous owner, so a client can
+ * resolve its hover from the camera alone. The control must be unclipped and free of access, item
+ * and pointer policy. No scrollbar track and no later painted item may touch it, except the
+ * control's own unclipped, non-interactive labels inside its bounds. Other items share the
+ * control's View.
+ *
+ * @category Predicate
+ * @since 1.0.14
+ */
+export function Isolated(items: ReadonlyArray<Layout.Item>, control: Layout.Item): boolean
+{
+    const box = control.Bounds;
+    if (control.Clip || control.Access.length || control.RequiredItems.length ||
+        control.Pointer.Enabled === false || (control.Pointer.MaxDistance ?? Infinity) < 0.0001 ||
+        box.Width <= 0 || box.Height <= 0)
+    {
+        return false;
+    }
+
+    for (const other of items)
+    {
+        if (other.Id === control.Id || other.ViewId !== control.ViewId || other.Hidden)
+        {
+            continue;
+        }
+
+        if (other.Track && Touches(box, other.Track))
+        {
+            return false;
+        }
+
+        const above = other.Layer > control.Layer ||
+            other.Layer === control.Layer && other.Order > control.Order;
+        if (!above || !Pointer.Painted(other))
+        {
+            continue;
+        }
+
+        const ownLabel = other.ParentId === control.Id && other.Type === Kind.Text &&
+            !Pointer.Interactive(other) && !other.Clip &&
+            other.Bounds.X >= box.X && other.Bounds.Y >= box.Y &&
+            other.Bounds.X + other.Bounds.Width <= box.X + box.Width &&
+            other.Bounds.Y + other.Bounds.Height <= box.Y + box.Height;
+        if (!ownLabel && (other.ParentId === control.Id || Touches(box, other.Bounds)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
  * Returns the two safe practice controls when their committed regions are disjoint and unobscured
  * by other painted layout. Policy-controlled, clipped or otherwise ambiguous layouts use particles.
  *
@@ -136,40 +189,11 @@ export function Pair(shared: Pointer.Source, sources: Iterable<Pointer.Source>,
 
     for (const button of buttons)
     {
-        const box = button.Bounds;
-        if (button.Clip || button.Access.length || button.RequiredItems.length ||
-            button.Pointer.Enabled === false || button.Props.Disabled === true ||
-            (button.Pointer.MaxDistance ?? Infinity) < 0.0001 ||
-            box.Width <= 0 || box.Height <= 0 ||
-            !Corners(view, box).every((point: Vector) =>
+        if (button.Props.Disabled === true || !Isolated(items, button) ||
+            !Corners(view, button.Bounds).every((point: Vector) =>
                 point.x >= Min.x && point.x <= Max.x && point.y >= Min.y && point.y <= Max.y))
         {
             return undefined;
-        }
-
-        for (const other of items)
-        {
-            if (other.Track && Touches(box, other.Track))
-            {
-                return undefined;
-            }
-
-            const above = other.Layer > button.Layer ||
-                other.Layer === button.Layer && other.Order > button.Order;
-            if (!above || !Pointer.Painted(other))
-            {
-                continue;
-            }
-
-            const ownLabel = other.ParentId === button.Id && other.Type === Kind.Text &&
-                !Pointer.Interactive(other) && !other.Clip &&
-                other.Bounds.X >= box.X && other.Bounds.Y >= box.Y &&
-                other.Bounds.X + other.Bounds.Width <= box.X + box.Width &&
-                other.Bounds.Y + other.Bounds.Height <= box.Y + box.Height;
-            if (!ownLabel && (other.ParentId === button.Id || Touches(box, other.Bounds)))
-            {
-                return undefined;
-            }
         }
     }
 

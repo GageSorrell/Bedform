@@ -74,6 +74,15 @@ export * as Layout from "./Layout.js";
 export * as Pointer from "./Pointer.js";
 
 /**
+ * Client-local focus geometry: when a control's rectangle has one owner, and where it lies relative
+ * to a visual actor, so a resource pack can resolve hover from each viewer's camera every frame.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as Focus from "./Focus.js";
+
+/**
  * Reusable access controllers: player limits, locks and nested admission policies.
  *
  * @category Exports

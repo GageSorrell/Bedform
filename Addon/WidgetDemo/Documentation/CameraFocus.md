@@ -1,5 +1,11 @@
 # Per-viewer camera focus trial
 
+> **Superseded in WidgetDemo 1.0.15.** Camera focus is now part of every
+> widget actor and is on by default, for every eligible control and any number
+> of viewers. No camera preset is required. `visuals focus` is an alias for
+> `visuals entities`. See [entity-backed widgets](WidgetActors.md). The steps
+> below record the original two-button trial.
+
 Rebuild and start [WidgetDemo](../ReadMe.md#rebuild-it). Connect two
 keyboard-and-mouse Bedrock clients. Stand in the clear spawn lane facing
 south toward Pause and Quit. Each operator runs

@@ -50,11 +50,14 @@ Set `Font` with the frozen `TextFont` record from `bedform/Spatial/Components`
 or `bedform/Spatial/Text`. Nested Text inherits `Font`, `Fallback` and
 `FallbackScope`. It may repeat the inherited values and set its own `Color`.
 
-- `TextFont.Mojangles` is the default. Lines with large-font characters and
+- `TextFont.Mojangles` selects the fine Unicode font and is the default outside
+  `Button` and `TabButton`. Lines with large-font characters and
   no stock fine-font trigger get a blank U+2065 at both ends. These cells select
   the fine font while balancing their advances around the line's center.
   Canvas private-use glyphs alone did not switch fonts in WidgetDemo.
-- `TextFont.Legacy` uses the large font wherever possible. The default
+- `TextFont.Legacy` uses the classic, larger-pixel Mojangles font wherever
+  possible. It is the default for Text labels inside `Button` and `TabButton`.
+  Set `Font={TextFont.Mojangles}` on a label to select the fine font. The default
   `Fallback="Mojangles"` switches affected visual lines. Set
   `FallbackScope="Text"` to switch every line when any character is unsupported.
 - `TextFont.Ten` maps printable ASCII through Canvas's packed U+E922–U+E966 catalogue and

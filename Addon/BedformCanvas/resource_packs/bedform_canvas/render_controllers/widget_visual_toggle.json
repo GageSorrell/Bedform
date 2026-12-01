@@ -48,7 +48,7 @@
         }
       ],
       "textures": [
-        "Array.skins[q.property('bedform_canvas:widget_disabled') ? 3 : (q.property('bedform_canvas:widget_pressed') ? 2 : (q.property('bedform_canvas:widget_hovered') ? 1 : 0))]"
+        "Array.skins[v.widget_style]"
       ],
       "part_visibility": [
         {

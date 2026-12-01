@@ -1,0 +1,194 @@
+{
+  "format_version": "1.26.50",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "bedform_canvas:widget_visual_skin",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "properties": {
+        "bedform_canvas:widget_width": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_height": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_ready": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_disabled": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_hovered": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_pressed": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_border_x": {
+          "type": "float",
+          "range": [
+            0,
+            16.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_border_y": {
+          "type": "float",
+          "range": [
+            0,
+            16.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_skin_normal": {
+          "type": "int",
+          "range": [
+            -1,
+            11
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_skin_hover": {
+          "type": "int",
+          "range": [
+            -1,
+            11
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_skin_pressed": {
+          "type": "int",
+          "range": [
+            -1,
+            11
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_skin_disabled": {
+          "type": "int",
+          "range": [
+            -1,
+            11
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_depth": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_reach": {
+          "type": "float",
+          "range": [
+            0.0001,
+            128.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_width": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_height": {
+          "type": "float",
+          "range": [
+            0.0001,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_offset_x": {
+          "type": "float",
+          "range": [
+            -32.5,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_offset_y": {
+          "type": "float",
+          "range": [
+            -32.5,
+            32.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_focus_local": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        }
+      }
+    },
+    "components": {
+      "minecraft:collision_box": {
+        "width": 0,
+        "height": 0
+      },
+      "minecraft:physics": {
+        "has_gravity": false,
+        "has_collision": false
+      },
+      "minecraft:pushable_by_entity": {
+        "presets": [
+          {
+            "push_mode": "none"
+          }
+        ]
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/bedform_canvas/empty.json"
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:body_rotation_blocked": {},
+      "minecraft:persistent": {}
+    }
+  }
+}

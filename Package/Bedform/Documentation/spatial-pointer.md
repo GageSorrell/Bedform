@@ -9,6 +9,8 @@ Activation proxies and gestures build on this module in
 [interaction routing](spatial-interaction.md). The tracker provides the hooks
 they need: `Probe`, `Ray`, `Sources`, `Press` and `Retain`. Access policies are
 applied through [access control](spatial-access.md).
+Hover styling can also be resolved on each client at frame rate; see
+[client-local widget focus](spatial-focus.md).
 
 ## Starting a tracker
 

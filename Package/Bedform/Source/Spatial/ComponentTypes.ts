@@ -325,7 +325,8 @@ export interface Replacement {
 }
 
 /**
- * Fonts selectable by spatial Text. Mojangles is the default.
+ * Fonts selectable by spatial Text. Button and TabButton labels default to Legacy.
+ * Other Text defaults to Mojangles.
  *
  * @category Constant
  * @since 1.0.0

@@ -46,7 +46,9 @@
           "v.rebound2 = math.max(0, 1 - math.abs(v.elapsed - 0.30) / 0.05) * 0.04;",
           "v.thumb = math.clamp(math.lerp(v.from, v.to, v.progress * v.progress) + (v.from - v.to) * (v.rebound1 + v.rebound2), 0, 1);",
           "v.track = math.lerp(v.track_from, v.to, v.progress);",
-          "v.initialized = v.ready;"
+          "v.initialized = v.ready;",
+          "q.property('bedform_canvas:widget_focus_local') ? { v.eye_distance = query.distance_from_camera; v.eye_pitch = query.rotation_to_camera(0); v.eye_yaw = query.rotation_to_camera(1); v.eye_horizontal = v.eye_distance * math.cos(v.eye_pitch); v.eye_x = -v.eye_horizontal * math.sin(v.eye_yaw); v.eye_y = -v.eye_distance * math.sin(v.eye_pitch); v.eye_z = v.eye_horizontal * math.cos(v.eye_yaw); v.aim_pitch = query.camera_rotation(0); v.aim_yaw = query.camera_rotation(1); v.aim_horizontal = math.cos(v.aim_pitch); v.aim_z = v.aim_horizontal * math.cos(v.aim_yaw); v.hit_t = (q.property('bedform_canvas:widget_focus_depth') - v.eye_z) / math.max(v.aim_z, 0.000001); v.hit_x = v.eye_x - v.hit_t * v.aim_horizontal * math.sin(v.aim_yaw); v.hit_y = v.eye_y - v.hit_t * math.sin(v.aim_pitch); v.focus_x = v.hit_x - q.property('bedform_canvas:widget_focus_offset_x'); v.focus_y = v.hit_y - q.property('bedform_canvas:widget_focus_offset_y'); v.half_w = q.property('bedform_canvas:widget_focus_width') / 2; v.half_h = q.property('bedform_canvas:widget_focus_height') / 2; v.camera_focus = v.aim_z > 0.000001 && v.hit_t >= 0 && v.hit_t <= q.property('bedform_canvas:widget_focus_reach') && v.focus_x <= v.half_w && v.focus_x > -v.half_w && v.focus_y <= v.half_h && v.focus_y > -v.half_h; };",
+          "v.widget_style = q.property('bedform_canvas:widget_disabled') ? 3 : (q.property('bedform_canvas:widget_pressed') ? 2 : ((q.property('bedform_canvas:widget_focus_local') ? v.camera_focus : q.property('bedform_canvas:widget_hovered')) ? 1 : 0));"
         ]
       },
       "render_controllers": [

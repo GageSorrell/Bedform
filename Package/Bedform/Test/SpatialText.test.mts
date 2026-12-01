@@ -221,6 +221,33 @@ test("spatial Text transmits only authored ink for both Mojangles and Legacy lab
     assert.deepEqual(Prepare(text, [], { Font: C.TextFont.Legacy }).map((line) => line.Encoded), labels);
 });
 
+test("button and tab labels default to Legacy and respect explicit fonts and Unicode fallback", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const h = React.createElement;
+    try
+    {
+        root.Render(h(C.View, { Dimension: "test:world" },
+            h(C.Button, null, h(C.Row, null, h(C.Text, null, "Play ", h(C.Text, null, "now")))),
+            h(C.Button, null, h(C.Text, { Font: C.TextFont.Mojangles }, "Options")),
+            h(C.Button, null, h(C.Text, null, "Play 界")),
+            h(C.FramedPanel, null, h(C.Tabs, null, h(C.TabButton, null, h(C.Text, null, "1")))),
+            h(C.Text, null, "Outside")));
+        await scene.System.Until(() => fixture.records.length === 5);
+        assert.deepEqual(fixture.records.map(({ Value }) => Value).sort(), [
+            "1", "Play now", "Play 界", "\u2065Options\u2065", "\u2065Outside\u2065"
+        ]);
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+});
+
 test("Mojangles switches only large-font lines and Legacy scopes select measured font and pitch", () =>
 {
     assert.ok(Object.isFrozen(C.TextFont));

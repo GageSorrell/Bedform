@@ -17,6 +17,7 @@
  */
 export const WidgetVisualEntity = Object.freeze({
     Button: "bedform_canvas:widget_visual_button",
+    Skin: "bedform_canvas:widget_visual_skin",
     Toggle: "bedform_canvas:widget_visual_toggle"
 } as const);
 
@@ -37,13 +38,81 @@ export const EntityProperty = Object.freeze({
 } as const);
 
 /**
- * Optional Button focus inputs. Depth is the northward offset from the hit plane to the actor.
+ * Optional client-local focus inputs for every visual actor. While Local is set, each client
+ * derives hover from its own camera ray every frame and ignores the synced Hovered property.
+ * Depth is the northward offset from the hit plane to the actor. Width and Height give the
+ * committed hit rectangle in blocks, and OffsetX and OffsetY give its center relative to the actor
+ * in world X and Y.
  *
  * @category Constant
  * @since 1.0.4
  */
 export const FocusProperty = Object.freeze({
     Depth: "bedform_canvas:widget_focus_depth",
+    Height: "bedform_canvas:widget_focus_height",
     Local: "bedform_canvas:widget_focus_local",
-    Reach: "bedform_canvas:widget_focus_reach"
+    OffsetX: "bedform_canvas:widget_focus_offset_x",
+    OffsetY: "bedform_canvas:widget_focus_offset_y",
+    Reach: "bedform_canvas:widget_focus_reach",
+    Width: "bedform_canvas:widget_focus_width"
 } as const);
+
+/**
+ * Nine-slice inputs for the generic skin actor. BorderX and BorderY give the drawn border thickness
+ * in blocks on the left and right and on the top and bottom. Each skin field holds a WidgetSkin
+ * index for that state, where a negative index hides the actor.
+ *
+ * @category Constant
+ * @since 1.0.10
+ */
+export const SkinProperty = Object.freeze({
+    BorderX: "bedform_canvas:widget_border_x",
+    BorderY: "bedform_canvas:widget_border_y",
+    Disabled: "bedform_canvas:widget_skin_disabled",
+    Hover: "bedform_canvas:widget_skin_hover",
+    Normal: "bedform_canvas:widget_skin_normal",
+    Pressed: "bedform_canvas:widget_skin_pressed"
+} as const);
+
+/**
+ * Widget art preloaded by the skin actor, keyed by its Widget.generated name. Index selects the
+ * texture, and Border gives the nine-slice border in source texels along X and along Y. A zero
+ * border stretches the whole image, as a picture does.
+ *
+ * @category Constant
+ * @since 1.0.10
+ */
+export const WidgetSkin = Object.freeze({
+    ButtonDisabled: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+        Index: 3 }),
+    ButtonLightHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 1 }),
+    ButtonLightNormal: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 0 }),
+    ButtonLightPressed: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 2 }),
+    ScrollGutter: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 10 }),
+    ScrollThumb: Object.freeze({ Border: Object.freeze([ 1, 2 ] as const),
+        Index: 11 }),
+    SliderProgress: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 6 }),
+    SliderProgressHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 7 }),
+    SliderThumb: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 8 }),
+    SliderThumbHover: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 9 }),
+    SliderTrack: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 4 }),
+    SliderTrackHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 5 })
+} as const);
+
+/**
+ * A skin index that hides the skin actor, used for idle hover-revealed scrollbars.
+ *
+ * @category Constant
+ * @since 1.0.10
+ */
+export const HiddenSkin = -1 as const;

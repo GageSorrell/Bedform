@@ -50,10 +50,12 @@ For bow hold/release, world Use, Attack and the resource-pack input probe, see
 Compare fixed per-control cells and a panel-sized native target using the
 [stationary target trial](Documentation/AnchoredTargets.md).
 
-To compare the entity-backed Buttons and Toggle with the default particle art,
-see the [widget actor prototype](Documentation/WidgetActors.md).
-The [camera focus trial](Documentation/CameraFocus.md) tests independent
-hover on the near-spawn Buttons with up to two viewers.
+Controls are drawn by Canvas actors whose hover follows each client's camera
+every frame. See [entity-backed widgets](Documentation/WidgetActors.md), which
+also lists the controls that keep server-resolved particle hover. Run
+`/scriptevent widget_demo:visuals particles` to compare the original particle
+art. The earlier [camera focus trial](Documentation/CameraFocus.md) is now part
+of the default actor path.
 
 WidgetDemo uses 28 layout pixels per block, so its 128-pixel panels are about 4.57
 blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
@@ -163,7 +165,7 @@ Run it after stopping WidgetDemo because both use port 19133. Its
 - **Panel backgrounds.** Light gray backgrounds use persistent flat entity
   geometry, colored `#C6C6C6` with an emissive material. Each player has a
   private status title and readout on the same shared blank backing plate.
-  The controls use particles by default, and the scrolling gallery always uses particles.
+  The controls use Canvas actors by default, and the scrolling gallery always uses particles.
 - **Client checks.** Hand placement, line thickness and text scale are tracked
   in `ty2k.18`.
 

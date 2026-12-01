@@ -16,6 +16,7 @@ import * as AnchoredTargets from "./AnchoredTargets.js";
 import * as App from "./App.js";
 import * as Backend from "./Backend.js";
 import * as CameraFocus from "./CameraFocus.js";
+import * as Focus from "../../../Package/Bedform/Source/Spatial/Focus.js";
 import * as Gallery from "./Gallery.js";
 import * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
 import * as Latency from "./Latency.js";
@@ -30,7 +31,7 @@ import * as WidgetActors from "./WidgetActors.js";
 import { CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
     TickingArea } from "./Keys.js";
 import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
-    InputMode, ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
+    ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
 import type {
     CustomCommandOrigin,
     CustomCommandResult,
@@ -59,11 +60,12 @@ import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 const SceneVersion = 2;
 const Sources: Map<number, Renderer.Root> = new Map();
 const Statuses: Map<string, Renderer.Root> = new Map();
-const FocusViewers = new Set<string>();
 const TargetViewers = new Set<string>();
 const TargetTypes: ReadonlyArray<string> = [ WidgetTarget.Cell.Type, WidgetTarget.Panel.Type ];
 let Visuals: WidgetActors.Visuals | undefined;
-let VisualMode: "particles" | "entities" | "focus" = "particles";
+let VisualMode: "particles" | "entities" = "entities";
+// Occlusion only changes as viewers move or blocks change, so it is sampled every few ticks.
+const OcclusionTicks = 4;
 let TargetMode: AnchoredTargets.Mode | undefined;
 let Anchors: AnchoredTargets.Anchors | undefined;
 
@@ -119,6 +121,44 @@ function Report(where: string, error: unknown): void
 }
 
 /**
+ * Finds the local-hover candidates that a block hides from any viewer in reach. A client cannot see
+ * blocks, so those controls keep server-resolved hover, which respects world occlusion.
+ *
+ * @category Filtering
+ * @since 1.0.15
+ */
+function Blocked(candidates: ReadonlyArray<WidgetActors.Candidate>, viewers: ReadonlyArray<Player>):
+ReadonlySet<number>
+{
+    const blocked = new Set<number>();
+    const eyes = viewers.map((player: Player) => [ player, player.getHeadLocation() ] as const);
+    for (const { Box: box, Item: item, View: view } of candidates)
+    {
+        const reach = Focus.ReachOf(item);
+        const samples = Focus.Samples(view, box);
+        const hidden = eyes.some(([ player, eye ]: readonly [ Player, Vector3 ]) =>
+            eye.z < view.Transform.position.z && samples.some((point: Vector3) =>
+            {
+                const Direction = { x: point.x - eye.x,
+                    y: point.y - eye.y,
+                    z: point.z - eye.z };
+                const distance = Math.hypot(Direction.x, Direction.y, Direction.z);
+                const hit = distance <= reach
+                    ? Pointer.Obstruction(player as unknown as Pointer.Player, { Direction,
+                        Origin: eye }, distance)
+                    : undefined;
+                return hit !== undefined && hit < distance - Pointer.Defaults.OcclusionTolerance;
+            }));
+        if (hidden)
+        {
+            blocked.add(item.Id);
+        }
+    }
+
+    return blocked;
+}
+
+/**
  * Removes the opted-in camera override and clears its crash-recovery marker after success.
  *
  * @category ResourceManagement
@@ -126,7 +166,6 @@ function Report(where: string, error: unknown): void
  */
 function RestoreCamera(player: Player): void
 {
-    FocusViewers.delete(player.id);
     try
     {
         if (player.getDynamicProperty(DynamicProperty.FocusCamera) === true)
@@ -174,8 +213,14 @@ const Runtime = Renderer.Start({
                 TextFlip.Wrap(new TextPrimitive(location as unknown as DimensionLocation, text)),
             Dimension: (id: string): unknown => world.getDimension(id),
             ResolveColor: (item: Layout.Item, layout: Layout.Result, context: Renderer.SurfaceContext):
-            Rgba | undefined => Backend.LabelColor(item, layout,
-                Backend.HoverOf(Tracker.Get(context.Viewer.id), Sources.get(context.RootId)))
+            Rgba | undefined =>
+            {
+                // A locally focused actor changes skin before the server samples hover, so its label
+                // keeps its resting color rather than following a tick later.
+                const hover = Backend.HoverOf(Tracker.Get(context.Viewer.id), Sources.get(context.RootId));
+                return Backend.LabelColor(item, layout, hover.Control !== undefined &&
+                    Visuals?.Local(hover.Control) === true ? { Pressed: false } : hover);
+            }
         })
     ),
     System: system,
@@ -356,11 +401,7 @@ function Equip(player: Player): void
  */
 function Welcome(player: Player): void
 {
-    if (!FocusViewers.has(player.id))
-    {
-        RestoreCamera(player);
-    }
-
+    RestoreCamera(player);
     Equip(player);
     if (Statuses.has(player.id))
     {
@@ -546,6 +587,9 @@ function Prepare(): void
         }
 
         let localFocusLive = false;
+        let blocked: ReadonlySet<number> = new Set();
+        let blockedAt = -Infinity;
+        let blockedLayout: Layout.Result | undefined;
         system.runInterval(() =>
         {
             const layout = Shared.Layout;
@@ -556,38 +600,24 @@ function Prepare(): void
 
             try
             {
-                const players = VisualMode === "particles" ? [] : world.getAllPlayers();
-                const viewer = players.length === 1 ? players[0] : undefined;
-                let active = false;
-                if (VisualMode === "focus")
+                const viewers = VisualMode === "particles" ? [] : world.getAllPlayers()
+                    .filter((player: Player) => player.dimension.id === dimension.id &&
+                        Shared.Audience.includes(player.id));
+                const active = layout !== undefined && viewers.length > 0;
+                if (active)
                 {
-                    const supported = players.length > 0 && players.length <= 2 &&
-                        players.every((player: Player) => player.dimension.id === dimension.id &&
-                            FocusViewers.has(player.id) && Shared.Audience.includes(player.id) &&
-                            player.inputInfo.lastInputModeUsed === InputMode.KeyboardAndMouse &&
-                            CameraFocus.InLane(player.getHeadLocation()));
-                    const clear = supported && CameraFocus.Clear((cell: Vector3) =>
-                        dimension.getBlock(cell)?.isAir === true);
-                    const pair = clear
-                        ? CameraFocus.Pair(Shared, Sources.values(), dimension.id) : undefined;
-                    if (pair && Visuals)
+                    const tick = system.currentTick;
+                    if (layout !== blockedLayout || tick - blockedAt >= OcclusionTicks)
                     {
-                        Visuals.Sync(layout, { CameraFocus: pair,
-                            Pressed: (): boolean => false });
-                        active = true;
-                    }
-                    else
-                    {
-                        Visuals?.Sync();
+                        blocked = Blocked(WidgetActors.Candidates(layout, dimension.id), viewers);
+                        blockedAt = tick;
+                        blockedLayout = layout;
                     }
 
-                }
-                else if (viewer?.dimension.id === dimension.id && Shared.Audience.includes(viewer.id))
-                {
-                    const target = Tracker.Get(viewer.id);
-                    Visuals?.Sync(layout, { Hovered: target?.Eligible && target.Hit.Source === Shared
-                        ? target.Hit.Control?.Id : undefined,
-                    Pressed: (item: number): boolean => Router.Pressed(Shared, item).includes(viewer.id) });
+                    // Each client resolves hover from its own camera; the server keeps press and state.
+                    Visuals?.Sync(layout, { Eligible: (_view: Layout.View, item: Layout.Item): boolean =>
+                        !blocked.has(item.Id),
+                    Pressed: (item: number): boolean => Router.Pressed(Shared, item).length > 0 });
                 }
                 else
                 {
@@ -603,11 +633,7 @@ function Prepare(): void
             catch (error)
             {
                 VisualMode = "particles";
-                for (const player of world.getAllPlayers())
-                {
-                    RestoreCamera(player);
-                }
-
+                Visuals?.Sync();
                 Report("widget visual update", error);
             }
         }, 1);
@@ -646,7 +672,6 @@ world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAf
 });
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
 {
-    FocusViewers.delete(playerId);
     TargetViewers.delete(playerId);
     Latency.End(playerId, "disconnect");
     const root = Statuses.get(playerId);
@@ -758,40 +783,18 @@ system.afterEvents.scriptEventReceive.subscribe((event: ScriptEventCommandMessag
                 "Keep an empty hand in the lane.");
         }
     }
-    else if (id === ScriptEvent.Visuals && message === "focus" && sourceEntity instanceof Player)
+    else if (id === ScriptEvent.Visuals && [ "entities", "focus", "particles" ].includes(message))
     {
-        if (sourceEntity.inputInfo.lastInputModeUsed !== InputMode.KeyboardAndMouse)
-        {
-            sourceEntity.sendMessage("The focus trial uses keyboard and mouse.");
-            return;
-        }
-
-        try
-        {
-            sourceEntity.setDynamicProperty(DynamicProperty.FocusCamera, true);
-            sourceEntity.camera.setCamera("minecraft:first_person");
-            FocusViewers.add(sourceEntity.id);
-            VisualMode = "focus";
-            sourceEntity.sendMessage("Camera focus armed. Face the practice buttons from the spawn lane. " +
-                "Each viewer must arm focus. Select particles to release the camera.");
-        }
-        catch (error)
-        {
-            RestoreCamera(sourceEntity);
-            Report("focus camera setup", error);
-        }
-    }
-    else if (id === ScriptEvent.Visuals && (message === "entities" || message === "particles"))
-    {
-        VisualMode = message;
+        // Camera focus is built into every widget actor; "focus" remains as an alias.
+        VisualMode = message === "particles" ? "particles" : "entities";
         for (const player of world.getAllPlayers())
         {
             RestoreCamera(player);
         }
 
-        world.sendMessage(message === "entities"
-            ? "Widget actor prototype enabled for a single overworld viewer."
-            : "Widget particles enabled.");
+        world.sendMessage(VisualMode === "entities"
+            ? "Widget actors enabled. Hover follows each client's camera every frame."
+            : "Widget particles enabled. Hover follows the server pointer each tick.");
     }
     else if (id === ScriptEvent.Depth)
     {

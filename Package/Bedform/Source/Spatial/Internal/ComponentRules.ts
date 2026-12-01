@@ -129,10 +129,11 @@ export function SameFallback(a: Fallback, b: Fallback): boolean
 export function TextStyleOf(
     props: TextProps,
     color: NonNullable<TextProps["Color"]>,
-    parent?: TextStyle
+    parent?: TextStyle,
+    defaultFont: TextStyle["Font"] = "Mojangles"
 ): TextStyle
 {
-    const Font = props.Font ?? parent?.Font ?? "Mojangles";
+    const Font = props.Font ?? parent?.Font ?? defaultFont;
     const Fallback = props.Fallback ?? parent?.Fallback ?? "Mojangles";
     const FallbackScope = props.FallbackScope ?? parent?.FallbackScope ?? "Line";
     if (![ "Mojangles", "Legacy", "Ten" ].includes(Font) || ![ "Line", "Text" ].includes(FallbackScope))

@@ -12,16 +12,16 @@
           ]
         },
         "normal": {
-          "scale": "v.button_style == 0 ? 1 : 0"
+          "scale": "v.widget_style == 0 ? 1 : 0"
         },
         "hover": {
-          "scale": "v.button_style == 1 ? 1 : 0"
+          "scale": "v.widget_style == 1 ? 1 : 0"
         },
         "pressed": {
-          "scale": "v.button_style == 2 ? 1 : 0"
+          "scale": "v.widget_style == 2 ? 1 : 0"
         },
         "disabled": {
-          "scale": "v.button_style == 3 ? 1 : 0"
+          "scale": "v.widget_style == 3 ? 1 : 0"
         }
       }
     }

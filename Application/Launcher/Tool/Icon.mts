@@ -1,8 +1,8 @@
 /**
- * Generates the Bedform logo and the launcher's Tauri icon set from a 9 by 9 pixel definition: a
- * bedrock-style noise texture in Bedrock's three greys with a centred 5 by 5 off-white creeper face whose
- * pixels each replace exactly one texture pixel. Every output is scaled with nearest-neighbour sampling, so
- * texels stay crisp at all sizes.
+ * Generates the Bedform logo and the launcher's Tauri icon set: a 9 by 9 bedrock-style noise texture in
+ * Bedrock's three greys, overlaid with a centred off-white creeper face drawn on its own 6 by 6 grid, whose
+ * pixels are independent of the texture's. Every output is scaled with nearest-neighbour sampling, so
+ * texels and face pixels stay crisp at all sizes.
  *
  * @module @bedform/application/Tool/Icon
  *
@@ -33,7 +33,7 @@ const FaceColour = 3;
 const Texture: ReadonlyArray<string> = Object.freeze([
     "000120000",
     "121000001",
-    "111212202",
+    "111010202",
     "100000112",
     "201001011",
     "110121100",
@@ -43,20 +43,30 @@ const Texture: ReadonlyArray<string> = Object.freeze([
 ]);
 
 /**
- * The creeper face at the texture's resolution; `X` marks a face pixel. The face's 5 by 5 bounds sit two
- * pixels from every edge, so the face is centred on the texture.
+ * The creeper face on its own grid; `X` marks a face pixel. It follows the classic creeper face: two by two
+ * eyes, a two-wide nose, a four-wide mouth and two one-wide legs.
  */
 const Face: ReadonlyArray<string> = Object.freeze([
-    ".........",
-    ".........",
-    "..XX.XX..",
-    "..XX.XX..",
-    "....X....",
-    "...XXX...",
-    "...X.X...",
-    ".........",
-    "........."
+    "XX..XX",
+    "XX..XX",
+    "..XX..",
+    ".XXXX.",
+    ".XXXX.",
+    ".X..X."
 ]);
+const FaceResolution = 6;
+
+/**
+ * Logo units per texel. Positions are measured in logo units so that both the texel edges and the face
+ * pixel edges fall on whole units; the SVG master uses them as its coordinates.
+ */
+const TexelSize = 10;
+
+/** The width of one face pixel in logo units, so that the face spans three fifths of the logo. */
+const FacePixelSize = 9;
+
+/** The logo-unit offset of the face from the top and left edges, which centres it. */
+const FaceOrigin = (Resolution * TexelSize - FaceResolution * FacePixelSize) / 2;
 
 /** ICNS entry types holding PNG data, keyed by their pixel size; several sizes serve two types. */
 const IcnsTypes: ReadonlyArray<readonly [ string, number ]> = Object.freeze([
@@ -83,7 +93,8 @@ const IcoSizes: ReadonlyArray<number> = Object.freeze([
 ]);
 
 /**
- * Returns the palette index of every logo pixel in row-major order, placing the face over the texture.
+ * Returns the palette index of every texel in row-major order, after checking the texture and face
+ * definitions.
  *
  * @throws { Error } When the texture or face definition has the wrong shape or an unknown colour.
  *
@@ -92,19 +103,23 @@ const IcoSizes: ReadonlyArray<number> = Object.freeze([
  */
 function compose(): ReadonlyArray<number>
 {
-    if (Texture.length !== Resolution || Face.length !== Resolution)
+    if (Texture.length !== Resolution || Face.length !== FaceResolution)
     {
         throw new Error("The logo definition has the wrong number of rows.");
+    }
+
+    if (Face.some((row: string): boolean => row.length !== FaceResolution))
+    {
+        throw new Error("A row of the face definition has the wrong length.");
     }
 
     const pixels: Array<number> = [];
     for (let y = 0; y < Resolution; ++y)
     {
         const row = Texture[y] ?? "";
-        const faceRow = Face[y] ?? "";
-        if (row.length !== Resolution || faceRow.length !== Resolution)
+        if (row.length !== Resolution)
         {
-            throw new Error(`Row ${ y } of the logo definition has the wrong length.`);
+            throw new Error(`Row ${ y } of the texture definition has the wrong length.`);
         }
 
         for (let x = 0; x < Resolution; ++x)
@@ -115,11 +130,23 @@ function compose(): ReadonlyArray<number>
                 throw new Error(`Texel (${ x }, ${ y }) is not a bedrock colour.`);
             }
 
-            pixels.push(faceRow[x] === "X" ? FaceColour : texel);
+            pixels.push(texel);
         }
     }
 
     return pixels;
+}
+
+/**
+ * Returns whether the face covers the face pixel at the given column and row, which may lie outside the
+ * face's grid.
+ *
+ * @category Tools
+ * @since 1.0.0
+ */
+function isFace(column: number, row: number): boolean
+{
+    return column >= 0 && column < FaceResolution && Face[row]?.[column] === "X";
 }
 
 /**
@@ -151,20 +178,26 @@ function chunk(type: string, data: Buffer): Buffer
 }
 
 /**
- * Returns the colour of one output pixel of the logo rendered at the given size: the texel under the
- * pixel's centre. Because the resolution is odd and the face is centred, texel widths at any size are
- * symmetric about the centre, so the face stays symmetric and crisp even where the size is not a multiple
- * of the resolution.
+ * Returns the colour of one output pixel of the logo rendered at the given size: the face's colour when the
+ * pixel's centre lies on a face pixel, and otherwise the texel under the centre. Every texel and face pixel
+ * edge lies a multiple of nine logo units from the logo's edge, so at any even size no edge passes through a
+ * pixel centre; the centred face therefore stays symmetric and crisp even where the size is not a multiple
+ * of either grid.
  *
  * @category Tools
  * @since 1.0.0
  */
 function sample(pixels: ReadonlyArray<number>, size: number, x: number, y: number): ReadonlyArray<number>
 {
-    const texelX = Math.floor((x + 0.5) * Resolution / size);
-    const texelY = Math.floor((y + 0.5) * Resolution / size);
+    const unitX = (x + 0.5) * Resolution * TexelSize / size;
+    const unitY = (y + 0.5) * Resolution * TexelSize / size;
+    const face = isFace(
+        Math.floor((unitX - FaceOrigin) / FacePixelSize),
+        Math.floor((unitY - FaceOrigin) / FacePixelSize)
+    );
+    const texel = pixels[Math.floor(unitY / TexelSize) * Resolution + Math.floor(unitX / TexelSize)] ?? 0;
 
-    return channels(Palette[pixels[texelY * Resolution + texelX] ?? 0] ?? "#000000");
+    return channels(Palette[face ? FaceColour : texel] ?? "#000000");
 }
 
 /**
@@ -250,7 +283,19 @@ function icns(pixels: ReadonlyArray<number>): Buffer
 }
 
 /**
- * Builds the scalable SVG master of the logo, merging each row's runs of one colour into a rectangle.
+ * Returns one SVG rectangle in logo units.
+ *
+ * @category Tools
+ * @since 1.0.0
+ */
+function rectangle(x: number, y: number, width: number, height: number, fill: string): string
+{
+    return `  <rect x="${ x }" y="${ y }" width="${ width }" height="${ height }" fill="${ fill }"/>`;
+}
+
+/**
+ * Builds the scalable SVG master of the logo in logo units: the texture, then the face over it, merging
+ * each row's runs of one colour into a rectangle.
  *
  * @category Tools
  * @since 1.0.0
@@ -266,18 +311,37 @@ function svg(pixels: ReadonlyArray<number>): string
             const colour = pixels[y * Resolution + start];
             if (x === Resolution || pixels[y * Resolution + x] !== colour)
             {
-                const fill = Palette[colour ?? 0] ?? "";
-                const width = x - start;
-
-                rectangles.push(`  <rect x="${ start }" y="${ y }" width="${ width }" height="1"`
-                    + ` fill="${ fill }"/>`);
+                const width = (x - start) * TexelSize;
+                rectangles.push(rectangle(start * TexelSize, y * TexelSize, width, TexelSize,
+                    Palette[colour ?? 0] ?? ""));
                 start = x;
             }
         }
     }
 
+    for (let row = 0; row < FaceResolution; ++row)
+    {
+        for (let column = 0; column < FaceResolution; ++column)
+        {
+            if (!isFace(column, row) || isFace(column - 1, row))
+            {
+                continue;
+            }
+
+            let end = column + 1;
+            while (isFace(end, row))
+            {
+                ++end;
+            }
+
+            rectangles.push(rectangle(FaceOrigin + column * FacePixelSize, FaceOrigin + row * FacePixelSize,
+                (end - column) * FacePixelSize, FacePixelSize, Palette[FaceColour] ?? ""));
+        }
+    }
+
+    const extent = Resolution * TexelSize;
     return [
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ Resolution } ${ Resolution }"`
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ extent } ${ extent }"`
             + " shape-rendering=\"crispEdges\">",
         "  <title>Bedform</title>",
         ...rectangles,

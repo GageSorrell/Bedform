@@ -14,6 +14,7 @@ import { CheckProps, NumberOf, PoseOf, TextStyleOf } from "./Internal/ComponentR
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
 import { Core } from "./Internal/React/Core.js";
 import type { ReactElement } from "./React/index.js";
+import { TextFont } from "./ComponentTypes.js";
 import type { TextStyle } from "./Internal/ComponentRules.js";
 import { Tint } from "../Canvas/Surface.js";
 
@@ -31,7 +32,7 @@ export type * from "./ComponentTypes.js";
  * @category Constant
  * @since 1.0.0
  */
-export { TextFont } from "./ComponentTypes.js";
+export { TextFont };
 
 /**
  * Customizable palette and layout defaults, without claiming pixel-qualified native screen artwork.
@@ -69,6 +70,7 @@ export const Theme = Object.freeze({
 } as const);
 const ThemeContext = Core.createContext<Props.ThemeTokens>(Theme.Dark);
 const TextContext = Core.createContext<TextStyle | undefined>(undefined);
+const TextFontContext = Core.createContext<TextStyle["Font"]>(TextFont.Mojangles);
 
 /**
  * Rejects direct and fragment-contained bare text before React drops empty scalar children.
@@ -112,6 +114,7 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 {
     const theme = Core.useContext(ThemeContext);
     const parent = Core.useContext(TextContext);
+    const defaultFont = Core.useContext(TextFontContext);
     const [ failure, setFailure ] = Core.useState<Error | undefined>(undefined);
     const fail = Core.useCallback((error: Error): void => setFailure(error), []);
     if (failure)
@@ -134,7 +137,7 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 
     if (type === Kind.Text)
     {
-        const style = TextStyleOf(input as Props.TextProps, theme.Foreground, parent);
+        const style = TextStyleOf(input as Props.TextProps, theme.Foreground, parent, defaultFont);
         Object.assign(props, style);
         props[InternalProp.TextColor] = input.Color !== undefined;
         CheckProps(type, props);
@@ -309,6 +312,13 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
             Core.createElement(Kind.Heading, { key: "heading" }, heading as never),
             input.children
         ];
+    }
+
+    if (type === Kind.Button || type === Kind.TabButton)
+    {
+        children = Core.createElement(TextFontContext.Provider, {
+            value: TextFont.Legacy
+        }, children as never);
     }
 
     delete props.Title;
