@@ -38,13 +38,13 @@ export const Practice = Object.freeze({ Top: Floor + 3,
     Z: 2.5 } as const);
 
 /**
- * Layout pixels per block shared by the demonstration Views and Gallery: 84 spatial UI pixels span
+ * Layout pixels per block shared by the demonstration Views and Gallery: 64 spatial UI pixels span
  * one block (one meter).
  *
  * @category Constant
  * @since 1.0.5
  */
-export const PixelsPerBlock = 84 as const;
+export const PixelsPerBlock = 64 as const;
 
 /**
  * Baked sRGB color of demo background quads.

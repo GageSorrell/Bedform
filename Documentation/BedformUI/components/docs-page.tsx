@@ -31,7 +31,7 @@ export async function renderDocsPage({ params }: DocsPageProps) {
 
   const MDX = page.data.body;
   const markdownUrl = getPageMarkdownUrl(page);
-  const sourcePath = repositoryPaths[page.path] ?? `Documentation/BedformUI/content/docs/${page.path}`;
+  const sourcePath = repositoryPaths[page.path] ?? `Documentation/content/docs/${page.path}`;
   const githubUrl = `${siteConfig.repository}/blob/Master/${sourcePath}`;
 
   return (

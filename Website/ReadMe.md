@@ -3,7 +3,7 @@
 | Vercel project | Project root | npm workspace |
 | --- | --- | --- |
 | `bedform-website` | `Website/Landing` | `@bedform/website` |
-| `bedform-docs` | `Documentation/BedformUI` | `@bedform/ui-documentation` |
+| `bedform-docs` | `Documentation` | `@bedform/ui-documentation` |
 | `bedform-blog` | `Website/Blog` | `@bedform/blog` |
 
 ## Local builds
@@ -26,7 +26,7 @@ To run another app locally, pass its workspace name to `npm run dev`. The standa
 
 ## Documentation content
 
-The docs workspace serves `https://docs.bedform.dev`. Its canonical sections are `/docs/framework/`, `/docs/api/`, and `/docs/ui/`. Edit framework guides in `Package/Bedform/Documentation` and the framework README, and edit API package guides in their package READMEs. The docs build stages those files for Fumadocs search and navigation. The UI guides and runnable component examples live in `Documentation/BedformUI/content/docs/ui`.
+The docs workspace serves `https://docs.bedform.dev`. Its canonical sections are `/docs/framework/`, `/docs/api/`, and `/docs/ui/`. Edit framework guides in `Package/Bedform/Documentation` and the framework README, and edit API package guides in their package READMEs. The docs build stages those files for Fumadocs search and navigation. The UI guides and runnable component examples live in `Documentation/content/docs/ui`.
 
 The docs project uses the Next.js runtime to serve permanent `/OreUI` redirects and Markdown aliases. After building, run `npm run start --workspace @bedform/ui-documentation` to check the production site locally.
 

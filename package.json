@@ -5,7 +5,7 @@
   "workspaces": [
     "./Application/*",
     "./Addon/*",
-    "./Documentation/BedformUI",
+    "./Documentation",
     "./Package/*",
     "./Package/Deprecated/*",
     "./Script/*",
