@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import "@bedform/ui/styles.css";
 
+import "./monospace.css";
 import "./site.css";
 
 export function SiteLayout({ children }: { children: ReactNode }) {

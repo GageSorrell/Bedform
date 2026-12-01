@@ -21,7 +21,7 @@ import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canva
 import type { Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
-import { PanelColor } from "./Scene.js";
+import { Metric, PanelColor } from "./Scene.js";
 import { ToggleFill } from "./Keys.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 import type { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
@@ -452,7 +452,7 @@ function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>
     layer: number): Array<Sprite>
 {
     return [
-        ...NineSlice("ScrollGutter", item.Track!, 1, layer),
+        ...NineSlice("ScrollGutter", ScrollRail(item.Track!), 1, layer),
         ...NineSlice("ScrollThumb", ScrollThumbBox(layout, byId, item), [ 1, 2, 1, 2 ], layer + 1)
     ];
 }
@@ -466,7 +466,7 @@ function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>
 function ScrollThumbBox(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>,
     item: Layout.Item): Layout.Box
 {
-    const track = item.Track!;
+    const track = ScrollRail(item.Track!);
     let bottom = item.Content.Y;
     for (const other of layout.Items)
     {
@@ -490,6 +490,20 @@ function ScrollThumbBox(layout: Layout.Result, byId: ReadonlyMap<number, Layout.
         X: track.X,
         Y: track.Y + (travel ? (track.Height - height) * scroll / travel : 0)
     };
+}
+
+/**
+ * Fits the vanilla rail against the right edge of the wider interactive scroll track.
+ *
+ * @category Transforming
+ * @since 1.0.17
+ */
+function ScrollRail(track: Layout.Box): Layout.Box
+{
+    const width = Math.min(track.Width, Metric.ScrollbarWidth);
+    return { ...track,
+        Width: width,
+        X: track.X + track.Width - width };
 }
 
 /**
@@ -589,7 +603,8 @@ export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArr
                 Hover: art,
                 ...rest ? {} : { Normal: art },
                 Pressed: art });
-            return [ part(item.Track, [ 1, 1 ], "ScrollGutter"), part(thumb, [ 1, 2 ], "ScrollThumb") ];
+            return [ part(ScrollRail(item.Track), [ 1, 1 ], "ScrollGutter"),
+                part(thumb, [ 1, 2 ], "ScrollThumb") ];
         }
 
         default:

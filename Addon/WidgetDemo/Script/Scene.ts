@@ -38,10 +38,9 @@ export const PixelsPerBlock = 64 as const;
 
 /**
  * Vanilla JSON UI sizes and spacing (client 1.26.65) in GUI pixels. A layout pixel is one GUI pixel:
- * one large-font pixel and one widget-art texel. Buttons follow `pause.pause_button_template` (28
- * tall) and the compact `common_buttons.light_text_form_fitting_button` (at least 22 tall). Panels
- * use the pause menu's 4-pixel background inset, its 3-pixel gap between stacked buttons and its
- * 2-pixel `horizontal_padding` between buttons in a row.
+ * one large-font pixel and one widget-art texel. Heights come from `pause.pause_button_template`
+ * and the 22-pixel minimum on the form-fitting dressing-room button. Insets and gaps follow
+ * the pause menu and the scrollbar sizing follows `common.scrolling_panel`.
  *
  * @category Constant
  * @since 1.0.17
@@ -51,6 +50,8 @@ export const Metric = Object.freeze({
     CompactButton: 22,
     Inset: 4,
     RowGap: 2,
+    ScrollbarInset: 2,
+    ScrollbarWidth: 4,
     StackGap: 3
 } as const);
 
@@ -94,12 +95,12 @@ export const Midpoint = Floor + 1.5;
  * @since 1.0.16
  */
 export const Height = Object.freeze({
-    Access: 132,
+    Access: 159,
     Controls: 132,
     Frame: 58,
     Gallery: 136,
-    Practice: 40,
-    Scroll: 142,
+    Practice: 2 * Metric.Inset + 12 + Metric.StackGap + Metric.Button,
+    Scroll: 166,
     Status: 92,
     Text: 144
 } as const);
@@ -118,15 +119,15 @@ export function TopFor(height: number): number
 }
 
 /**
- * Near-spawn practice panel placement, within the native proxy reach from the start of the lane and
- * centered at a standing player's eye level. From spawn it covers the Access panel behind it.
+ * Near-spawn practice panel placement, centered at a standing player's eye level and offset to
+ * keep the sightline to the Access panel clear from the start of the lane.
  *
  * @category Constant
- * @since 1.0.2
+ * @since 1.0.17
  */
 export const Practice = Object.freeze({ Top: EyeLevel + Height.Practice / PixelsPerBlock / 2,
     Width: 96,
-    X: 0.5,
+    X: -1,
     Z: 2.5 } as const);
 
 /**

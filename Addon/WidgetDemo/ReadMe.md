@@ -28,7 +28,8 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
 
 ## What to try
 
-1. Look south from spawn. Aim at either button on the nearby **Use test** panel
+1. Look south from spawn. The **Use test** panel is at eye level to the right.
+   Aim at either button
    with an empty hand and press Use. A successful activation increments the
    shared counter. The server console records whether it received and cancelled
    a native proxy interaction.
@@ -57,8 +58,11 @@ also lists the controls that keep server-resolved particle hover. Run
 art. The earlier [camera focus trial](Documentation/CameraFocus.md) is now part
 of the default actor path.
 
-WidgetDemo uses 42 layout pixels per block (one meter), so its 128-pixel panels
-are about 3.05 blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
+WidgetDemo uses 64 layout pixels per block, so its 160-pixel cards are 2.5
+blocks wide. One layout pixel represents one large Mojangles pixel or widget-art
+texel. The Pause and Quit controls use 28-pixel button heights, a 4-pixel panel
+inset and a 2-pixel gap, based on the captured vanilla pause UI. The back row
+sits eight blocks south of spawn. The frame layout
 is beyond the Gallery on the left and Text calibration is beyond the private
 Status panel on the right. Between them are these panels:
 
@@ -143,8 +147,8 @@ Run it after stopping WidgetDemo because both use port 19133. Its
 
 - **Painting.** The particle painting in `Script/Backend.ts` is
   demonstration-only. It uses neutral white tint for precolored widget textures
-  so their baked colors show through. Button bevels use half a layout pixel
-  per border texel, matching the fine-font pixel size. Labels turn white on green
+  so their baked colors show through. Button bevels use one layout pixel
+  per border texel. Labels turn white on green
   hover and press states, independently for each player. Bedform's own widget backend, the real Button, Slot and
   Bar artwork components, and nine-sliced frames are separate open issues.
   Text uses Bedform's TextPrimitive surface, including the Mojangles, Legacy

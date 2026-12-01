@@ -23,7 +23,7 @@ import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as WidgetActors from "../Script/WidgetActors.ts";
 import { Build, Identity } from "../Tool/Build.mts";
-import { Center, EyeLevel, Floor, Height, Midpoint, PixelsPerBlock, Practice, RowZ, Top }
+import { CardWidth, Center, EyeLevel, Floor, Height, Metric, Midpoint, PixelsPerBlock, Practice, RowZ, Top }
     from "../Script/Scene.ts";
 import { Content, GalleryPlate, GalleryPose } from "../Script/Gallery.ts";
 import { Create, LabelColor, Paint, Picture, PoseOf, SkinParts } from "../Script/Backend.ts";
@@ -87,11 +87,12 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             assert.equal(view.PixelsPerBlock, PixelsPerBlock);
             const right = Layout.Project(view, { X: view.Bounds.Width,
                 Y: 0 });
-            const expectedWidth = (origin.z === Practice.Z ? 80 : 128) / PixelsPerBlock;
+            const nameInRow = (Object.keys(Center) as Array<keyof typeof Center>)
+                .find((key) => Math.abs(origin.x - view.Bounds.Width / PixelsPerBlock / 2 - Center[key]) < 1e-9)!;
+            const name = origin.z === Practice.Z ? "Practice" : nameInRow;
+            const expectedWidth = (name === "Practice" ? Practice.Width :
+                name === "Gallery" || name === "Frame" ? 128 : CardWidth) / PixelsPerBlock;
             assert.ok(Math.abs(origin.x - right.x - expectedWidth) < 1e-9);
-            const name = origin.z === Practice.Z ? "Practice" :
-                (Object.keys(Center) as Array<keyof typeof Center>)
-                    .find((key) => Math.abs(origin.x - expectedWidth / 2 - Center[key]) < 1e-9)!;
             assert.ok(name, `panel at x ${origin.x} has a known center`);
             assert.deepEqual([ origin.z, origin.y ],
                 name === "Practice" ? [ Practice.Z, Practice.Top ] : [ RowZ, Top[name] ]);
@@ -107,6 +108,12 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             const blocks = height / PixelsPerBlock;
             assert.ok(top - blocks >= Floor - 1e-9, `${name} stays above the ground`);
             const middle = top - blocks / 2;
+            if (name === "Practice")
+            {
+                assert.ok(Math.abs(middle - EyeLevel) < 1e-9, "Practice is centered at standing eye level");
+                continue;
+            }
+
             assert.ok(middle < EyeLevel, `${name} is centered below eye level`);
             assert.ok(Math.abs(middle - Midpoint) < 1e-9 || Math.abs(top - blocks - Floor) < 1e-9,
                 `${name} is centered at the midpoint or stands on the ground`);
@@ -125,6 +132,14 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         const practice = layout.Views.find((entry) => entry.Transform.position.z === Practice.Z)!;
         const practiceButtons = buttons.filter((button) => button.ViewId === practice.Id);
         assert.deepEqual(practiceButtons.map((button) => button.Props.appearance), [ "pause", "raised" ]);
+        const [ pause, quit ] = practiceButtons.map(({ Bounds }) => Bounds);
+        assert.equal(pause.X, Metric.Inset);
+        assert.equal(pause.Width, quit.Width);
+        assert.equal(quit.X - pause.X - pause.Width, Metric.RowGap);
+        assert.equal(practice.Bounds.Height - pause.Y - pause.Height, Metric.Inset);
+        const eye = { x: 0.5,
+            y: EyeLevel,
+            z: 0.5 };
         for (const button of practiceButtons)
         {
             const label = layout.Items.find(({ ParentId, Type }) =>
@@ -132,26 +147,29 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             assert.ok(label);
             const { Bounds } = label;
             const { Content } = button;
+            assert.equal(button.Bounds.Height, Metric.Button);
+            assert.equal(label.Text?.Lines[0].Font, "Legacy");
             assert.equal(Bounds.X + Bounds.Width / 2, Content.X + Content.Width / 2);
             assert.equal(Bounds.Y + Bounds.Height / 2, Content.Y + Content.Height / 2);
             const center = Layout.Project(practice, { X: button.Bounds.X + button.Bounds.Width / 2,
                 Y: button.Bounds.Y + button.Bounds.Height / 2 });
-            assert.ok(Math.hypot(center.x - Practice.X, center.y + 58.38, center.z - 0.5) < 3);
+            assert.ok(Math.hypot(center.x - eye.x, center.y - eye.y, center.z - eye.z) < 3);
+            assert.equal(Pointer.Cast([ fixture.Root ], { Direction: { x: center.x - eye.x,
+                y: center.y - eye.y,
+                z: center.z - eye.z },
+            Origin: eye }, { Dimension: practice.Dimension })?.Control?.Id, button.Id);
         }
 
         const take = layout.Items.find((item) => item.Type === Kind.Button && item.Access.length === 1)!;
         const view = layout.Views.find((entry) => entry.Id === take.ViewId)!;
         const target = Layout.Project(view, { X: take.Bounds.X + 4,
             Y: take.Bounds.Y + 4 });
-        const eye = { x: target.x,
-            y: -58.38,
-            z: 0 };
         const hit = Pointer.Cast([ fixture.Root ], { Direction: { x: target.x - eye.x,
             y: target.y - eye.y,
             z: target.z - eye.z },
         Origin: eye }, { Dimension: "minecraft:overworld" })!;
         assert.equal(hit.Control?.Id, take.Id, "a player at spawn height can aim at the seat button");
-        assert.ok(Math.abs(view.Transform.position.x - (Center.Access + 128 / PixelsPerBlock / 2)) < 1e-9);
+        assert.ok(Math.abs(view.Transform.position.x - (Center.Access + CardWidth / PixelsPerBlock / 2)) < 1e-9);
     }
     finally
     {
@@ -241,11 +259,14 @@ test("widget actors reconcile by committed item and restore particle fallback on
             actor.properties.get(SkinProperty.Normal) === index);
         const [ track ] = bySkin(WidgetSkin.SliderTrack.Index);
         near(track.properties.get(VisualProperty.Width), slider.Content.Width / ppb);
-        near(track.properties.get(SkinProperty.BorderX), 2 / ppb);
+        near(track.properties.get(SkinProperty.BorderX), 1 / ppb);
+        near(track.properties.get(VisualProperty.Height), 10 / ppb);
         assert.equal(track.properties.get(SkinProperty.Hover), WidgetSkin.SliderTrackHover.Index);
         near(track.properties.get(FocusProperty.Width), slider.Bounds.Width / ppb);
         const [ thumb ] = bySkin(WidgetSkin.SliderThumb.Index);
-        near(thumb.properties.get(SkinProperty.BorderX), 4 / ppb);
+        near(thumb.properties.get(SkinProperty.BorderX), 2 / ppb);
+        near(thumb.properties.get(VisualProperty.Width), 10 / ppb);
+        near(thumb.properties.get(VisualProperty.Height), 16 / ppb);
         const depthOf = (actor: typeof thumb) => Number(actor.properties.get(FocusProperty.Depth));
         near(depthOf(thumb) - depthOf(track),
             0.004);
@@ -256,7 +277,7 @@ test("widget actors reconcile by committed item and restore particle fallback on
             Math.abs(actor.location.x - Layout.Project(view(pause), {
                 X: pause.Bounds.X + pause.Bounds.Width / 2,
                 Y: 0 }).x) < 1e-9)!;
-        near(face.properties.get(SkinProperty.BorderX), 0.5 / ppb);
+        near(face.properties.get(SkinProperty.BorderX), 1 / ppb);
         near(face.properties.get(FocusProperty.OffsetX), 0);
         assert.equal(face.properties.get(SkinProperty.Pressed), WidgetSkin.ButtonLightPressed.Index);
         const gutter = skins.find((actor) => actor.properties.get(SkinProperty.Hover) ===
@@ -264,6 +285,7 @@ test("widget actors reconcile by committed item and restore particle fallback on
         assert.equal(gutter.properties.get(SkinProperty.Normal),
             scroll.Props.scrollbarVisibility === "hover" ? HiddenSkin : WidgetSkin.ScrollGutter.Index);
         near(gutter.properties.get(FocusProperty.Width), scroll.Track!.Width / ppb);
+        near(gutter.properties.get(VisualProperty.Width), 4 / ppb);
 
         const toggle = actors.find((actor) => actor.isValid && actor.typeId === WidgetVisualEntity.Toggle)!;
         assert.equal(toggle.properties.get(VisualProperty.Checked), false);
@@ -773,8 +795,8 @@ test("nested button artwork projects on the committed plane in front of its pane
         const buttonArt = quads.filter(({ Particle }) => Particle.includes("widget_button_light_normal"));
         const edges = group.Sprites.filter(({ Particle, UV }) =>
             Particle.endsWith("button_light_normal") && (UV.X === 0 || UV.X === 3));
-        assert.ok(edges.length > 0 && edges.every(({ Bounds }) => Bounds.Width === 0.5));
-        assert.equal(quads.some(({ Particle }) => Particle.startsWith("bedform_canvas:rectangle")), false);
+        assert.ok(edges.length > 0 && edges.every(({ Bounds }) => Bounds.Width === 1));
+        assert.ok(quads.every(({ Particle }) => !Particle.startsWith("bedform_canvas:rectangle")));
         const plateDepth = Layout.Project(group.View, { X: 0,
             Y: 0 }, panel.Depth).z;
         assert.ok(buttonArt.length > 0);
@@ -836,12 +858,12 @@ test("the gallery marquee scrolls inside its clip and the gallery faces north", 
             {
                 if (sprite.UV.X === 0 || sprite.UV.X === 3)
                 {
-                    assert.equal(sprite.Bounds.Width, 0.5);
+                    assert.equal(sprite.Bounds.Width, 1);
                 }
 
                 if (sprite.UV.Y === 0 || sprite.UV.Y === 3)
                 {
-                    assert.equal(sprite.Bounds.Height, 0.5);
+                    assert.equal(sprite.Bounds.Height, 1);
                 }
             }
         }

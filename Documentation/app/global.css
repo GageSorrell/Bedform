@@ -2,7 +2,6 @@
 @import "@fontsource/poppins/500.css";
 @import "@fontsource/poppins/600.css";
 @import "@fontsource/poppins/700.css";
-@import "@fontsource-variable/geist-mono";
 @import "tailwindcss";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
@@ -11,7 +10,7 @@
 :root {
   --font-sans: "Inter Variable", ui-sans-serif, sans-serif;
   --font-heading: "Poppins", "Inter Variable", ui-sans-serif, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-mono: var(--ore-font-monospace);
 }
 
 html {

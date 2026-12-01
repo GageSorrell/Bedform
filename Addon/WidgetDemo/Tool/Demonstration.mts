@@ -29,7 +29,8 @@ const result = await createDemonstration({
         "view-distance": 8 },
     description: "Bedform spatial widget and text client acceptance world",
     descriptor: "widgets",
-    instructions: "Accept the resource packs and look south from spawn for Use test. Within three blocks, " +
+    instructions: "Accept the resource packs and look south from spawn for Use test at eye level to the right. " +
+        "Within three blocks, " +
         "aim at either button and press Use with an empty hand. Then equip the supplied bow, hold Use " +
         "on a button, and release while still looking at it. Both routes increment the shared counter " +
         "when delivered. In the back row, drag the slider or the scroll track with your bow. The " +

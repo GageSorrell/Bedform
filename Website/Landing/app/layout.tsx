@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "@bedform/ui/styles.css";
+import "../../Shared/monospace.css";
 import "../../Shared/site.css";
 import "./landing.css";
 

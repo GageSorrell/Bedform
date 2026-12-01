@@ -66,6 +66,7 @@ const textureFade = "linear-gradient(to top, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.
 /**
  * A tiled block texture, turned 30° anticlockwise. The tiled layer is three times the column's
  * size in each direction so that the turned tiles still cover every corner of the column.
+ * Each tile is one column wide and keeps the texture's original aspect ratio.
  */
 function ColumnTexture({ texture }: { texture: string }) {
   return (
@@ -78,7 +79,7 @@ function ColumnTexture({ texture }: { texture: string }) {
         className="absolute -inset-full -rotate-30"
         style={{
           backgroundImage: `url("${texture}")`,
-          backgroundSize: "32px 32px",
+          backgroundSize: "calc(100% / 3) auto",
           backgroundRepeat: "repeat",
           imageRendering: "pixelated",
         }}

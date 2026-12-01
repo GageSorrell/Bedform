@@ -11,11 +11,11 @@
 
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
-import { Floor, Practice } from "./Scene.js";
+import { Floor, PixelsPerBlock, Practice } from "./Scene.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 
-const Min = { x: -1,
+const Min = { x: Math.floor(Practice.X - Practice.Width / (2 * PixelsPerBlock)),
     y: Floor,
     z: -1 };
 const Max = { x: 2,

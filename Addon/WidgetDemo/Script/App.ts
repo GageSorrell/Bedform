@@ -21,6 +21,8 @@ import { Catalogue } from "../../BedformCanvas/Public/Glyph.js";
 import { Item } from "./Keys.js";
 import { LineWidth } from "../../../Package/Bedform/Source/Spatial/Measurement.js";
 import type { ReactElement } from "../../../Package/Bedform/Source/Spatial/React/index.js";
+import { ScrollbarThickness } from "../../../Package/Bedform/Source/Spatial/Layout.js";
+import { SliderMetrics } from "./Backend.js";
 
 const h = React.createElement;
 const Dimension = "minecraft:overworld";
@@ -158,6 +160,7 @@ function Controls(): ReactElement
         OnActivate: () => setCount((value: number) => value + 1),
         Width: Metric.CompactButton })),
     h(C.Toggle, { Checked: lamp,
+        Height: Metric.CompactButton,
         OnChange: (checked: boolean, event: C.Activation) =>
         {
             Latency.Record(event.ViewerId, "callback", { checked,
@@ -165,7 +168,6 @@ function Controls(): ReactElement
                 label: "Lamp" });
             setLamp(checked);
         },
-        Height: Metric.CompactButton,
         Padding: { Bottom: 5,
             Left: 38,
             Right: 4,
@@ -234,13 +236,14 @@ function List(): ReactElement
         X: Center.Scroll },
     h(C.ScrollView, { Height: viewport,
         OnScroll: (point: C.LocalPoint): void => setOffset(point.Y),
+        Padding: { Right: Metric.ScrollbarInset },
         ScrollY: offset,
         Width: CardContentWidth,
         scrollbarVisibility: mode },
     ...Array.from({ length: rows }, (_: unknown, index: number) =>
         Labeled(`Item ${index + 1}`, { Height: rowHeight,
             OnActivate: () => setPicked(`Item ${index + 1}`),
-            Width: CardContentWidth - ScrollbarThickness - Metric.RowGap,
+            Width: CardContentWidth - ScrollbarThickness - Metric.ScrollbarInset,
             key: index } as C.ButtonProps))),
     h(C.Row, { Gap: Metric.RowGap },
         Labeled("Up", { Grow: 1,

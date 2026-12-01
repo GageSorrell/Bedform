@@ -1,0 +1,76 @@
+/* Monocraft v4.2.1, Nerd Fonts-patched release faces converted to WOFF2.
+ * https://github.com/IdreesInc/Monocraft/releases/tag/v4.2.1
+ * Private-use glyphs are loaded only on pages that use them.
+ * See fonts/Monocraft-OFL.txt.
+ */
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-regular-symbols.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-italic-symbols.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-bold-symbols.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-bold-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monocraft Nerd Font";
+  src: url("./fonts/monocraft-nerd-bold-italic-symbols.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD;
+}
+
+html:root {
+  --ore-font-monospace: "Monocraft Nerd Font", "Cascadia Mono", Consolas, monospace;
+}
