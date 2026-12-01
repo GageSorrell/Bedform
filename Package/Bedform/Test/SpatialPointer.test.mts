@@ -620,20 +620,39 @@ test("default colors follow surface, eligibility and observed Use; reactive call
     assert.equal(reactive.Errors.length, 1);
 });
 
-test("the line runs from the estimated hand, or an override, to the hit, and hides with no surface", () =>
+test("the line extends through the estimated hand to the hit, supports overrides and hides on a miss", () =>
 {
     const panel = N(Kind.Panel, { Width: 16,
         Height: 16,
         BackgroundColor: "#111111" });
     const layout = Layout.Compute([ V([ panel ]) ]);
     const ray = Aim(layout.Views[0]!, { X: 8,
-        Y: 8 });
+        Y: 8 }, 6);
     const run = Track(() => [ S(layout) ], [ new Player("p", ray) ]);
     run.Tracker.Update();
     const line = run.Tracker.Get("p")!.Line!;
-    assert.deepEqual(line.From, Pointer.EstimateHand(ray));
     assert.deepEqual(line.To, run.Tracker.Get("p")!.Hit.Position);
     assert.equal(line.Thickness, Pointer.Defaults.Thickness);
+
+    const estimatedHand = Pointer.EstimateHand(ray);
+    const handToHit = Math.hypot(estimatedHand.x - line.To.x, estimatedHand.y - line.To.y,
+        estimatedHand.z - line.To.z);
+    const extensionRatio = 0.4 / handToHit;
+    Near(line.From.x, estimatedHand.x + (estimatedHand.x - line.To.x) * extensionRatio);
+    Near(line.From.y, estimatedHand.y + (estimatedHand.y - line.To.y) * extensionRatio);
+    Near(line.From.z, estimatedHand.z + (estimatedHand.z - line.To.z) * extensionRatio);
+
+    const closeRay = Aim(layout.Views[0]!, { X: 8,
+        Y: 8 }, 1);
+    const close = Track(() => [ S(layout) ], [ new Player("p", closeRay) ]);
+    close.Tracker.Update();
+    const closeLine = close.Tracker.Get("p")!.Line!;
+    const fromEye = { x: closeLine.From.x - closeRay.Origin.x,
+        y: closeLine.From.y - closeRay.Origin.y,
+        z: closeLine.From.z - closeRay.Origin.z };
+    Near(fromEye.x * (closeLine.To.x - closeLine.From.x) +
+        fromEye.y * (closeLine.To.y - closeLine.From.y) +
+        fromEye.z * (closeLine.To.z - closeLine.From.z), 0);
 
     const hand = { x: 1,
         y: 2,

@@ -1,6 +1,6 @@
 {
   "name": "bedform-canvas",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Shared terminal and spatial display pack foundation for Bedform.",
   "private": true,
   "type": "module",

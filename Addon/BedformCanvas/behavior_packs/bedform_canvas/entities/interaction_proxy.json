@@ -46,6 +46,16 @@
       },
       "minecraft:loot": {
         "table": "loot_tables/bedform_canvas/empty.json"
+      },
+      "minecraft:renders_when_invisible": {},
+      "minecraft:spell_effects": {
+        "add_effects": [
+          {
+            "effect": "invisibility",
+            "duration": "infinite",
+            "visible": false
+          }
+        ]
       }
     }
   }

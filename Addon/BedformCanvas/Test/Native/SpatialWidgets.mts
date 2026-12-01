@@ -218,6 +218,8 @@ async function QualifyStationaryTargets(dimension: Dimension, player: SimulatedP
         await Wait(2);
         await aim(guest, 0.8);
         await aim(player, 0.2);
+        Check(left.getEffect("invisibility") && right.getEffect("invisibility"),
+            "stationary cells did not receive invisibility");
         Check(ray(player).some((hit) => hit.entity.id === left.id) &&
             ray(guest).some((hit) => hit.entity.id === right.id), "native viewers could not see distinct existing cells");
         const use = player.interact();
@@ -228,6 +230,7 @@ async function QualifyStationaryTargets(dimension: Dimension, player: SimulatedP
 
         const panel = spawn(WidgetTarget.Panel, 0.5);
         const two = await coverage([ panel.id ]);
+        Check(panel.getEffect("invisibility"), "stationary panel did not receive invisibility");
         Check(two.every(Boolean), `panel did not span gap and outside edges: ${JSON.stringify(two)}`);
         await aim(player, 0.5, middle + 0.35);
         const high = ray(player).some((hit) => hit.entity.id === panel.id);
@@ -622,6 +625,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
             "private text was not registered with only its owner");
 
         const proxy = proxies()[0];
+        Check(proxy.getEffect("invisibility"), "following proxy did not receive invisibility");
         Check(other.setItem(new ItemStack(Stick, 4), 0, true), "could not equip guest stick");
         const guestUse = other.interactWithEntity(proxy);
         await Wait(3);

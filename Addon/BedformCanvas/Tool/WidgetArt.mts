@@ -429,6 +429,13 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
                     "minecraft:damage_sensor": { triggers: [ { cause: "all",
                         deals_damage: "no" } ] },
                     "minecraft:loot": { table: "loot_tables/bedform_canvas/empty.json" },
+                    // An empty model can still cast an entity shadow. Keep the native Use hitbox.
+                    ...kind === "InteractionProxy" || target ? {
+                        "minecraft:renders_when_invisible": {},
+                        "minecraft:spell_effects": { add_effects: [ { effect: "invisibility",
+                            duration: "infinite",
+                            visible: false } ] }
+                    } : {},
                     ...target ? { "minecraft:persistent": {} } : {},
                     ...kind === "ItemHolder" ? {
                         "minecraft:inventory": { inventory_size: 1,
