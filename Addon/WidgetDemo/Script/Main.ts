@@ -666,8 +666,8 @@ world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAf
     Welcome(player);
     if (initialSpawn)
     {
-        player.sendMessage("Look south for the Use test. Aim at a button and press Use with an empty hand. " +
-            "Then try drawing and releasing your bow.");
+        player.sendMessage("Look south for the Use test at eye level on your right. " +
+            "Aim at a button and press Use with an empty hand. Then try drawing and releasing your bow.");
     }
 });
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>

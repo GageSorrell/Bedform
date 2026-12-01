@@ -92,17 +92,17 @@ export const Midpoint = Floor + 1.5;
  * React title View and the Canvas surface hanging 24 pixels below that title's top edge.
  *
  * @category Constant
- * @since 1.0.16
+ * @since 1.0.17
  */
 export const Height = Object.freeze({
     Access: 159,
-    Controls: 132,
+    Controls: 135,
     Frame: 58,
     Gallery: 136,
     Practice: 2 * Metric.Inset + 12 + Metric.StackGap + Metric.Button,
     Scroll: 166,
     Status: 92,
-    Text: 144
+    Text: 138
 } as const);
 
 /**

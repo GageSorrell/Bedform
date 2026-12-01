@@ -136,6 +136,7 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         assert.equal(pause.X, Metric.Inset);
         assert.equal(pause.Width, quit.Width);
         assert.equal(quit.X - pause.X - pause.Width, Metric.RowGap);
+        assert.equal(practice.Bounds.Width - quit.X - quit.Width, Metric.Inset);
         assert.equal(practice.Bounds.Height - pause.Y - pause.Height, Metric.Inset);
         const eye = { x: 0.5,
             y: EyeLevel,
@@ -162,8 +163,8 @@ test("the shared scene commits seven north-facing views, with practice buttons i
 
         const take = layout.Items.find((item) => item.Type === Kind.Button && item.Access.length === 1)!;
         const view = layout.Views.find((entry) => entry.Id === take.ViewId)!;
-        const target = Layout.Project(view, { X: take.Bounds.X + 4,
-            Y: take.Bounds.Y + 4 });
+        const target = Layout.Project(view, { X: take.Bounds.X + take.Bounds.Width / 2,
+            Y: take.Bounds.Y + take.Bounds.Height / 2 });
         const hit = Pointer.Cast([ fixture.Root ], { Direction: { x: target.x - eye.x,
             y: target.y - eye.y,
             z: target.z - eye.z },

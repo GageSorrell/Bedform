@@ -27,6 +27,7 @@ import { SliderMetrics } from "./Backend.js";
 const h = React.createElement;
 const Dimension = "minecraft:overworld";
 const Width = 128;
+const CardButtonWidth = (CardContentWidth - Metric.RowGap) / 2;
 
 /**
  * Line colors for denied hits, keyed by denial.
@@ -112,6 +113,8 @@ function Labeled(label: string, props: C.ButtonProps = {}): ReactElement
 function PracticeControls(): ReactElement
 {
     const width = Practice.Width;
+    const contentWidth = width - 2 * Metric.Inset;
+    const buttonWidth = (contentWidth - Metric.RowGap) / 2;
     const [ count, setCount ] = React.useState(0);
 
     const activate = (label: string, event: C.Activation): void =>
@@ -127,11 +130,14 @@ function PracticeControls(): ReactElement
         Width: width }, h(C.Panel, { Gap: Metric.StackGap,
         Padding: Metric.Inset,
         Width: width },
-    Caption(`Use test: ${count}`, { TextAlign: "center" }),
-    h(C.Row, { Gap: Metric.RowGap }, Labeled("Pause", { Grow: 1,
+    Caption(`Use test: ${count}`, { TextAlign: "center",
+        Width: contentWidth }),
+    h(C.Row, { Gap: Metric.RowGap }, Labeled("Pause", {
         OnActivate: (event: C.Activation) => activate("Pause", event),
-        appearance: "pause" }), Labeled("Quit", { Grow: 1,
+        Width: buttonWidth,
+        appearance: "pause" }), Labeled("Quit", {
         OnActivate: (event: C.Activation) => activate("Quit", event),
+        Width: buttonWidth,
         appearance: "raised" }))));
 }
 
@@ -179,10 +185,10 @@ function Controls(): ReactElement
         Width: CardContentWidth }),
     Caption(`Level ${Math.round(level * 100)}%`),
     h(C.Row, { Gap: Metric.RowGap },
-        Labeled("No line", { Grow: 1,
-            Pointer: { Visible: false } }),
-        Labeled("Near only", { Grow: 1,
-            Pointer: { MaxDistance: 5 } })));
+        Labeled("No line", { Pointer: { Visible: false },
+            Width: CardButtonWidth }),
+        Labeled("Near only", { Pointer: { MaxDistance: 5 },
+            Width: CardButtonWidth })));
 }
 
 /**
@@ -200,18 +206,21 @@ function Seats(props: { readonly Seat: Access.Controller;
         X: Center.Access },
     h(C.InputScope, { Access: props.Seat },
         Labeled("Take a turn", { OnActivate: () => setTurns((value: number) => value + 1),
-            Pointer: { Color: ColorByDenial } })),
+            Pointer: { Color: ColorByDenial },
+            Width: CardContentWidth })),
     Caption(`Turns taken: ${turns}`),
     h(C.Row, { Gap: Metric.RowGap },
-        Labeled("Lock to me", { Grow: 1,
-            OnActivate: (event: C.Activation) => props.OnLock(event.ViewerId) }),
-        Labeled("Unlock", { Grow: 1,
-            OnActivate: () => props.OnLock("") })),
+        Labeled("Lock to me", { OnActivate: (event: C.Activation) => props.OnLock(event.ViewerId),
+            Width: CardButtonWidth }),
+        Labeled("Unlock", { OnActivate: () => props.OnLock(""),
+            Width: CardButtonWidth })),
     Labeled("Needs the key", { OnActivate: () => setTurns(0),
         Pointer: { Color: ColorByDenial },
-        RequiredItem: Item.Key }),
+        RequiredItem: Item.Key,
+        Width: CardContentWidth }),
     Labeled("Disabled", { Disabled: true,
-        Pointer: { Color: ColorByDenial } }));
+        Pointer: { Color: ColorByDenial },
+        Width: CardContentWidth }));
 }
 
 /**
@@ -246,12 +255,13 @@ function List(): ReactElement
             Width: CardContentWidth - ScrollbarThickness - Metric.ScrollbarInset,
             key: index } as C.ButtonProps))),
     h(C.Row, { Gap: Metric.RowGap },
-        Labeled("Up", { Grow: 1,
-            OnActivate: () => page(-rowHeight) }),
-        Labeled("Down", { Grow: 1,
-            OnActivate: () => page(rowHeight) })),
+        Labeled("Up", { OnActivate: () => page(-rowHeight),
+            Width: CardButtonWidth }),
+        Labeled("Down", { OnActivate: () => page(rowHeight),
+            Width: CardButtonWidth })),
     Labeled(`Track: ${mode}`, { OnActivate: () => setMode(mode === "hover" ? "always" :
-        mode === "always" ? "hidden" : "hover") }),
+        mode === "always" ? "hidden" : "hover"),
+        Width: CardContentWidth }),
     Caption(`Picked: ${picked}`));
 }
 
@@ -346,8 +356,8 @@ export function Scene(props: { readonly Seat: Access.Controller;
             PixelsPerBlock,
             Transform: Panel(Center.Gallery, Width, Top.Gallery),
             Width
-        }, h(C.Panel, { Padding: 3,
-            Width }, h(C.Text, { Color: "#202020" }, "Canvas art and glyphs below"))));
+        }, h(C.Panel, { Padding: Metric.Inset,
+            Width }, Caption("Canvas art and glyphs below", { Color: "#202020" }))));
 }
 
 /**
