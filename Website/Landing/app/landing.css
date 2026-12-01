@@ -1,10 +1,3 @@
-@font-face {
-  font-family: "Bedform GitHub Glyph";
-  src: url("/fonts/bedform-github-glyph.woff2") format("woff2");
-  font-display: block;
-  unicode-range: U+F09B;
-}
-
 :root {
   color-scheme: dark;
   --landing-base: #121412;
@@ -190,11 +183,12 @@ main.landing-main {
 }
 
 .landing-github-icon {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
   margin-inline-end: 0.5rem;
-  font-family: "Bedform GitHub Glyph";
-  font-size: 1.125em;
-  font-weight: 400;
-  line-height: 1;
+  fill: currentColor;
+  shape-rendering: crispEdges;
 }
 
 .landing-hero-toggle {
@@ -410,4 +404,28 @@ main.landing-main {
   .landing-hero-toggle {
     display: none;
   }
+}
+
+.landing-terms {
+  max-width: 48rem;
+  padding-block: clamp(2rem, 5vw, 4rem);
+}
+
+.landing-terms h1 {
+  margin: 0 0 1.5rem;
+  font-family: var(--ore-font-prose);
+}
+
+.landing-terms h2 {
+  margin: 2rem 0 0.75rem;
+  font-family: var(--ore-font-prose);
+}
+
+.landing-terms p {
+  color: var(--ore-color-gray-20);
+  line-height: 1.6;
+}
+
+.landing-terms a {
+  color: var(--landing-accent);
 }

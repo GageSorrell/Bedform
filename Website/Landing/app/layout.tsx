@@ -20,7 +20,7 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
           <div className="landing-shell landing-header-inner">
             <a className="site-brand" href="/">Bedform</a>
             <nav aria-label="Main navigation">
-              <a href="#toolkit">Toolkit</a>
+              <a href="/#toolkit">Toolkit</a>
               <a href="https://docs.bedform.dev">Documentation</a>
               <a href="https://blog.bedform.dev">Blog</a>
             </nav>
@@ -34,6 +34,7 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
               <a href="https://www.npmjs.com/package/bedform">npm</a>
               <a href="https://github.com/GageSorrell/Bedform">GitHub</a>
               <a href="https://blog.bedform.dev">Blog</a>
+              <a href="/terms">Terms</a>
             </nav>
           </div>
         </footer>
