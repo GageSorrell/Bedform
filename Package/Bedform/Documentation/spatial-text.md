@@ -41,7 +41,9 @@ anchor for start, center and end alignment. Each visual line gets its own native
 anchor, with the font-switch advance accounted for in the position. The renderer
 transmits the encoded label without adding trailing padding glyphs.
 For Mojangles, the native anchor is half a layout pixel below the line top.
-This accounts for stock fine-font ink appearing below the native anchor.
+For Legacy, it is 2.5 layout pixels below the line top. These offsets compensate
+for the ink appearing below the native anchor and use each visual line's
+resolved font, including Unicode fallback lines.
 `BlocksPerLargePixel` is approximately 0.0266, estimated from the Windows
 client by comparing stock large and fine lines with Canvas rulers. Native
 scale derives from this value and the View's pixels-per-block setting.

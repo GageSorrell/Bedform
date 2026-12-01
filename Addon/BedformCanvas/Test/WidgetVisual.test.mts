@@ -205,9 +205,9 @@ test("one Button bone shows at a time with fixed atlas UVs and authoritative sty
     assert.equal(atlasSkins.size, ButtonStyles.length);
 });
 
-test("every float actor property declares a non-integral default that BDS accepts", () =>
+test("every float actor property declares a non-integral default and range that BDS accepts", () =>
 {
-    for (const slug of [ "widget_visual_button", "widget_visual_toggle" ])
+    for (const slug of [ "widget_visual_button", "widget_visual_skin", "widget_visual_toggle" ])
     {
         const file = Assets.get(`behavior_packs/bedform_canvas/entities/${slug}.json`)!;
         const properties = JSON.parse(Buffer.from(file).toString("utf8"))["minecraft:entity"]
@@ -218,8 +218,11 @@ test("every float actor property declares a non-integral default that BDS accept
             if (properties[key].type === "float")
             {
                 floats++;
-                const fallback = properties[key].default;
-                assert.ok(typeof fallback === "number" && !Number.isInteger(fallback), `${slug} ${key}`);
+                for (const value of [ properties[key].default, ...properties[key].range ])
+                {
+                    assert.ok(typeof value === "number" && !Number.isInteger(value),
+                        `${slug} ${key} ${value}`);
+                }
             }
         }
 

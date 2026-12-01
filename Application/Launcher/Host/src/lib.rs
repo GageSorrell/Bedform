@@ -144,11 +144,14 @@ pub fn run() {
         })
         .run(|app, event| match event {
             #[cfg(windows)]
-            tauri::RunEvent::Ready => app.webview_windows().values().for_each(window_icon::apply),
+            tauri::RunEvent::Ready => {
+                app.webview_windows().values().for_each(window_icon::apply);
+                window_icon::watch_theme(app);
+            }
             #[cfg(windows)]
             tauri::RunEvent::WindowEvent {
                 label,
-                event: tauri::WindowEvent::ScaleFactorChanged { .. },
+                event: tauri::WindowEvent::ScaleFactorChanged { .. } | tauri::WindowEvent::ThemeChanged(_),
                 ..
             } => {
                 if let Some(window) = app.get_webview_window(&label) {

@@ -303,6 +303,11 @@ not been run yet.
   ink center of ordinary button labels about 4.5 large-font pixels below the
   native anchor. For a dedicated primitive per line, spatial Text uses an
   anchor about 0.5 pixels below the top of its 10-pixel line box.
+- **Spatial Legacy anchor** *(Estimated from a WidgetDemo screenshot)*. The
+  ink in `Pause` and `Quit` sat about 3.5 layout pixels below the center of their
+  20-pixel buttons when the native anchor was at the center of the 12-pixel
+  line box. Spatial Text places the Legacy anchor 2.5 pixels below the line top
+  to compensate.
 - **Mixed fonts.** A display whose lines mix fonts has uneven pitch, so force
   every line into one font.
 - **16-fine-pixel rows,** one glyph cell: use Unicode-font lines with

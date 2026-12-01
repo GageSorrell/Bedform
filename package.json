@@ -9,7 +9,9 @@
     "./Package/*",
     "./Package/Deprecated/*",
     "./Script/*",
-    "./Script/Deprecated/*"
+    "./Script/Deprecated/*",
+    "./Website/Landing",
+    "./Website/Blog"
   ],
   "version": "1.0.0",
   "author": {

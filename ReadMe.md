@@ -22,6 +22,8 @@ Use Node 24.19.0, then run `npm install` at the repository root. See [`CLAUDE.md
 
 Root installation runs the local Cinnabar setup CLI through `postinstall`. Use `npm run setup -- --help` for options; see [setup commands and component status](Script/Setup/README.md).
 
+The landing page, documentation, and blog have a scoped install and build workflow. See [web workspace setup](Website/ReadMe.md).
+
 ## License
 
 See [`License.md`](License.md). Packages are MIT-licensed unless their own license file says otherwise.

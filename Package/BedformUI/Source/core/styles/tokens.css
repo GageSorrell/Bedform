@@ -4,9 +4,8 @@
   /* Labels of controls: buttons, tabs, fields, menus. */
   --ore-font-label: "Minecraft Regular", "Noto Sans", "GNU Unifont", sans-serif;
   /* Titles and display text. */
-  --ore-font-display:
-    "Cinnangles Ten", "Minecraft Regular", "Noto Sans", "GNU Unifont",
-    sans-serif;
+  --ore-font-display-fallback: "Minecraft Regular", "Noto Sans", "GNU Unifont", sans-serif;
+  --ore-font-display: var(--ore-font-display-local, var(--ore-font-display-fallback));
   /* Deprecated alias of --ore-font-label, kept for upstream Ore UI styles. */
   --ore-font-body: var(--ore-font-label);
   --ore-font-monospace: "Monocraft", "Cascadia Mono", Consolas, monospace;

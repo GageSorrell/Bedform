@@ -22,7 +22,8 @@ import * as Text from "../../../../Package/Bedform/Source/Spatial/Text.js";
 import type { Dimension, DimensionLocation, Entity } from "@minecraft/server";
 import { Direction, GameMode, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
 import { DynamicProperty, Marker, TickingArea } from "./Keys.mjs";
-import { EntityProperty, FocusProperty, WidgetVisualEntity } from "../../Public/WidgetVisual.js";
+import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin, WidgetVisualEntity }
+    from "../../Public/WidgetVisual.js";
 import { Kind } from "../../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { SimulatedPlayer } from "@minecraft/server-gametest";
 import { WidgetTarget } from "../../Public/WidgetTarget.js";
@@ -298,10 +299,12 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
     const buttonActor = dimension.spawnEntity(WidgetVisualEntity.Button, position);
     const toggle = dimension.spawnEntity(WidgetVisualEntity.Toggle, { ...position,
         x: position.x + 1.5 });
+    const skin = dimension.spawnEntity(WidgetVisualEntity.Skin, { ...position,
+        x: position.x - 1.5 });
     const proxyId = router.Proxy(player.id)?.id;
     try
     {
-        for (const actor of [ buttonActor, toggle ])
+        for (const actor of [ buttonActor, toggle, skin ])
         {
             Check(actor.getProperty(EntityProperty.Ready) === false, "visual actor was visible before initialization");
             actor.setRotation({ x: 0,
@@ -320,7 +323,23 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
             buttonActor.setProperty(FocusProperty.Depth, 0.002);
             buttonActor.setProperty(FocusProperty.Reach, 3);
             toggle.setProperty(EntityProperty.Checked, checked);
+            const writes = [ [ SkinProperty.BorderX, checked ? 0 : 0.0125 ], [ SkinProperty.BorderY, 0.025 ],
+                [ SkinProperty.Normal, checked ? HiddenSkin : WidgetSkin.ScrollGutter.Index ],
+                [ SkinProperty.Hover, WidgetSkin.SliderThumbHover.Index ],
+                [ SkinProperty.Pressed, WidgetSkin.ButtonLightPressed.Index ],
+                [ SkinProperty.Disabled, WidgetSkin.ButtonDisabled.Index ],
+                [ FocusProperty.OffsetX, -1.25 ], [ FocusProperty.OffsetY, 0.5 ], [ FocusProperty.Width, 2 ],
+                [ FocusProperty.Height, 0.5 ], [ FocusProperty.Reach, 64 ], [ FocusProperty.Depth, 0.004 ],
+                [ FocusProperty.Local, checked ] ] as const;
+            for (const [ key, value ] of writes)
+            {
+                skin.setProperty(key, value);
+            }
+
             await Wait(2);
+            Check(writes.every(([ key, value ]) => typeof value === "boolean"
+                ? skin.getProperty(key) === value
+                : Math.abs(Number(skin.getProperty(key)) - value) < 0.00001), "skin actor state failed to synchronize");
             Check(toggle.getProperty(EntityProperty.Checked) === checked &&
                 buttonActor.getProperty(EntityProperty.Pressed) === checked &&
                 buttonActor.getProperty(EntityProperty.Hovered) === !checked &&
@@ -334,7 +353,7 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
                 "visual actor changed analytic targeting or proxy identity");
             const hits = player.getEntitiesFromViewDirection({ maxDistance: 3 });
             Check(hits.some((hit) => hit.entity.id === proxyId) &&
-                !hits.some((hit) => hit.entity.id === buttonActor.id || hit.entity.id === toggle.id),
+                !hits.some((hit) => [ buttonActor.id, toggle.id, skin.id ].includes(hit.entity.id)),
             "visual actor intercepted native proxy targeting");
             Check(Math.hypot(buttonActor.location.x - position.x, buttonActor.location.y - position.y,
                 buttonActor.location.z - position.z) < 0.001, "visual actor drifted");
@@ -344,9 +363,10 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
     {
         buttonActor.remove();
         toggle.remove();
+        skin.remove();
     }
 
-    Check(!buttonActor.isValid && !toggle.isValid, "visual actor cleanup left native actors");
+    Check(!buttonActor.isValid && !toggle.isValid && !skin.isValid, "visual actor cleanup left native actors");
 }
 
 /**

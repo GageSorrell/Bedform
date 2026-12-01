@@ -241,6 +241,19 @@ test("button and tab labels default to Legacy and respect explicit fonts and Uni
         assert.deepEqual(fixture.records.map(({ Value }) => Value).sort(), [
             "1", "Play now", "Play 界", "\u2065Options\u2065", "\u2065Outside\u2065"
         ]);
+        const layout = root.Layout!;
+        const view = layout.Views[0];
+        for (const item of layout.Items)
+        {
+            for (const line of item.Text?.Lines ?? [])
+            {
+                const record = fixture.records.find(({ Value }) => Value === line.Encoded)!;
+                const anchorOffset = line.Font === C.TextFont.Legacy ? 2.5 : 0.5;
+                assert.equal(record.Location.y,
+                    Layout.Project(view, { X: 0,
+                        Y: item.Content.Y + line.Y + anchorOffset }, item.Depth).y);
+            }
+        }
     }
     finally
     {

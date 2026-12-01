@@ -1,0 +1,54 @@
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: var(--ore-color-gray-100);
+  color: var(--ore-color-foreground);
+  font-family: var(--ore-font-prose);
+}
+
+.site-header,
+.site-header nav,
+.site-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.site-header {
+  justify-content: space-between;
+  padding: 1rem clamp(1rem, 5vw, 3rem);
+  border-bottom: 1px solid var(--ore-color-gray-70);
+}
+
+.site-brand,
+h1 {
+  font-family: var(--ore-font-display);
+}
+
+.site-header a {
+  color: inherit;
+}
+
+.site-brand {
+  text-decoration: none;
+}
+
+.site-brand::before {
+  width: 2rem;
+  height: 2rem;
+  background: url("../../Application/Launcher/Host/icons/32x32.png") center / contain no-repeat;
+  content: "";
+}
+
+.site-header a:focus-visible {
+  outline: 2px solid var(--ore-color-focus-ring);
+  outline-offset: 4px;
+}
+
+main {
+  width: min(64rem, 100%);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}

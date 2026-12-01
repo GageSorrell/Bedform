@@ -2,7 +2,8 @@
  * Generates the Bedform logo and the launcher's Tauri icon set: a 9 by 9 bedrock-style noise texture in
  * Bedrock's three greys, overlaid with a centred off-white creeper face drawn on its own 6 by 6 grid, whose
  * pixels are independent of the texture's. Every output is scaled with nearest-neighbour sampling, so
- * texels and face pixels stay crisp at all sizes.
+ * texels and face pixels stay crisp at all sizes. A dark variant, with a lighter texture and a dark face,
+ * is rendered from the same pixels for Windows' dark mode.
  *
  * @module @bedform/application/Tool/Icon
  *
@@ -20,8 +21,17 @@ import { writeFile } from "node:fs/promises";
 const IconDirectory = fileURLToPath(new URL("../Host/icons/", import.meta.url));
 const Resolution = 9;
 
-/** The texture's colours, darkest first, followed by the face's off-white; indices match {@link Texture}. */
-const Palette: ReadonlyArray<string> = Object.freeze([ "#333333", "#575757", "#979797", "#ece8df" ]);
+/**
+ * The logo's colour schemes: each lists the texture's colours, darkest first, followed by the face's colour;
+ * indices match {@link Texture}. `Light` is the logo itself, in Bedrock's greys with an off-white face.
+ * `Dark` is the variant for dark backgrounds: every grey is raised by the same amount, which keeps the gaps
+ * between them, and so the texture's pattern, unchanged, and the face takes a warm near-black that mirrors
+ * the off-white.
+ */
+const Palette = Object.freeze({
+    Light: Object.freeze([ "#333333", "#575757", "#979797", "#ece8df" ]),
+    Dark: Object.freeze([ "#888888", "#acacac", "#ececec", "#23201a" ])
+} as const);
 const FaceColour = 3;
 
 /**
@@ -187,7 +197,13 @@ function chunk(type: string, data: Buffer): Buffer
  * @category Tools
  * @since 1.0.0
  */
-function sample(pixels: ReadonlyArray<number>, size: number, x: number, y: number): ReadonlyArray<number>
+function sample(
+    pixels: ReadonlyArray<number>,
+    palette: ReadonlyArray<string>,
+    size: number,
+    x: number,
+    y: number
+): ReadonlyArray<number>
 {
     const unitX = (x + 0.5) * Resolution * TexelSize / size;
     const unitY = (y + 0.5) * Resolution * TexelSize / size;
@@ -197,16 +213,17 @@ function sample(pixels: ReadonlyArray<number>, size: number, x: number, y: numbe
     );
     const texel = pixels[Math.floor(unitY / TexelSize) * Resolution + Math.floor(unitX / TexelSize)] ?? 0;
 
-    return channels(Palette[face ? FaceColour : texel] ?? "#000000");
+    return channels(palette[face ? FaceColour : texel] ?? "#000000");
 }
 
 /**
- * Encodes the logo as an opaque RGBA PNG of the given size; see {@link sample} for how pixels are chosen.
+ * Encodes the logo in the given palette as an opaque RGBA PNG of the given size; see {@link sample} for how
+ * pixels are chosen.
  *
  * @category Tools
  * @since 1.0.0
  */
-function png(pixels: ReadonlyArray<number>, size: number): Buffer
+function png(pixels: ReadonlyArray<number>, palette: ReadonlyArray<string>, size: number): Buffer
 {
     const stride = size * 4 + 1;
     const raw = Buffer.alloc(stride * size);
@@ -214,7 +231,7 @@ function png(pixels: ReadonlyArray<number>, size: number): Buffer
     {
         for (let x = 0; x < size; ++x)
         {
-            raw.set([ ...sample(pixels, size, x, y), 0xFF ], y * stride + 1 + x * 4);
+            raw.set([ ...sample(pixels, palette, size, x, y), 0xFF ], y * stride + 1 + x * 4);
         }
     }
 
@@ -231,14 +248,14 @@ function png(pixels: ReadonlyArray<number>, size: number): Buffer
 }
 
 /**
- * Builds a Windows ICO file whose frames are PNG images of the given sizes.
+ * Builds a Windows ICO file whose frames are PNG images of the logo in the given palette at {@link IcoSizes}.
  *
  * @category Tools
  * @since 1.0.0
  */
-function ico(pixels: ReadonlyArray<number>): Buffer
+function ico(pixels: ReadonlyArray<number>, palette: ReadonlyArray<string>): Buffer
 {
-    const frames = IcoSizes.map((size: number): Buffer => png(pixels, size));
+    const frames = IcoSizes.map((size: number): Buffer => png(pixels, palette, size));
     const header = Buffer.alloc(6 + 16 * frames.length);
     header.writeUInt16LE(1, 2);
     header.writeUInt16LE(frames.length, 4);
@@ -259,16 +276,16 @@ function ico(pixels: ReadonlyArray<number>): Buffer
 }
 
 /**
- * Builds a macOS ICNS file whose entries are PNG images.
+ * Builds a macOS ICNS file whose entries are PNG images of the logo in the given palette.
  *
  * @category Tools
  * @since 1.0.0
  */
-function icns(pixels: ReadonlyArray<number>): Buffer
+function icns(pixels: ReadonlyArray<number>, palette: ReadonlyArray<string>): Buffer
 {
     const entries = IcnsTypes.map(([ type, size ]: readonly [ string, number ]): Buffer =>
     {
-        const data = png(pixels, size);
+        const data = png(pixels, palette, size);
         const header = Buffer.alloc(8);
         header.write(type, 0, "latin1");
         header.writeUInt32BE(data.length + 8, 4);
@@ -294,13 +311,13 @@ function rectangle(x: number, y: number, width: number, height: number, fill: st
 }
 
 /**
- * Builds the scalable SVG master of the logo in logo units: the texture, then the face over it, merging
- * each row's runs of one colour into a rectangle.
+ * Builds the scalable SVG master of the logo in the given palette, in logo units: the texture, then the
+ * face over it, merging each row's runs of one colour into a rectangle.
  *
  * @category Tools
  * @since 1.0.0
  */
-function svg(pixels: ReadonlyArray<number>): string
+function svg(pixels: ReadonlyArray<number>, palette: ReadonlyArray<string>): string
 {
     const rectangles: Array<string> = [];
     for (let y = 0; y < Resolution; ++y)
@@ -313,7 +330,7 @@ function svg(pixels: ReadonlyArray<number>): string
             {
                 const width = (x - start) * TexelSize;
                 rectangles.push(rectangle(start * TexelSize, y * TexelSize, width, TexelSize,
-                    Palette[colour ?? 0] ?? ""));
+                    palette[colour ?? 0] ?? ""));
                 start = x;
             }
         }
@@ -335,7 +352,7 @@ function svg(pixels: ReadonlyArray<number>): string
             }
 
             rectangles.push(rectangle(FaceOrigin + column * FacePixelSize, FaceOrigin + row * FacePixelSize,
-                (end - column) * FacePixelSize, FacePixelSize, Palette[FaceColour] ?? ""));
+                (end - column) * FacePixelSize, FacePixelSize, palette[FaceColour] ?? ""));
         }
     }
 
@@ -351,14 +368,20 @@ function svg(pixels: ReadonlyArray<number>): string
 }
 
 const Pixels = compose();
+/**
+ * The generated files. `icon-dark.ico` is not part of Tauri's icon set: the host embeds it and shows it in
+ * place of `icon.ico` in the title bar and taskbar while Windows is in dark mode.
+ */
 const Outputs: ReadonlyArray<readonly [ string, Buffer | string ]> = [
-    [ "Source.svg", svg(Pixels) ],
-    [ "32x32.png", png(Pixels, 32) ],
-    [ "128x128.png", png(Pixels, 128) ],
-    [ "128x128@2x.png", png(Pixels, 256) ],
-    [ "icon.png", png(Pixels, 512) ],
-    [ "icon.ico", ico(Pixels) ],
-    [ "icon.icns", icns(Pixels) ]
+    [ "Source.svg", svg(Pixels, Palette.Light) ],
+    [ "SourceDark.svg", svg(Pixels, Palette.Dark) ],
+    [ "32x32.png", png(Pixels, Palette.Light, 32) ],
+    [ "128x128.png", png(Pixels, Palette.Light, 128) ],
+    [ "128x128@2x.png", png(Pixels, Palette.Light, 256) ],
+    [ "icon.png", png(Pixels, Palette.Light, 512) ],
+    [ "icon.ico", ico(Pixels, Palette.Light) ],
+    [ "icon-dark.ico", ico(Pixels, Palette.Dark) ],
+    [ "icon.icns", icns(Pixels, Palette.Light) ]
 ];
 for (const [ name, data ] of Outputs)
 {

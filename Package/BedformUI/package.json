@@ -56,6 +56,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node --import tsx Tool/build-styles.mts",
+    "build:public-site": "tsc -p tsconfig.build.json && node --import tsx Tool/build-styles.mts --public-site",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:tools": "tsc -p tsconfig.tools.json",
     "verify": "npm run typecheck && npm run build && npm run typecheck:tools",
@@ -71,6 +72,7 @@
     "@types/react-dom": "19.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tsx": "4.23.15",
     "typescript": "6.0.3"
   },
   "engines": {

@@ -1,6 +1,7 @@
 /**
  * Flattens the core stylesheets of `@bedform/ui` into `Distribution/styles.css`
- * and copies the fonts and icons it references beside it.
+ * and copies the fonts and icons it references beside it. Public site builds
+ * omit the local Cinnangles Ten font.
  *
  * @module @bedform/ui/Tool/build-styles
  *
@@ -11,13 +12,16 @@
  */
 
 import { existsSync, readdirSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 
 const Root: string = resolve(import.meta.dirname, "..");
 const Core: string = resolve(Root, "Source/core");
 const Styles: string = resolve(Core, "styles");
 const Distribution: string = resolve(Root, "Distribution");
+const PublicSite = process.argv.includes("--public-site");
+const LocalDisplayFont = "cinnangles-ten.ttf";
+const Fonts = resolve(Distribution, "assets/fonts");
 
 /**
  * Lists, in alphabetical order, the core components whose directory holds a
@@ -51,8 +55,11 @@ function RebaseAssets(Css: string): string
         .replaceAll("../../assets/icons/", "./icons/");
 }
 
+const ThemeStyles = PublicSite
+    ? [ "fonts.css", "tokens.css" ]
+    : [ "fonts.css", "fonts-local.css", "tokens.css" ];
 const ThemeCss: Array<string> = await Promise.all(
-    [ "fonts.css", "tokens.css" ].map((File) => readFile(resolve(Styles, File), "utf8"))
+    ThemeStyles.map((File) => readFile(resolve(Styles, File), "utf8"))
 );
 const ComponentCss: Array<string> = await Promise.all(
     [ resolve(Styles, "reset.css") ]
@@ -60,7 +67,7 @@ const ComponentCss: Array<string> = await Promise.all(
         .map((File) => readFile(File, "utf8"))
 );
 
-await mkdir(resolve(Distribution, "assets/fonts"), { recursive: true });
+await mkdir(Fonts, { recursive: true });
 await mkdir(resolve(Distribution, "core"), { recursive: true });
 await writeFile(
     resolve(Distribution, "styles.css"),
@@ -72,7 +79,14 @@ await writeFile(
 // the flattened stylesheet so that applications need not import it themselves.
 await writeFile(resolve(Distribution, "core/styles.css"), "@import \"../styles.css\";\n");
 
-await cp(resolve(Core, "assets/fonts"), resolve(Distribution, "assets/fonts"), { recursive: true });
+if (PublicSite)
+{
+    await rm(resolve(Fonts, LocalDisplayFont), { force: true });
+}
+await cp(resolve(Core, "assets/fonts"), Fonts, {
+    recursive: true,
+    filter: (Path) => !PublicSite || basename(Path) !== LocalDisplayFont
+});
 await cp(resolve(Core, "assets/icons"), resolve(Distribution, "icons"), { recursive: true });
 
 // Declarations have no use for the stylesheet import, and it would fail to

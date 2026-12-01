@@ -347,8 +347,9 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
     // Local hover reaches as far as the Pointer's default 64-block hover range.
     const reach = { ...dimension,
         range: [ 0.0001, 128.5 ] };
+    // BDS also rejects integral range bounds. The server writes borders from zero upward.
     const border = { ...dimension,
-        range: [ 0, 16.5 ] };
+        range: [ -0.5, 16.5 ] };
     const skin = { type: "int",
         range: [ -1, Object.keys(WidgetSkin).length - 1 ],
         default: 0,

@@ -64,6 +64,18 @@ export function ToLegacyGlyphs(text: string): string
 export const BlocksPerLargePixel = 0.0266 as const;
 
 /**
+ * Vertical distance from the layout line top to the native anchor, in layout pixels.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+const LineAnchorOffset = {
+    [TextFont.Legacy]: 2.5,
+    [TextFont.Mojangles]: 0.5,
+    [TextFont.Ten]: 6
+} as const;
+
+/**
  * Native location always includes a dimension, preventing cross-dimension text leakage.
  *
  * @category Model
@@ -251,11 +263,9 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                             keep.add(key);
                             // The client starts the line at the negative of the rounded-down half-width.
                             const anchor = Math.floor(line.PaddedWidth / 2) - line.PrefixWidth;
-                            // Stock fine-font ink sits about 4.5 pixels below its native anchor.
-                            const anchorY = y + (line.Font === TextFont.Mojangles ? 0.5 : 6);
                             const location = { ...Layout.Project(view,
                                 { X: x + anchor,
-                                    Y: anchorY }, item.Depth),
+                                    Y: y + LineAnchorOffset[line.Font] }, item.Depth),
                             dimension };
                             const color = line.Font === TextFont.Ten
                                 ? DefaultTint : Tint(item.Props.Color as Parameters<typeof Tint>[0]);
