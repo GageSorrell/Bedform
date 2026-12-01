@@ -115,7 +115,7 @@ function PracticeControls(): ReactElement
         OnActivate: (event: C.Activation) => activate("Pause", event),
         appearance: "pause" }), Labeled("Quit", { Grow: 1,
         OnActivate: (event: C.Activation) => activate("Quit", event),
-        appearance: "disconnect" }))));
+        appearance: "raised" }))));
 }
 
 /**

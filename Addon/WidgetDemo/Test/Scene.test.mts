@@ -101,7 +101,7 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         ]);
         const practice = layout.Views.find((entry) => entry.Transform.position.z === Practice.Z)!;
         const practiceButtons = buttons.filter((button) => button.ViewId === practice.Id);
-        assert.deepEqual(practiceButtons.map((button) => button.Props.appearance), [ "pause", "disconnect" ]);
+        assert.deepEqual(practiceButtons.map((button) => button.Props.appearance), [ "pause", "raised" ]);
         for (const button of practiceButtons)
         {
             const label = layout.Items.find(({ ParentId, Type }) =>

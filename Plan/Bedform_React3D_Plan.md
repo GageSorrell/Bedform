@@ -74,7 +74,7 @@ The following extends the epic's implementation scope. All listed visual and beh
 ### Button
 
 - `Button` defaults to the appearance of vanilla pause-screen buttons.
-- The reactive prop is named exactly `appearance`, with `"pause"` (default) and `"disconnect"`. `"disconnect"` matches the buttons on the screen shown after the client loses its server connection. Capture both references from the target client during implementation, and record asset provenance.
+- The reactive prop is named exactly `appearance`, with `"pause"` (default) and `"raised"`. `"raised"` matches the buttons on the screen shown after the client loses its server connection. Capture both references from the target client during implementation, and record asset provenance.
 - Both appearances support normal, hovered, pressed and disabled states, the same activation/access contract, and `Text` children. Switching appearance changes styling without losing component identity or active control state. Derive the geometry/texture treatment from the corresponding reference rather than treating the styles as a single color change.
 
 ### Mob

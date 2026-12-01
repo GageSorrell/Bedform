@@ -837,9 +837,9 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
         Height: 16,
         appearance: "pause",
         ...spy.Props }, [ T("Pause") ]);
-    const disconnect = N(Kind.Button, { Width: 32,
+    const raised = N(Kind.Button, { Width: 32,
         Height: 16,
-        appearance: "disconnect",
+        appearance: "raised",
         ...spy.Props }, [ T("Leave") ]);
     const toggle = N(Kind.Toggle, { Width: 32,
         Height: 16,
@@ -856,7 +856,7 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
         ...spy.Props }, [ N(Kind.Panel, { Width: 30,
         Height: 60,
         BackgroundColor: "#303030" }) ]);
-    const source = new Source([ V([ N(Kind.Column, {}, [ pause, disconnect, toggle, slider, scroll ]) ]) ],
+    const source = new Source([ V([ N(Kind.Column, {}, [ pause, raised, toggle, slider, scroll ]) ]) ],
         [ "p" ]);
     const run = Setup([ source ]);
     const p = run.Native.Join("p", source.At(pause));
@@ -870,7 +870,7 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
     };
 
     const first = activate(source.At(pause));
-    const second = activate(source.At(disconnect));
+    const second = activate(source.At(raised));
     assert.deepEqual(first.map((call) => call.Name), [ "activate" ]);
     assert.deepEqual(second.map((call) => call.Name), [ "activate" ],
         "both appearances activate identically");

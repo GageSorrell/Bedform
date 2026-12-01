@@ -432,7 +432,7 @@ export interface ScrollViewProps extends ContainerProps {
  * @since 1.0.0
  */
 export interface ButtonProps extends ContainerProps {
-    readonly appearance?: "pause" | "disconnect";
+    readonly appearance?: "pause" | "raised";
     readonly Disabled?: boolean;
 }
 

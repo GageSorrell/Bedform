@@ -38,7 +38,7 @@ All names below are available as named imports from `bedform/Spatial/Components`
 | `Text`, `Image` | Measured text lines and a leaf that accepts a generated Canvas image descriptor. Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
 | `Slot`, `ItemStack` | An empty slot or one resolved stack. A stack is a leaf with an item ID and optional quantity. Quantities above one generate a bottom-right text count. |
 | `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
-| `Button`, `Toggle`, `Slider` | Button uses the exact prop `appearance="pause"` (default) or `appearance="disconnect"`. Toggle and slider values are controlled. Use `Text` for labels. |
+| `Button`, `Toggle`, `Slider` | Button uses the exact prop `appearance="pause"` (default) or `appearance="raised"`. Toggle and slider values are controlled. Use `Text` for labels. |
 | `Mob` | A leaf with a mob type ID and presentation bounds. The component exposes no imperative ref. An injected backend that spawns world entities must account for their world visibility. Renderer audience leases alone cannot make a native actor private. |
 | `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. A custom `Heading` is a Text element. A divider is a leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. |
 | `Bar` | Controlled `Value` and `Maximum`. Supported `Kind` values are `health`, `hunger`, `experience`, `armor`, `air` and `boss`. The injected surface draws the HUD-style presentation. |

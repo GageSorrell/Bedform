@@ -681,9 +681,9 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         await Until("shared leases", () => shared.Audience.length === 2);
         const sharedButton = shared.Layout?.Items.find((item) => item.Type === Kind.Button);
         Check(sharedButton, "shared button was not laid out");
-        shared.Render(scene("disconnect"));
+        shared.Render(scene("raised"));
         await Until("reactive button appearance", () => shared.Layout?.Items.some((item) =>
-            item.Id === sharedButton.Id && item.Props.appearance === "disconnect") === true);
+            item.Id === sharedButton.Id && item.Props.appearance === "raised") === true);
         Aim(player, shared, sharedButton.Bounds);
         Aim(other, shared, sharedButton.Bounds);
         await Until("two shared pointers", () => pointer.Get(player.id)?.Eligible === true &&
@@ -716,7 +716,7 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         "native held-item start or release did not route through the widget");
         Check(activate.at(-1) === player.id && Number(activate.length) === 2 &&
             player.getComponent("minecraft:inventory")?.container.getItem(0)?.typeId === Bow,
-        "disconnect-style gesture did not activate exactly once or consumed its item");
+        "raised-style gesture did not activate exactly once or consumed its item");
 
         other.disconnect();
         await Until("guest disconnect cleanup", () => shared.Audience.length === 1 && proxies().length === 0 &&

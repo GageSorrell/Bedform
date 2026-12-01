@@ -56,7 +56,7 @@ export function Sample(): ReactElement
                         </C.Row>
                         <C.ScrollView Height={ 70 }
                             scrollbarVisibility="hover"><C.Column>
-                                <C.Panel><C.Button appearance="disconnect">
+                                <C.Panel><C.Button appearance="raised">
                                     <C.Text>Action <C.Text Color="#FF0000">now</C.Text></C.Text>
                                 </C.Button></C.Panel>
                                 <C.Toggle Checked><C.Text>Enabled</C.Text></C.Toggle>
