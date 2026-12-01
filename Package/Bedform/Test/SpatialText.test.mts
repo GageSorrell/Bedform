@@ -23,6 +23,7 @@ import { Estimate, Rasterize } from "../Source/Spatial/Internal/RasterGrid.js";
 import { GlyphWidth, Utf8Bytes } from "../Source/Spatial/Measurement.js";
 import { InternalProp, Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import { Canvas } from "../Source/Spatial/Internal/TextMetrics.generated.js";
+import { GifWriter } from "omggif";
 import Jpeg from "jpeg-js";
 import type { Node } from "../Source/Spatial/Internal/Surface.js";
 import { PNG } from "pngjs";
@@ -1032,8 +1033,9 @@ test("object placeholders downscale local rasters and use a separate octant reso
     });
     const render = () => root.Render(React.createElement(C.View, { Dimension: "test:world",
         Loading }, React.createElement(C.Image, { Source,
+        ObjectFit: "contain",
         Placeholder: { Resolution: 3,
-            SourceResolution: 2 },
+            SourceResolution: 1 },
         Resolution: 8 })));
     const item = () => root.Layout?.Items.find((entry) => entry.Type === Kind.Image);
 
@@ -1042,9 +1044,15 @@ test("object placeholders downscale local rasters and use a separate octant reso
         render();
         await scene.System.Until(() => item()?.Props[InternalProp.Raster] !== undefined);
         const raster = item()!.Props[InternalProp.Raster] as Awaited<ReturnType<typeof Decode>>;
-        assert.deepEqual([ raster.Width, raster.Height ], [ 2, 1 ]);
+        assert.deepEqual([ raster.Width, raster.Height ], [ 1, 1 ]);
         assert.deepEqual([ item()!.Bounds.Width, item()!.Bounds.Height ], [ 8, 4 ]);
         assert.equal(item()!.Props[InternalProp.RasterPreview], 3);
+        const grid = Rasterize(raster, { X: 0,
+            Y: 0,
+            Width: 8,
+            Height: 8 }, { ObjectFit: "contain",
+            Source }, 4)!;
+        assert.deepEqual([ grid.Width, grid.Height, grid.Top ], [ 4, 2, 2 ]);
         ready();
         await scene.System.Until(() => item()!.Props[InternalProp.RasterPreview] === undefined);
         const full = item()!.Props[InternalProp.Raster] as Awaited<ReturnType<typeof Decode>>;
@@ -1073,4 +1081,85 @@ test("server-net images preserve encoded bodies and report HTTP or byte conversi
     assert.deepEqual((await Decode(raw)).Pixels, new Uint8Array(png.data));
     await assert.rejects(Download(url, response("missing", 404)), /HTTP 404/u);
     await assert.rejects(Download(url, response("\uFFFDPNG")), /could not preserve the image bytes/u);
+});
+
+test("runtime Image decodes independent lossy WebP, lossless WebP and AVIF fixtures", async () =>
+{
+    const avif = "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljd" +
+        "AAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAA" +
+        "AiAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAA" +
+        "AAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAA" +
+        "AAAQABBAECgwQAAAAqbWRhdAoKAAAAAZ/59fMAgDIUEADAAAACgAAAAKmObLaqsca2hUA=";
+    const sources = [
+        "data:image/avif;base64," + avif,
+        "data:image/webp;base64,UklGRhwAAABXRUJQVlA4TA8AAAAvD8ADAAcQ9Y/+ByKi/wEA",
+        "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoQABAAAgA0JaACdLoB+" +
+            "AADsAD+8Oj3/yC5YXXI1/8gP+QH/ID/+PIAAAA="
+    ];
+    const before = Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64");
+    const decoded = await Promise.all(sources.map((source) => Decode(source)));
+    for (const raster of decoded)
+    {
+        assert.deepEqual([ raster.Width, raster.Height ], [ 16, 16 ]);
+        assert.ok(raster.Pixels[0] > 250 && raster.Pixels[1] <= 2 && raster.Pixels[2] <= 2);
+        assert.equal(raster.Pixels[3], 255);
+    }
+
+    assert.deepEqual(Object.getOwnPropertyDescriptor(Uint8Array, "fromBase64"), before);
+});
+
+test("animated GIFs composite transparency and disposal before advancing at up to twelve fps", async () =>
+{
+    const bytes = new Uint8Array(4_096);
+    const writer = new GifWriter(bytes, 2, 1, { palette: [ 0, 0xFF_00_00, 0x00_FF_00, 0x00_00_FF ] });
+    writer.addFrame(0, 0, 2, 1, [ 1, 1 ], { delay: 3 });
+    writer.addFrame(0, 0, 2, 1, [ 2, 0 ], { delay: 3,
+        disposal: 3,
+        transparent: 0 });
+    writer.addFrame(1, 0, 1, 1, [ 3 ], { delay: 3,
+        disposal: 2,
+        transparent: 0 });
+    writer.addFrame(0, 0, 1, 1, [ 2 ], { delay: 3 });
+    const animation = (await Decode(bytes.subarray(0, writer.end()))).Animation!;
+    assert.deepEqual(animation.Ends, [ 30, 60, 90, 120 ]);
+    assert.deepEqual(animation.Frames.map((frame) => Array.from(frame)), [
+        [ 255, 0, 0, 255, 255, 0, 0, 255 ],
+        [ 0, 255, 0, 255, 255, 0, 0, 255 ],
+        [ 255, 0, 0, 255, 0, 0, 255, 255 ],
+        [ 0, 255, 0, 255, 0, 0, 0, 0 ]
+    ]);
+
+    const large = new Uint8Array(8_192);
+    const fast = new GifWriter(large, 1, 1, { palette: Array.from({ length: 64 }, (_, i) => i + 1) });
+    for (let frame = 0; frame < 50; frame++)
+    {
+        fast.addFrame(0, 0, 1, 1, [ frame ], { delay: 3 });
+    }
+
+    const raster = await Decode(large.subarray(0, fast.end()));
+    let tick = 0;
+    const fixture = Fixture(undefined, undefined, () => tick);
+    fixture.commit([ N(Kind.Image, { [InternalProp.Raster]: raster,
+        Colors: false,
+        Resolution: 1 }) ]);
+    const primitive = fixture.records[0];
+    let previous = primitive.color.blue;
+    const changes: Array<number> = [];
+    for (tick = 1; tick <= 20; tick++)
+    {
+        fixture.surface.Update();
+        if (primitive.color.blue !== previous)
+        {
+            previous = primitive.color.blue;
+            changes.push(tick);
+        }
+    }
+
+    assert.deepEqual(changes, [ 2, 4, 5, 7, 9, 10, 12, 14, 15, 17, 19, 20 ]);
+    fixture.commit([]);
+    const retired = primitive.color.blue;
+    fixture.surface.Update();
+    assert.equal(primitive.Removed, 1);
+    assert.equal(primitive.color.blue, retired);
+    fixture.surface.Dispose();
 });

@@ -9,12 +9,13 @@
  * @license   MIT
  */
 
-import { CurveCoordinates, CurveSegments, CurveProperty as Prop }
-    from "../../../Package/Bedform/Source/Canvas/Public/Curve.js";
-import type { BezierPoints, Quaternion, Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 import { Angles, Elevate, EndpointWeight, OnArrow, Sample, Tier }
     from "../../../Package/Bedform/Source/Spatial/Internal/CurveGeometry.js";
-import { AddCurveRig } from "../Tool/CurveRig.mts";
+import type { BezierPoints, Quaternion, Vector }
+    from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
+import { CurveCoordinates, CurveSegments, CurveProperty as Prop }
+    from "../../../Package/Bedform/Source/Canvas/Public/Curve.js";
+import { AddCurveRig } from "../Tool/CurveRig.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -23,11 +24,12 @@ const Molang = (await import(import.meta.resolve("molangjs/dist/molang.esm.js"))
 
 const Resource: Record<string, Uint8Array> = {};
 AddCurveRig({}, Resource);
-const Client = JSON.parse(Buffer.from(Resource["entity/curve_rig.entity.json"]).toString())
-    ["minecraft:client_entity"].description;
-const Models = JSON.parse(Buffer.from(Resource["models/entity/curve_rig.geo.json"]).toString())
-    ["minecraft:geometry"];
-const Animations = JSON.parse(Buffer.from(Resource["animations/curve_rig.animation.json"]).toString()).animations;
+const ClientDocument = JSON.parse(Buffer.from(Resource["entity/curve_rig.entity.json"]).toString());
+const Client = ClientDocument["minecraft:client_entity"].description;
+const GeometryDocument = JSON.parse(Buffer.from(Resource["models/entity/curve_rig.geo.json"]).toString());
+const Models = GeometryDocument["minecraft:geometry"];
+const AnimationDocument = JSON.parse(Buffer.from(Resource["animations/curve_rig.animation.json"]).toString());
+const Animations = AnimationDocument.animations;
 
 /**
  * Checks agreement to the tolerance used for the render-frame coordinate calculations.
@@ -44,8 +46,9 @@ test("rig tiers match generated cuboid counts and ease off for settled paths", (
 {
     for (const [ index, n ] of CurveSegments.entries())
     {
-        assert.equal(Models[index].bones.filter((bone: { name: string }) => bone.name.startsWith("segment_")).length,
-            n);
+        const segments = Models[index].bones.filter((bone: { name: string }) =>
+            bone.name.startsWith("segment_"));
+        assert.equal(segments.length, n);
         assert.equal(Object.keys(Animations[`animation.bedform_canvas.chain_${n}`].bones).length, n + 4);
     }
 
@@ -60,6 +63,14 @@ test("rig tiers match generated cuboid counts and ease off for settled paths", (
         Y: 125 }, curve, 8, 2));
     assert.ok(!OnArrow({ X: 25,
         Y: 125 }, curve, 8, 2));
+
+    const short = [ { X: 0,
+        Y: 0 }, { X: 1,
+        Y: 0 }, { X: 0,
+        Y: 1 } ] as const;
+    const candidate = Elevate(short, short[2]);
+    const straight = Elevate([ short[0], short[2] ], short[2]);
+    assert.equal(Tier([ straight, candidate ], false, 2, true), Tier([ candidate ], false, 2, true));
 });
 
 test("animated bones follow changing camera rays with the same synced properties", () =>
@@ -143,8 +154,10 @@ test("animated bones follow changing camera rays with the same synced properties
         const curve = Elevate(points, expected);
         Near(parser.parse(animation.arrow.position[0]), 16 * expected.X);
         Near(parser.parse(animation.arrow.position[1]), -16 * expected.Y);
-        Near(parser.parse(animation.segment_2.position[0]), 8 * (Sample(curve, 2 / 8).X + Sample(curve, 3 / 8).X));
-        Near(parser.parse(animation.segment_2.position[1]), -8 * (Sample(curve, 2 / 8).Y + Sample(curve, 3 / 8).Y));
+        const start = Sample(curve, 2 / 8);
+        const end = Sample(curve, 3 / 8);
+        Near(parser.parse(animation.segment_2.position[0]), 8 * (start.X + end.X));
+        Near(parser.parse(animation.segment_2.position[1]), -8 * (start.Y + end.Y));
         assert.ok(parser.parse(animation.segment_2.scale[0]) > 0);
     }
 });

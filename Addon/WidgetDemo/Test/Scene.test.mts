@@ -91,7 +91,7 @@ test("each spatial component has a titled framed station with examples above the
         });
         await scene.System.Until(() => roots.every((root) => root.Layout) || scene.Errors.length > 0);
         assert.deepEqual(scene.Errors, []);
-        assert.equal(new Set(Showcase.Stations).size, 25);
+        assert.equal(new Set(Showcase.Stations).size, 26);
         let eastLimit = Strip.To.x + 1;
         for (const [ index, name ] of Showcase.Stations.entries())
         {

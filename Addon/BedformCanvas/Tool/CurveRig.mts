@@ -132,7 +132,9 @@ export function AddCurveRig(behavior: Record<string, Uint8Array>, resource: Reco
 
     const json = (files: Record<string, Uint8Array>, name: string, value: object): void =>
         add(files, name, Buffer.from(JSON.stringify(value)));
-    const color = new Set<string>([ Prop.Alpha, Prop.Red, Prop.Green, Prop.Blue, Prop.Weight1, Prop.Weight2 ]);
+    const unit = new Set<string>([
+        Prop.Alpha, Prop.Red, Prop.Green, Prop.Blue, Prop.Weight1, Prop.Weight2
+    ]);
     const properties = Object.fromEntries(Object.values(Prop).map((name: string) =>
         [ name, { client_sync: true,
             ...name === Prop.Drag || name === Prop.Visible
@@ -143,7 +145,7 @@ export function AddCurveRig(behavior: Record<string, Uint8Array>, resource: Reco
                     range: [ 0, CurveSegments.length - 1 ] }
                     : { type: "float",
                         default: 0.000001,
-                        range: color.has(name) ? [ -0.001, 1.001 ]
+                        range: unit.has(name) ? [ -0.001, 1.001 ]
                             : [ -4096.5, 4096.5 ] } } ]));
     for (const identifier of Object.values(CurveEntity))
     {
@@ -217,8 +219,10 @@ export function AddCurveRig(behavior: Record<string, Uint8Array>, resource: Reco
             identifier: CurveEntity.Rig,
             materials: { default: "entity_emissive_alpha" },
             textures: { default: Texture },
-            geometry: Object.fromEntries(names.map((name: string) => [ name, `geometry.bedform_canvas.${name}` ])),
-            animations: Object.fromEntries(names.map((name: string) => [ name, `animation.bedform_canvas.${name}` ])),
+            geometry: Object.fromEntries(names.map((name: string) =>
+                [ name, `geometry.bedform_canvas.${name}` ])),
+            animations: Object.fromEntries(names.map((name: string) =>
+                [ name, `animation.bedform_canvas.${name}` ])),
             scripts: { pre_animation: Pose,
                 animate: names.map((name: string, tier: number) => ({ [name]: `v.tier == ${tier}` })) },
             render_controllers: [ { [Controller]: Property(Prop.Visible) } ]

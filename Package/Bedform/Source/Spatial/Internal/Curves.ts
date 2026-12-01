@@ -162,7 +162,8 @@ function PlanOf(item: Layout.Item, view: Layout.View, end: Point, previous?: Pla
     const margin = Math.max(thickness / 2, arrow * 1.1, showGuides ? Math.max(1.5, thickness * 0.875) : 0);
     const extent = showGuides ? [ ...props.Points.slice(0, -1), end ] : cubic;
     if (!Layout.NativeModelVisible(item) || thickness <= 0 || color.alpha === 0 ||
-        Math.max(Width, Height, margin, ...extent.flatMap((point: Point) => [ point.X, point.Y ])) >
+        Math.max(Width, Height, margin, ...extent.flatMap((point: Point) =>
+            [ Math.abs(point.X), Math.abs(point.Y) ])) >
             MaximumSpan * view.PixelsPerBlock ||
         (item.Clip && extent.some((point: Point) =>
             X + point.X - margin < item.Clip!.X || X + point.X + margin > item.Clip!.X + item.Clip!.Width ||
@@ -319,7 +320,8 @@ function Draw(session: Session, plan: Plan, edit?: Edit): void
         [ Prop.Drag, !!edit ], [ Prop.Green, color.green ], [ Prop.Height, (Y + Height) * scale ],
         [ Prop.MinX, X * scale ], [ Prop.MinY, Y * scale ],
         [ Prop.Reach, plan.Reach ], [ Prop.Red, color.red ], [ Prop.RotateX, rotation.x ],
-        [ Prop.RotateY, rotation.y ], [ Prop.RotateZ, rotation.z ], [ Prop.Thickness, plan.Thickness * scale ],
+        [ Prop.RotateY, rotation.y ], [ Prop.RotateZ, rotation.z ],
+        [ Prop.Thickness, plan.Thickness * scale ],
         [ Prop.Tier, edit?.Tier ?? plan.Tier ], [ Prop.Width, (X + Width) * scale ],
         [ Prop.Weight1, weight1 ], [ Prop.Weight2, weight2 ], [ Prop.Visible, true ]
     ] as const)
@@ -489,10 +491,11 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
                             [ Y, Y + Height ].map((y: number) =>
                                 Geometry.Elevate(plan.Props.Points, { X: x,
                                     Y: y }))) ];
+                        const tier = Geometry.Tier(candidates, plan.Props.Points.length === 2, plan.Thickness,
+                            true);
                         session.Edit = {
                             Plan: plan,
-                            Tier: Math.max(plan.Tier,
-                                Geometry.Tier(candidates, plan.Props.Points.length === 2, plan.Thickness, true))
+                            Tier: Math.max(plan.Tier, tier)
                         };
                     }
                 }
@@ -509,6 +512,22 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
     };
 
     return {
+        Dispose: (): void =>
+        {
+            disposed = true;
+            if (subscribed)
+            {
+                signal!.unsubscribe(onUse);
+            }
+
+            for (const session of sessions.values())
+            {
+                release(session);
+            }
+
+            confirmed.clear();
+            admission.Reset();
+        },
         Update: (layout: Layout.Result | undefined, audience: Iterable<Viewer>): void =>
         {
             if (layout !== current || dirty)
@@ -532,7 +551,8 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
                         confirmed.delete(item.Id);
                     }
 
-                    const plan = PlanOf(item, view, confirmed.get(item.Id)?.Point ?? authored, plans.get(item.Id));
+                    const end = confirmed.get(item.Id)?.Point ?? authored;
+                    const plan = PlanOf(item, view, end, plans.get(item.Id));
                     if (plan)
                     {
                         next.set(item.Id, plan);
@@ -562,10 +582,17 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
                 }
             }
 
-            if (!subscribed && signal && Array.from(plans.values()).some((plan: Plan) => plan.Arrow > 0))
+            const canEdit = signal && Array.from(plans.values()).some((plan: Plan) =>
+                plan.Arrow > 0 && !plan.Props.Disabled);
+            if (canEdit && !subscribed)
             {
                 signal.subscribe(onUse);
                 subscribed = true;
+            }
+            else if (!canEdit && subscribed)
+            {
+                signal!.unsubscribe(onUse);
+                subscribed = false;
             }
 
             const picks = new Map<Session, Target>();
@@ -593,7 +620,7 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
                     session.Edit = undefined;
                 }
 
-                const picked = signal && target(session);
+                const picked = canEdit ? target(session) : undefined;
                 if (picked)
                 {
                     picks.set(session, picked);
@@ -668,22 +695,6 @@ export function Create(world: World, system: System, VariableMap: (new () => Can
                     session.Proxy = undefined;
                 }
             }
-        },
-        Dispose: (): void =>
-        {
-            disposed = true;
-            if (subscribed)
-            {
-                signal!.unsubscribe(onUse);
-            }
-
-            for (const session of sessions.values())
-            {
-                release(session);
-            }
-
-            confirmed.clear();
-            admission.Reset();
         }
     };
 }

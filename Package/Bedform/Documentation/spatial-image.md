@@ -12,20 +12,55 @@ import { Image, View } from "bedform/Spatial/Components";
 </View>
 ```
 
-`Source` accepts PNG, JPEG, or GIF as a `Uint8Array`, `ArrayBuffer`, a Blob
-with an `arrayBuffer()` method, raw base64, or a base64 data URL. Animated GIF
-uses its first frame. APNG uses its default PNG image. The decoder accepts up
-to 8 MiB of encoded data and 4,194,304 source pixels with a 4,096-pixel cap per
-edge.
+`Source` accepts PNG, JPEG, lossy and lossless still WebP, still AVIF, and GIF
+as a `Uint8Array`, `ArrayBuffer`, a Blob with an `arrayBuffer()` method, raw
+base64, or a base64 data URL. APNG uses its default PNG image. The decoder
+accepts up to 8 MiB of encoded data and 4,194,304 source pixels with a
+4,096-pixel cap per edge.
 
 For HTTP(S) sources, pass `http` from `@bedform/server-net` to `View.ImageHttp`
-once. The dedicated server needs its server-net module enabled. The native
-response body is a string. Serve base64 or a base64 data URL to preserve
-arbitrary image bytes, or pass a `Load` override for another transport.
-The override receives the URL and returns one of the encoded source forms
-above. Only pass trusted URLs or use an adapter that applies your origin
-policy. A failed full-image load reaches `OnError` when supplied and the
-nearest React error boundary otherwise.
+once. Enable Beta APIs for the world, declare the native
+`@minecraft/server-net` dependency in the behavior pack, and add it to
+`allowed_modules` in the script module's Bedrock Dedicated Server
+`permissions.json`. [Bedrock Dedicated Server scripting setup](https://learn.microsoft.com/en-us/minecraft/creator/documents/scriptingservers)
+
+Bedrock exposes the response body as a string. On BDS 1.26.60.6, this
+conversion corrupted a raw PNG response. Serve base64 or a base64 data URL
+through server-net to preserve the image bytes. A `Load` override can use
+another transport and return any supported encoded source form. Only pass
+trusted URLs or use an adapter that applies your origin policy.
+[Bedrock HttpResponse reference](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server-net/httpresponse?view=minecraft-bedrock-experimental)
+
+A failed full-image load reaches `OnError` when supplied and the nearest
+React error boundary otherwise.
+
+## Animated GIF and GIFV
+
+GIF playback follows the source's timing, transparency, disposal and loop
+count. Bedform samples the animation up to 12 times per second at the
+normal 20-tick server rate. It skips intermediate frames when the source is
+faster and holds frames that have longer delays. A placeholder uses the
+first frame, and playback starts when the full image takes over. GIFs may
+have up to 512 frames and 64 MiB of decoded frame pixels.
+
+GIFV hosts such as Imgur deliver video. Convert the underlying MP4 or
+WebM payload with `ConvertGifv` on a Node.js host with FFmpeg installed, then
+pass the resulting GIF bytes to `Image`. Imgur's `.gifv` page URL represents
+the player. Provide the underlying video bytes to the converter.
+[Imgur's GIFV format announcement](https://www.globenewswire.com/news-release/2014/10/09/1248483/0/en/Imgur-Reimagines-the-GIF-With-the-Launch-of-Project-GIFV.html)
+
+```ts
+import { ConvertGifv } from "bedform/Spatial/ConvertGifv";
+
+// Run on the Node.js asset or HTTP host.
+const gif = await ConvertGifv(videoBytes);
+const body = Buffer.from(gif).toString("base64");
+```
+
+The converter produces a looping GIF at 12 fps and keeps at most 30 seconds
+at up to 192 pixels per edge. For runtime GIFV links, use `Image.Load` to
+request this base64 response from your conversion host, or pass the converted
+endpoint URL directly as `Source` with `View.ImageHttp`.
 
 ## Progressive previews
 
@@ -54,12 +89,14 @@ immediately. `OnLoad` runs after the full image replaces the preview.
 - `Placeholder="empty"` is the default.
 - `Placeholder="blur"` uses `BlurDataURL` for remote images. Embedded image
   sources can derive a blur preview from the decoded image.
-- `Placeholder="data:image/…"` uses the supplied inline raster as a preview.
+- `Placeholder="data:image/png;base64,..."` uses the supplied inline raster
+  as a preview.
 - `Placeholder={{ Source, SourceResolution: 8, Resolution: 12 }}` can use a
   separate thumbnail source, including a URL, and gives independent control
   over the longest edge of the downscaled source and the rendered octant
   grid. Either resolution option can be omitted. With no preview source,
-  Bedform derives a thumbnail after the full image bytes arrive.
+  Bedform derives a thumbnail after the full image bytes arrive. Downscaling
+  preserves the source aspect ratio for `ObjectFit`.
 
 Supply a small inline thumbnail to show a URL image before its network
 request finishes. Reserve space with `Width` and `Height` or use `Fill`.

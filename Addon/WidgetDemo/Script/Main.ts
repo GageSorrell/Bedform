@@ -213,7 +213,10 @@ function Variables(): MolangVariableMap
 }
 
 const Runtime = Renderer.Start({
-    Native: { MolangVariableMap, TextPrimitive },
+    Native: {
+        MolangVariableMap,
+        TextPrimitive
+    },
     OnError: (failure: Renderer.Failure): void => Report(failure.Phase, failure.Cause),
     Surface: Backend.Combine(
         Backend.Create({

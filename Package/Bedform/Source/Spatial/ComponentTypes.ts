@@ -214,8 +214,8 @@ export type BezierPoints =
  * @category Model
  * @since 1.0.0
  */
-export interface PathProps extends Omit<BoxProps, "BackgroundColor" | "OnActivate" | "OnUseStart" | "OnUseMove" |
-    "OnUseRelease" | "OnCancel"> {
+export interface PathProps extends Omit<BoxProps,
+    "BackgroundColor" | "OnActivate" | "OnUseStart" | "OnUseMove" | "OnUseRelease" | "OnCancel"> {
     readonly Points: BezierPoints;
     readonly Thickness?: number;
     readonly Editing?: boolean;
@@ -300,8 +300,8 @@ export interface Activation {
  * Reactive box layout and ancestor policy inputs. Auto sizes use content; flex growth never shrinks.
  * Higher Layer values paint in front; overlapping equal-layer boxes paint in tree order. RequiredItem
  * restricts this item and its descendants to players holding that item, together with every ancestor's
- * requirement. Any of the interaction callbacks (OnActivate, OnUseStart, OnUseMove, OnUseRelease, OnCancel) make
- * the item an interactive control; Spatial/Interaction routes native input to them.
+ * requirement. Any of the interaction callbacks (OnActivate, OnUseStart, OnUseMove, OnUseRelease,
+ * OnCancel) make the item an interactive control; Spatial/Interaction routes native input to them.
  *
  * @category Model
  * @since 1.0.0
@@ -492,7 +492,8 @@ export interface ImagePlaceholder
 }
 
 /**
- * A generated Canvas descriptor or runtime PNG, JPEG or GIF. Width and Height reserve space.
+ * A generated Canvas descriptor or runtime PNG, JPEG, WebP, AVIF or GIF.
+ * Animated GIF playback is capped at 12 frames per second. Width and Height reserve space.
  * Fill uses the parent's content box. ObjectFit defaults to "fill". Colors defaults to 8.
  * Dither defaults to adaptive diffusion. A number from zero to one fixes its strength.
  * PixelSize is measured in blocks and Resolution counts pixels along the longest image edge.

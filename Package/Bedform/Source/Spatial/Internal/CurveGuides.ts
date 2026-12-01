@@ -41,11 +41,13 @@ export function Build(plane: Layout.View, points: BezierPoints, endpoint: Point,
         Y: 0 }, depth);
     const direction = (X: number, Y: number): Vector =>
     {
-        const point = Layout.Project(plane, { X, Y }, depth);
+        const point = Layout.Project(plane, { X,
+            Y }, depth);
         return { x: (point.x - position.x) / scale,
             y: (point.y - position.y) / scale,
             z: (point.z - position.z) / scale };
     };
+
     const lines = polygon.slice(1).flatMap((end: Point, index: number): Array<Guide> =>
     {
         const start = polygon[index]!;
@@ -62,7 +64,8 @@ export function Build(plane: Layout.View, points: BezierPoints, endpoint: Point,
             Content: Canvas.Flatten(Canvas.Fill({ Height: width,
                 Width: length,
                 X: 0,
-                Y: -width / 2 }, { ...tint, alpha: tint.alpha * 0.45 })),
+                Y: -width / 2 }, { ...tint,
+                alpha: tint.alpha * 0.45 })),
             Pose: { Orientation: { Right: direction(x / length, y / length),
                 Up: direction(y / length, -x / length) },
             Position: Layout.Project(plane, start, depth),
@@ -73,9 +76,11 @@ export function Build(plane: Layout.View, points: BezierPoints, endpoint: Point,
     const squares = polygon.flatMap((point: Point) => Canvas.Flatten(Canvas.Fill({ Height: size,
         Width: size,
         X: point.X - size / 2,
-        Y: point.Y - size / 2 }, { ...tint, alpha: tint.alpha * 0.85 })));
+        Y: point.Y - size / 2 }, { ...tint,
+        alpha: tint.alpha * 0.85 })));
     return [ ...lines, { Content: squares,
-        Pose: { Orientation: { Right: direction(1, 0), Up: direction(0, -1) },
-            Position: position,
-            Scale: scale } } ];
+        Pose: { Orientation: { Right: direction(1, 0),
+            Up: direction(0, -1) },
+        Position: position,
+        Scale: scale } } ];
 }

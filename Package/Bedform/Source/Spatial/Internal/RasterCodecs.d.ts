@@ -14,6 +14,19 @@ declare module "omggif/omggif.js"
     export { GifReader } from "omggif";
 }
 
+declare module "bedform-internal:webp"
+{
+    export function decode(data: Uint8Array): { data: Uint8Array; width: number; height: number };
+    export function parseRiff(data: Uint8Array): Array<{ fourCC: string; data: Uint8Array }>;
+    export function getWebpInfo(chunks: ReturnType<typeof parseRiff>): { width: number; height: number };
+}
+
+declare module "bedform-internal:avif"
+{
+    export function decode(data: Uint8Array): { data: Uint8Array; width: number; height: number };
+    export function getAvifMetadata(data: Uint8Array): { width: number; height: number };
+}
+
 declare module "jpeg-js/lib/decoder.js"
 {
     /**

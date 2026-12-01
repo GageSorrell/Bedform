@@ -1003,27 +1003,50 @@ async function QualifyCurves(dimension: Dimension, player: SimulatedPlayer): Pro
 {
     type Use = (event: PlayerInteractWithEntityBeforeEvent) => void;
     let use: Use | undefined;
-    const input = { subscribe: (listener: Use): void => { use = listener; },
-        unsubscribe: (): void => { use = undefined; } };
+    const input = {
+        subscribe: (listener: Use): void => { use = listener; },
+        unsubscribe: (): void => { use = undefined; }
+    };
     const nativeWorld = { beforeEvents: { playerInteractWithEntity: input },
         getAllPlayers: () => world.getAllPlayers() };
     const errors: Array<Renderer.Failure> = [];
-    const runtime = Renderer.Start({ Native: { MolangVariableMap, TextPrimitive },
+    const runtime = Renderer.Start({
+        Native: {
+            MolangVariableMap,
+            TextPrimitive
+        },
         OnError: (error) => errors.push(error),
-        Surface: { Create: () => ({ Commit: () => {}, Dispose: () => {}, Update: () => {} }) },
+        Surface: { Create: () => ({
+            Commit: () => {},
+            Dispose: () => {},
+            Update: () => {}
+        }) },
         System: system,
-        World: nativeWorld });
+        World: nativeWorld
+    });
     const root = Renderer.CreateRoot(runtime, { Player: player });
     const received: Array<C.LocalPoint> = [];
     player.teleport(Position);
     const eye = player.getHeadLocation();
-    const point = (X: number, Y: number): C.LocalPoint => ({ X, Y });
+    const point = (X: number, Y: number): C.LocalPoint => ({ X,
+        Y });
     try
     {
         root.Render(h(C.View, { Dimension: dimension,
             PixelsPerBlock: 32,
-            Transform: { position: { x: eye.x - 0.75, y: eye.y + 0.5, z: eye.z + 2 },
-                rotation: { x: 0, y: 0, z: 0, w: 1 } },
+            Transform: {
+                position: {
+                    x: eye.x - 0.75,
+                    y: eye.y + 0.5,
+                    z: eye.z + 2
+                },
+                rotation: {
+                    x: 0,
+                    y: 0,
+                    z: 0,
+                    w: 1
+                }
+            },
             Width: 48 },
         h(C.Edge, {
             Height: 40,
@@ -1054,21 +1077,36 @@ async function QualifyCurves(dimension: Dimension, player: SimulatedPlayer): Pro
             "edge's native target does not intersect the player's ray");
         const press = (): void =>
         {
-            const event = { cancel: false, player, target: proxy()! } as PlayerInteractWithEntityBeforeEvent;
+            const event = { cancel: false,
+                player,
+                target: proxy()! } as PlayerInteractWithEntityBeforeEvent;
             use!(event);
             Check(event.cancel, "curve Use was not captured");
         };
+
         press();
         await Until("edge preview armed", () => edge.getProperty(CurveProperty.Drag) === true);
         aim(31, 20);
         await Wait(4);
+        const view = layout.Views[0];
+        const curvePlane = { ...view,
+            Transform: { ...view.Transform,
+                position: Layout.Project(view, item.Bounds, item.Depth) } };
+        const hit = Pointer.Intersect(curvePlane, { Direction: player.getViewDirection(),
+            Origin: player.getHeadLocation() }, true);
+        // SimulatedPlayer.lookAtLocation and getHeadLocation use slightly different eye heights.
+        Check(hit && hit.Point.X > 25 && hit.Point.X < 37 && hit.Point.Y > 14 && hit.Point.Y < 26,
+            `simulated player did not aim inside the requested drag area: ${JSON.stringify(hit?.Point)}`);
         press();
         await Until("edge endpoint confirmed", () => received.length === 1 &&
             edge.getProperty(CurveProperty.Drag) === false);
-        Check(Math.abs(received[0].X - 31) < 0.2 && Math.abs(received[0].Y - 20) < 0.2,
-            "curve input did not commit the aimed endpoint");
+        Check(Math.hypot(received[0].X - hit.Point.X, received[0].Y - hit.Point.Y) < 0.001,
+            `curve input did not commit the captured ray hit: ${JSON.stringify(received[0])}`);
         Check(errors.length === 0, String(errors[0]?.Cause));
-        return { PrivateRig: true, LinearPath: true, NativeTarget: true, ScriptedUseDispatch: true };
+        return { PrivateRig: true,
+            LinearPath: true,
+            NativeTarget: true,
+            ScriptedUseDispatch: true };
     }
     finally
     {

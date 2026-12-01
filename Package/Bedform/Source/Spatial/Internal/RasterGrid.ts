@@ -386,7 +386,8 @@ export function PreviewRaster(raster: Raster, limit: number | undefined, blur: b
         }
     }
 
-    return { Height,
+    return { AspectRatio: raster.AspectRatio ?? raster.Width / raster.Height,
+        Height,
         Pixels,
         Width };
 }
@@ -400,11 +401,12 @@ export function PreviewRaster(raster: Raster, limit: number | undefined, blur: b
 function Fit(raster: Raster, box: Box, mode: ImageProps["ObjectFit"]): [ number, number ]
 {
     const horizontal = box.Width / raster.Width;
-    const vertical = box.Height / raster.Height;
+    const height = raster.AspectRatio === undefined ? raster.Height : raster.Width / raster.AspectRatio;
+    const vertical = box.Height / height;
     const factor = mode === "contain" ? Math.min(horizontal, vertical) :
         mode === "cover" ? Math.max(horizontal, vertical) : undefined;
     return factor === undefined
-        ? [ box.Width, box.Height ] : [ factor * raster.Width, factor * raster.Height ];
+        ? [ box.Width, box.Height ] : [ factor * raster.Width, factor * height ];
 }
 
 /**

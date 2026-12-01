@@ -74,8 +74,9 @@ test("isolated builds pin identities, versions, notices and script configuration
             .map((entry: Dirent) => path.relative(path.join(firstSource, "resource_packs/bedform_canvas"),
                 path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
         assert.deepEqual(Object.keys(rp), [ ...authored, "AssetProvenance.md", "License.txt",
-            "animations/curve_rig.animation.json", "entity/curve_rig.entity.json", "entity/curve_target.entity.json",
-            "models/entity/curve_rig.geo.json", "render_controllers/curve_rig.render_controllers.json",
+            "animations/curve_rig.animation.json", "entity/curve_rig.entity.json",
+            "entity/curve_target.entity.json", "models/entity/curve_rig.geo.json",
+            "render_controllers/curve_rig.render_controllers.json",
             "textures/bedform_canvas/widget/curve_white.png" ].sort());
         assert.ok(Object.keys(rp).includes("font/glyph_E2.png"));
         const identities: Array<string> = [];

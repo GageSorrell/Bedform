@@ -30,7 +30,8 @@ const result = await createDemonstration({
     description: "Bedform spatial widget and text client acceptance world",
     descriptor: "widgets",
     instructions: "Accept the resource packs and browse the framed showcases on the stone strip " +
-        "south of spawn. At Modal, use Reset... to open the counter reset dialog. " +
+        "south of spawn. At Path and Edge, use the arrowhead to move the end of the curve. " +
+        "At Modal, use Reset... to open the counter reset dialog. " +
         "The original demo is north of spawn, with Use test at Z -102.5. Within three blocks, " +
         "aim at either button and press Use with an empty hand. Then equip the supplied bow, hold Use " +
         "on a button, and release while still looking at it. Both routes increment the shared counter " +

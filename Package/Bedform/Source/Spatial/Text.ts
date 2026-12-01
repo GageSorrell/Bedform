@@ -18,6 +18,7 @@ import { InternalProp, Kind } from "./Internal/ComponentKind.js";
 import { Canvas } from "./Internal/TextMetrics.generated.js";
 import type { Raster } from "./Internal/RasterSource.js";
 import type { Rgba } from "../Canvas/Color.js";
+import { SelectFrame } from "./Internal/RasterAnimation.js";
 import { TextFont } from "./ComponentTypes.js";
 import { Tiles } from "./Internal/RasterText.js";
 import type { Viewer } from "./Renderer.js";
@@ -167,6 +168,8 @@ interface ImageState {
     Retry?: number;
     Delay: number;
     Source?: Raster;
+    Started: number;
+    Frame?: number;
     Key?: string;
     Grid?: Grid;
 }
@@ -384,12 +387,20 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                             state = { Changes: [],
                                 Delay: 5,
                                 Preview: preview !== undefined,
-                                Resolution: requested };
+                                Resolution: requested,
+                                Started: now };
                             images.set(item.Id, state);
                         }
 
+                        if (state.Source !== raster)
+                        {
+                            state.Started = now;
+                        }
+
+                        const animation = preview === undefined ? raster.Animation : undefined;
+                        const frame = animation && SelectFrame(animation, state.Started, now);
                         UpdateResolution(state, requested, now);
-                        retryAt = Math.min(retryAt, state.Retry ?? Infinity);
+                        retryAt = Math.min(retryAt, state.Retry ?? Infinity, frame?.NextTick ?? Infinity);
                         const edge = Math.max(item.Content.Width, item.Content.Height) || 1;
                         const normalized = { Height: item.Content.Height / edge,
                             Width: item.Content.Width / edge,
@@ -397,9 +408,12 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                             Y: 0 };
                         const key = JSON.stringify([ normalized.Width, normalized.Height,
                             props.ObjectFit, props.Colors, props.Dither, state.Resolution ]);
-                        if (state.Source !== raster || state.Key !== key)
+                        if (state.Source !== raster || state.Key !== key || state.Frame !== frame?.Index)
                         {
-                            state.Grid = Rasterize(raster, normalized, props, state.Resolution);
+                            const current = animation && frame ? { ...raster,
+                                Pixels: animation.Frames[frame.Index] } : raster;
+                            state.Grid = Rasterize(current, normalized, props, state.Resolution);
+                            state.Frame = frame?.Index;
                             state.Key = key;
                             state.Source = raster;
                         }

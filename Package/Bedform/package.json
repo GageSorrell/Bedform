@@ -309,6 +309,10 @@
       "types": "./Distribution/Spatial/Components.d.ts",
       "import": "./Distribution/Spatial/Components.js"
     },
+    "./Spatial/ConvertGifv": {
+      "types": "./Distribution/Spatial/ConvertGifv.d.ts",
+      "import": "./Distribution/Spatial/ConvertGifv.js"
+    },
     "./Spatial/Form": {
       "types": "./Distribution/Spatial/Form.d.ts",
       "import": "./Distribution/Spatial/Form.js"
@@ -421,6 +425,8 @@
   "dependencies": {
     "@bedform/effect": "1.0.0-alpha.1",
     "@minecraft/core-build-tasks": "5.5.0",
+    "@stacksjs/ts-avif": "0.1.6",
+    "@stacksjs/ts-webp": "0.1.7",
     "@types/react": "19.3.0",
     "esbuild": "0.25.12",
     "fflate": "0.8.2",

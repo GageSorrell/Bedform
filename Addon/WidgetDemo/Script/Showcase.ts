@@ -30,8 +30,8 @@ const Z = Strip.To.z + 1;
  */
 export const Stations = Object.freeze([
     "View", "Panel", "Row", "Column", "Text", "Image", "Slot", "ItemStack", "ScrollView", "Button",
-    "Toggle", "Slider", "Input", "TextArea", "Mob", "Callout", "Divider", "Bar", "InputScope", "Tabs",
-    "TabButton", "FramedPanel", "TitledPanel", "Modal", "ThemeProvider"
+    "Toggle", "Slider", "Path and Edge", "Input", "TextArea", "Mob", "Callout", "Divider", "Bar",
+    "InputScope", "Tabs", "TabButton", "FramedPanel", "TitledPanel", "Modal", "ThemeProvider"
 ] as const);
 
 /**
@@ -136,6 +136,40 @@ function Inventory(): ReactElement
 }
 
 /**
+ * Shows all three curve degrees and a cubic endpoint that can be repositioned with Use.
+ *
+ * @category Constructor
+ * @since 1.0.46
+ */
+function CurveExhibit(): ReactElement
+{
+    const [ endpoint, setEndpoint ] = React.useState<C.LocalPoint>({ X: 129,
+        Y: 25 });
+    return h(Template, { Name: "Path and Edge" },
+        Section("Linear and quadratic paths", h(C.Path, { Color: "#18599C",
+            Height: 12,
+            Points: [ { X: 10,
+                Y: 8 }, { X: 69,
+                Y: 4 } ],
+            Width: 150 }), h(C.Path, { Color: "#18599C",
+            Height: 36,
+            Points: [ { X: 10,
+                Y: 30 }, { X: 67,
+                Y: 5 }, { X: 129,
+                Y: 30 } ],
+            Width: 150 })),
+        Section("Use on the arrowhead", h(C.Edge, { Color: "#9D371D",
+            Height: 58,
+            OnEndpointChange: setEndpoint,
+            Points: [ { X: 12,
+                Y: 41 }, { X: 42,
+                Y: 5 }, { X: 87,
+                Y: 52 }, endpoint ],
+            Thickness: 3,
+            Width: 150 }), Text("Aim, then Use to place")));
+}
+
+/**
  * Demonstrates modal input isolation and the difference between closing and confirming.
  *
  * @category Constructor
@@ -196,6 +230,8 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
     {
         case "Modal":
             return h(ModalExhibit);
+        case "Path and Edge":
+            return h(CurveExhibit);
         case "View":
             return frame(Section("World-space view", Text("64 layout pixels per block")),
                 Section("Local coordinates", h(C.Panel, { Height: 22,

@@ -11,9 +11,9 @@
 
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { AddCurveRig } from "./CurveRig.mjs";
 import type { Dirent } from "node:fs";
 import type { Zippable } from "fflate";
-import { AddCurveRig } from "./CurveRig.mts";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import path from "node:path";

@@ -28,8 +28,8 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
 
 ## What to try
 
-1. Walk onto the stone strip south of spawn and face south. It has 25 showcases
-   from east to west, one per spatial component. Each framed panel names its
+1. Walk onto the stone strip south of spawn and face south. It has 26 showcases
+   from east to west. Each framed panel names its
    component and labels the examples inside. At **FramedPanel**, choose
    **Open modal** to try the dimmed background and the **Confirm** and **Close**
    actions. The **Button** station includes
@@ -45,6 +45,11 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
    The station dims and **Add one** stops responding while the dialog is open.
    **Close** keeps the count. **Reset** sets it to zero and closes the dialog.
    Visitors at the station share the same counter and dialog.
+   Between **Slider** and **Input**, **Path and Edge** shows linear and
+   quadratic paths with particle guides and a cubic edge with an arrowhead.
+   With an empty hand, look at the arrowhead within three blocks and press Use.
+   Move your aim inside the edge's area and press Use again to place the
+   endpoint. Sneak during a drag to cancel it.
 2. Head north to the original demo. The **Use test** panel is at eye level near
    Z −102.5. Walk to its north side and face south. Aim at either button
    with an empty hand and press Use. A successful activation increments the

@@ -457,8 +457,9 @@ function Validate(
         if (
             (node.Type === Kind.ItemStack &&
                 (children.length > 1 || children.some((child: Node) => child.Type !== Kind.StackCount))) ||
-            ([ Kind.Image, Kind.Mob, Kind.Divider, Kind.Path, Kind.Edge ].includes(node.Type as typeof Kind.Image) &&
-                children.length > 0)
+            (children.length > 0 &&
+                ([ Kind.Image, Kind.Mob, Kind.Divider, Kind.Path, Kind.Edge ] as ReadonlyArray<string>)
+                    .includes(node.Type))
         )
         {
             throw new Error("This spatial leaf accepts no children.");

@@ -79,6 +79,42 @@ export function Sample(points: Cubic, t: number): Point
 }
 
 /**
+ * Checks the angle between neighboring nonzero chords of a candidate rig.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function Smooth(points: Cubic, count: number, turning: number): boolean
+{
+    let old = points[0];
+    let lastX = 0;
+    let lastY = 0;
+    let lastLength = 0;
+    for (let i = 1; i <= count; i++)
+    {
+        const next = Sample(points, i / count);
+        const x = next.X - old.X;
+        const y = next.Y - old.Y;
+        const length = Math.hypot(x, y);
+        if (length > 0.00001)
+        {
+            if (lastLength && x * lastX + y * lastY < turning * length * lastLength)
+            {
+                return false;
+            }
+
+            lastX = x;
+            lastY = y;
+            lastLength = length;
+        }
+
+        old = next;
+    }
+
+    return true;
+}
+
+/**
  * Selects the first rig meeting both a chord error bound and a turning-angle limit. Candidate
  * endpoint curves reserve a finer rig before the preview moves. Linear curves always use one bone.
  *
@@ -98,7 +134,6 @@ export function Tier(curves: ReadonlyArray<Cubic>, linear: boolean, thickness: n
         Math.hypot(points[i]!.X - 2 * points[i + 1]!.X + points[i + 2]!.X,
             points[i]!.Y - 2 * points[i + 1]!.Y + points[i + 2]!.Y)))) * 0.75;
     const turning = Math.cos((responsive ? 9 : 22) * Math.PI / 180);
-    const settled = curves[0]!;
     const tier = CurveSegments.findIndex((count: number, index: number) =>
     {
         if (error / (count * count) > tolerance * (previous !== undefined && index < previous ? 0.65 : 1))
@@ -106,32 +141,7 @@ export function Tier(curves: ReadonlyArray<Cubic>, linear: boolean, thickness: n
             return false;
         }
 
-        let old = settled[0];
-        let lastX = 0;
-        let lastY = 0;
-        let lastLength = 0;
-        for (let i = 1; i <= count; i++)
-        {
-            const next = Sample(settled, i / count);
-            const x = next.X - old.X;
-            const y = next.Y - old.Y;
-            const length = Math.hypot(x, y);
-            if (length > 0.00001)
-            {
-                if (lastLength && x * lastX + y * lastY < turning * length * lastLength)
-                {
-                    return false;
-                }
-
-                lastX = x;
-                lastY = y;
-                lastLength = length;
-            }
-
-            old = next;
-        }
-
-        return true;
+        return curves.every((curve: Cubic) => Smooth(curve, count, turning));
     });
     return tier < 0 ? CurveSegments.length - 1 : tier;
 }
