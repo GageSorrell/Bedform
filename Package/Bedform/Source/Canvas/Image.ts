@@ -31,6 +31,20 @@ export interface ImageDescriptor
 }
 
 /**
+ * Recognizes Canvas image descriptors in layout values that may also carry encoded raster data.
+ *
+ * @category Guard
+ * @since 1.0.0
+ */
+export function IsDescriptor(source: unknown): source is ImageDescriptor
+{
+    return typeof source === "object" && source !== null &&
+        "Kind" in source && source.Kind === "image" &&
+        "Width" in source && Number.isFinite(source.Width) &&
+        "Height" in source && Number.isFinite(source.Height);
+}
+
+/**
  * One frame's texel rectangle in a vertical strip. Width and Height retain the source aspect ratio.
  *
  * @category Model

@@ -17,6 +17,7 @@ import * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
 import * as AnchoredTargets from "../Script/AnchoredTargets.ts";
 import * as App from "../Script/App.ts";
 import * as CameraFocus from "../Script/CameraFocus.ts";
+import type * as Components from "../../../Package/Bedform/Source/Spatial/Components.js";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
@@ -90,7 +91,7 @@ test("each spatial component has a titled framed station with examples above the
         });
         await scene.System.Until(() => roots.every((root) => root.Layout) || scene.Errors.length > 0);
         assert.deepEqual(scene.Errors, []);
-        assert.equal(new Set(Showcase.Stations).size, 24);
+        assert.equal(new Set(Showcase.Stations).size, 25);
         let eastLimit = Strip.To.x + 1;
         for (const [ index, name ] of Showcase.Stations.entries())
         {
@@ -155,6 +156,61 @@ test("the framed panel modal paints its backdrop with blending and foreground wi
         z: 0 } });
     assert.equal(projected.filter((quad) => quad.Particle.endsWith(OrientedSuffix)).length, 1);
     assert.ok(projected.at(-1)!.Particle.endsWith(DepthSuffix));
+    assert.deepEqual(scene.Errors, []);
+});
+
+test("the Modal station blocks the counter while open and only resets on confirmation", async (context) =>
+{
+    const scene = new Scene();
+    const runtime = scene.Start(Renderer, { Surface: { ...scene.Factory,
+        CustomHost: false } });
+    context.after(() => runtime.Dispose());
+    const root = Renderer.CreateRoot(runtime, { Audience: () => [],
+        Shared: true });
+    root.Render(React.createElement(Showcase.Exhibit, { Name: "Modal" }));
+
+    const label = (value: string) => root.Layout?.Items.find((item) => item.Text?.Value === value);
+    const target = (value: string) =>
+    {
+        const item = label(value)!;
+        const point = { X: item.Bounds.X + item.Bounds.Width / 2,
+            Y: item.Bounds.Y + item.Bounds.Height / 2 };
+        const region = Pointer.Regions(root.Layout!, item.ViewId, point)[0];
+        return region && Pointer.ControlOf(root.Layout!, region);
+    };
+
+    const activate = (value: string): void =>
+    {
+        const item = target(value);
+        assert.ok(item, `Expected an actionable "${value}" button`);
+        const onActivate = item.Props.OnActivate as (event: Components.Activation) => void;
+        onActivate({ Kind: "activate",
+            TargetId: item.Id,
+            ViewerId: "viewer" });
+    };
+
+    const waitFor = (value: string) => scene.System.Until(() => !!label(value));
+
+    await waitFor("Count: 1");
+    assert.equal(label("Close"), undefined);
+    activate("Add one");
+    await waitFor("Count: 2");
+    activate("Reset...");
+    await waitFor("Close");
+    const background = label("Add one")!;
+    assert.equal(background.ModalBlocked, true);
+    assert.ok(root.Layout!.Items.some((item) => item.ModalBackdrop));
+
+    activate("Close");
+    await scene.System.Until(() => !label("Close"));
+    assert.ok(label("Count: 2"));
+    assert.ok(target("Add one"));
+
+    activate("Reset...");
+    await waitFor("Reset");
+    activate("Reset");
+    await waitFor("Count: 0");
+    assert.equal(label("Close"), undefined);
     assert.deepEqual(scene.Errors, []);
 });
 

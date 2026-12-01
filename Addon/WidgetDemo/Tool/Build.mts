@@ -13,7 +13,7 @@
 /* eslint-disable sort-keys */
 
 import * as Beam from "../Script/Beam.ts";
-import { BeamEntity, EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
+import { BeamEntity, ChickenPreview, EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
 import { DepthSuffix, OrientedSuffix, Rectangle } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";

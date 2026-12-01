@@ -31,7 +31,7 @@ const Z = Strip.To.z + 1;
 export const Stations = Object.freeze([
     "View", "Panel", "Row", "Column", "Text", "Image", "Slot", "ItemStack", "ScrollView", "Button",
     "Toggle", "Slider", "Input", "TextArea", "Mob", "Callout", "Divider", "Bar", "InputScope", "Tabs",
-    "TabButton", "FramedPanel", "TitledPanel", "ThemeProvider"
+    "TabButton", "FramedPanel", "TitledPanel", "Modal", "ThemeProvider"
 ] as const);
 
 /**
@@ -136,6 +136,35 @@ function Inventory(): ReactElement
 }
 
 /**
+ * Demonstrates modal input isolation and the difference between closing and confirming.
+ *
+ * @category Constructor
+ * @since 1.0.45
+ */
+function ModalExhibit(): ReactElement
+{
+    const modal = React.useRef<C.ModalHandle>(null);
+    const [ count, setCount ] = React.useState(1);
+    return h(Template, { Name: "Modal" },
+        Section("Shared counter", Text(`Count: ${count}`),
+            h(C.Row, { Gap: 4 },
+                Button("Add one", { OnActivate: () => setCount((current: number) => current + 1) }),
+                Button("Reset...", { OnActivate: () => modal.current?.Open() }))),
+        h(C.Modal, {
+            Action: {
+                Label: "Reset",
+                OnActivate: (): void =>
+                {
+                    setCount(0);
+                    modal.current?.Close();
+                }
+            },
+            Title: "Reset counter?",
+            ref: modal
+        }, Text("Set the count to zero?")));
+}
+
+/**
  * A mounted station with shared interactive state for visitors standing at the same exhibit.
  *
  * @category Constructor
@@ -165,6 +194,8 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
 
     switch (Name)
     {
+        case "Modal":
+            return h(ModalExhibit);
         case "View":
             return frame(Section("World-space view", Text("64 layout pixels per block")),
                 Section("Local coordinates", h(C.Panel, { Height: 22,

@@ -18,10 +18,14 @@ import * as Mode from "../Source/Spatial/ThemeMode.js";
 import * as React from "../Source/Spatial/React/index.js";
 import * as Renderer from "../Source/Spatial/Renderer.js";
 import * as Text from "../Source/Spatial/Text.js";
+import { Decode, Download } from "../Source/Spatial/Internal/RasterSource.js";
+import { Estimate, Rasterize } from "../Source/Spatial/Internal/RasterGrid.js";
 import { GlyphWidth, Utf8Bytes } from "../Source/Spatial/Measurement.js";
+import { InternalProp, Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import { Canvas } from "../Source/Spatial/Internal/TextMetrics.generated.js";
-import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
+import Jpeg from "jpeg-js";
 import type { Node } from "../Source/Spatial/Internal/Surface.js";
+import { PNG } from "pngjs";
 import { Prepare } from "../Source/Spatial/Internal/TextLines.js";
 import { Scene } from "./SpatialRuntimeHarness.mjs";
 import assert from "node:assert/strict";
@@ -798,4 +802,275 @@ test("reactive themes, explicit colors, nested contexts and roots update the nat
     assert.ok(fixture.records.every((entry) => entry.Removed === 1));
     assert.equal(cleanups, 1);
     assert.equal(scene.System.Timers.size, 0);
+});
+
+test("runtime raster formats, palette controls and automatic physical resolution", async () =>
+{
+    const png = new PNG({ width: 8,
+        height: 4 });
+    for (let index = 0; index < 32; index++)
+    {
+        png.data.set([ index * 8, (index % 2) * 255, 23, 255 ], index * 4);
+    }
+
+    const bytes = PNG.sync.write(png);
+    const dataUrl = "data:image/png;base64," + bytes.toString("base64");
+    const raster = await Decode(dataUrl);
+    assert.deepEqual(raster.Pixels, new Uint8Array(png.data));
+    assert.deepEqual(await Decode(new Blob([ bytes ])), raster);
+    assert.deepEqual(await Decode(bytes.toString("base64").replace(/=+$/u, "")), raster);
+
+    const jpeg = await Decode(Jpeg.encode({ data: png.data,
+        width: 8,
+        height: 4 }, 100).data);
+    assert.deepEqual([ jpeg.Width, jpeg.Height, jpeg.Pixels.length ], [ 8, 4, 128 ]);
+    const gif = await Decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+    assert.deepEqual([ gif.Width, gif.Height, gif.Pixels[3] ], [ 1, 1, 0 ]);
+    await assert.rejects(Decode(bytes.subarray(0, bytes.length - 5)), /Truncated PNG/u);
+
+    const box = { X: 0,
+        Y: 0,
+        Width: 128,
+        Height: 64 };
+    const exact = Rasterize(raster, box, { Source: bytes,
+        Colors: false }, 8)!;
+    const indexed = Rasterize(raster, box, { Source: bytes }, 8)!;
+    assert.deepEqual([ exact.Width, exact.Height ], [ 8, 4 ]);
+    assert.equal(new Set(exact.Colors).size, 32);
+    assert.ok(new Set(indexed.Colors).size <= 8);
+    assert.deepEqual(Rasterize(raster, box, { Source: bytes,
+        Dither: false }, 8),
+    Rasterize(raster, box, { Source: bytes,
+        Dither: 0 }, 8));
+    assert.equal(Estimate(raster, box, { Source: bytes,
+        PixelSize: 0.25 }, 32, 1), 16);
+    assert.equal(Estimate(raster, box, { Source: bytes,
+        Resolution: 13 }, 32, 1), 13);
+    assert.ok(Estimate(raster, box, { Source: bytes }, 128, 1) >
+        Estimate(raster, box, { Source: bytes }, 128, 16));
+    assert.ok(Estimate(raster, box, { Source: bytes }, 256, 1) >
+        Estimate(raster, box, { Source: bytes }, 512, 1));
+});
+
+test("runtime Image loads through React, fills its parent and owns private colored tiles", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const png = new PNG({ width: 2,
+        height: 1 });
+    png.data.set([ 77, 77, 77, 255, 255, 0, 0, 255 ]);
+    const bytes = PNG.sync.write(png);
+    const url = "https://example.invalid/test.png";
+    const fetched: Array<string> = [];
+    const load = async (source: string): Promise<Uint8Array> =>
+    {
+        fetched.push(source);
+        return bytes;
+    };
+
+    try
+    {
+        root.Render(React.createElement(C.View, { Dimension: "test:world",
+            Width: 40,
+            Height: 40 },
+        React.createElement(C.Image, { Source: url,
+            Load: load,
+            Fill: true,
+            ObjectFit: "contain",
+            Resolution: 2,
+            Colors: false })));
+        await scene.System.Until(() => fixture.records.length === 2);
+        assert.deepEqual(fetched, [ url ]);
+        assert.equal(root.Layout!.Items.find((item) => item.Type === Kind.Image)!.Content.Height, 40);
+        const octant = String.fromCodePoint(Canvas.OctantBase + 1);
+        assert.ok(fixture.records.some((entry) => entry.Value === octant));
+        assert.ok(fixture.records.some((entry) => entry.Value.includes("█") && entry.color.red === 1));
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+
+    assert.ok(fixture.records.every((entry) => entry.Removed === 1));
+    assert.deepEqual(scene.Errors, []);
+});
+
+test("resolution changes coalesce in a rolling ten-tick window and resume with the newest request", () =>
+{
+    let tick = 0;
+    const fixture = Fixture(undefined, undefined, () => tick);
+    const pixels = new Uint8Array(8 * 8 * 4).fill(255);
+    const raster = { Width: 8,
+        Height: 8,
+        Pixels: pixels };
+    const image = N(Kind.Image);
+    const commit = (Resolution: number) => fixture.commit([ { ...image,
+        Props: { [InternalProp.Raster]: raster,
+            Width: 64,
+            Height: 64,
+            Resolution,
+            Colors: false } } ]);
+    const scale = () => fixture.records.find((entry) => !entry.Removed)!.scale;
+    commit(2);
+    const first = scale();
+    tick++;
+    commit(4);
+    assert.notEqual(scale(), first);
+    const second = scale();
+    tick++;
+    commit(6);
+    assert.notEqual(scale(), second);
+    const third = scale();
+    tick++;
+    commit(8);
+    assert.equal(scale(), third);
+    tick = 12;
+    fixture.surface.Update();
+    assert.equal(scale(), third);
+    tick = 13;
+    fixture.surface.Update();
+    assert.equal(scale(), second / 2);
+    fixture.surface.Dispose();
+});
+
+test("a URL Image shows an inline blur before HTTP settles and through View loading", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const thumb = new PNG({ width: 1,
+        height: 1 });
+    thumb.data.set([ 255, 0, 0, 255 ]);
+    const preview = `data:image/png;base64,${PNG.sync.write(thumb).toString("base64")}` as const;
+    const body = new PNG({ width: 4,
+        height: 2 });
+    for (let index = 0; index < body.data.length; index += 4)
+    {
+        body.data.set([ 0, 0, 255, 255 ], index);
+    }
+
+    const url = "https://example.invalid/image";
+    const requests: Array<string> = [];
+    let respond!: (response: C.ImageHttpResponse) => void;
+    const request = new Promise<C.ImageHttpResponse>((resolve) =>
+    {
+        respond = resolve;
+    });
+    const http: C.ImageHttp = { get: (source) =>
+    {
+        requests.push(source);
+        return request;
+    } };
+    let loaded = 0;
+    const onLoad = (): void =>
+    {
+        loaded++;
+    };
+
+    const render = (Loading: boolean) => root.Render(React.createElement(C.View, { Dimension: "test:world",
+        ImageHttp: http,
+        Loading }, React.createElement(C.Image, { Source: url,
+        Width: 32,
+        Height: 16,
+        Placeholder: "blur",
+        BlurDataURL: preview,
+        OnLoad: onLoad,
+        Resolution: 2 })));
+    const item = () => root.Layout!.Items.find((entry) => entry.Type === Kind.Image)!;
+
+    try
+    {
+        render(true);
+        await scene.System.Until(() =>
+            fixture.records.some((entry) => !entry.Removed && entry.color.red === 1));
+        assert.deepEqual(requests, [ url ]);
+        assert.equal(item().Props[InternalProp.RasterPreview], 12);
+        assert.equal(loaded, 0);
+
+        respond({ status: 200,
+            body: PNG.sync.write(body).toString("base64") });
+        await scene.System.Until(() => item().Bounds.Width === 32 &&
+            (item().Props[InternalProp.RasterIntrinsic] as Awaited<ReturnType<typeof Decode>>).Width === 4);
+        assert.equal(loaded, 0);
+        assert.equal(item().Props[InternalProp.RasterPreview], 12);
+        assert.ok(fixture.records.filter((entry) => !entry.Removed).every((entry) => entry.color.red === 1));
+
+        render(false);
+        await scene.System.Until(() => loaded === 1 &&
+            fixture.records.some((entry) => !entry.Removed && entry.color.blue === 1));
+        assert.equal(item().Props[InternalProp.RasterPreview], undefined);
+        assert.deepEqual(requests, [ url ]);
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+
+    assert.deepEqual(scene.Errors, []);
+});
+
+test("object placeholders downscale local rasters and use a separate octant resolution", async () =>
+{
+    const fixture = Fixture();
+    const scene = new Scene();
+    scene.Players = [ fixture.viewer ];
+    const runtime = scene.Start(Renderer, { Surface: fixture.factory });
+    const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
+    const png = new PNG({ width: 8,
+        height: 4 });
+    png.data.fill(255);
+    const Source = PNG.sync.write(png);
+    let ready!: () => void;
+    const Loading = new Promise<void>((resolve) =>
+    {
+        ready = resolve;
+    });
+    const render = () => root.Render(React.createElement(C.View, { Dimension: "test:world",
+        Loading }, React.createElement(C.Image, { Source,
+        Placeholder: { Resolution: 3,
+            SourceResolution: 2 },
+        Resolution: 8 })));
+    const item = () => root.Layout?.Items.find((entry) => entry.Type === Kind.Image);
+
+    try
+    {
+        render();
+        await scene.System.Until(() => item()?.Props[InternalProp.Raster] !== undefined);
+        const raster = item()!.Props[InternalProp.Raster] as Awaited<ReturnType<typeof Decode>>;
+        assert.deepEqual([ raster.Width, raster.Height ], [ 2, 1 ]);
+        assert.deepEqual([ item()!.Bounds.Width, item()!.Bounds.Height ], [ 8, 4 ]);
+        assert.equal(item()!.Props[InternalProp.RasterPreview], 3);
+        ready();
+        await scene.System.Until(() => item()!.Props[InternalProp.RasterPreview] === undefined);
+        const full = item()!.Props[InternalProp.Raster] as Awaited<ReturnType<typeof Decode>>;
+        assert.deepEqual([ full.Width, full.Height ], [ 8, 4 ]);
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+
+    assert.deepEqual(scene.Errors, []);
+});
+
+test("server-net images preserve encoded bodies and report HTTP or byte conversion failures", async () =>
+{
+    const png = new PNG({ width: 1,
+        height: 1 });
+    png.data.set([ 12, 34, 56, 255 ]);
+    const bytes = PNG.sync.write(png);
+    const url = "https://example.invalid/thumbnail";
+    const response = (body: string, status: number = 200): C.ImageHttp => ({ get: async () => ({ body,
+        status }) });
+    const encoded = await Download(url, response("data:image/png;base64," + bytes.toString("base64") + "\n"));
+    const raw = await Download(url, response(bytes.toString("latin1")));
+    assert.deepEqual((await Decode(encoded)).Pixels, new Uint8Array(png.data));
+    assert.deepEqual((await Decode(raw)).Pixels, new Uint8Array(png.data));
+    await assert.rejects(Download(url, response("missing", 404)), /HTTP 404/u);
+    await assert.rejects(Download(url, response("\uFFFDPNG")), /could not preserve the image bytes/u);
 });

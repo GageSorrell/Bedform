@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import type { Zippable } from "fflate";
+import { AddCurveRig } from "./CurveRig.mts";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import path from "node:path";
@@ -137,6 +138,7 @@ export async function Build(outputDirectory: string = path.join(Root, "dist"),
     const resource = await Collect(path.join(source, "resource_packs/bedform_canvas"));
     Validate(await readFile(path.join(source, "package.json"), "utf8"),
         behavior["manifest.json"], resource["manifest.json"]);
+    AddCurveRig(behavior, resource);
     const compiled = await build({ absWorkingDir: source,
         alias: {
             "bedform/Canvas/Image": path.join(Root, "../../Package/Bedform/Source/Canvas/Image.ts"),

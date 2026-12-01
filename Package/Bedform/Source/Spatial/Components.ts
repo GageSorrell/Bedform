@@ -15,12 +15,14 @@ import { Metrics as BarMetrics, DefaultBarKind } from "./BarArt.js";
 import { CheckProps, NumberOf, PoseOf, TextStyleOf } from "./Internal/ComponentRules.js";
 import { DefaultFrameVariant, FrameArtOf, FrameMinimum, FrameVariants, IsFrameVariant }
     from "../Canvas/Frame.js";
+import { type ImageDescriptor, IsDescriptor } from "../Canvas/Image.js";
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
+import type { Raster, RasterInput } from "./Internal/RasterSource.js";
 import type { Activation } from "./ComponentTypes.js";
 import { Core } from "./Internal/React/Core.js";
 import type { FrameVariant } from "../Canvas/Frame.js";
-import type { ImageDescriptor } from "../Canvas/Image.js";
 import { LinePitch } from "./Internal/TextLines.js";
+import { PreviewRaster } from "./Internal/RasterGrid.js";
 import type { ReactElement } from "./React/index.js";
 import { TextFont } from "./ComponentTypes.js";
 import type { TextStyle } from "./Internal/ComponentRules.js";
@@ -201,6 +203,20 @@ export const TabButtonSize = Object.freeze({
     subtle: Object.freeze({ Height: 15,
         Width: 15 } as const)
 } as const);
+
+/**
+ * Image transport and readiness for the nearest spatial view.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface ImagePage
+{
+    readonly ImageHttp?: Props.ImageHttp;
+    readonly Loading?: boolean;
+}
+
+const ImagePageContext = Core.createContext<ImagePage>({});
 const ThemeContext = Core.createContext<Props.ThemeTokens>(Theme.Dark);
 const TextContext = Core.createContext<TextStyle | undefined>(undefined);
 const TextFontContext = Core.createContext<TextStyle["Font"]>(TextFont.Mojangles);
@@ -348,17 +364,17 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 
     if (type === Kind.Image)
     {
-        const source = input.Source as {
-            Width?: number;
-            Height?: number;
-        };
-        if (!source || !Number.isFinite(source.Width) || !Number.isFinite(source.Height))
+        const source = input.Source;
+        if (IsDescriptor(source))
         {
-            throw new Error("Image requires a generated image descriptor.");
+            props.Width ??= source.Width;
+            props.Height ??= source.Height;
         }
 
-        props.Width ??= source.Width;
-        props.Height ??= source.Height;
+        if (input.Fill)
+        {
+            props.Position = "absolute";
+        }
     }
 
     if (type === Kind.Divider)
@@ -454,7 +470,8 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 
     CheckProps(type, props);
     if (
-        [ Kind.ItemStack, Kind.Mob, Kind.Divider, Kind.Image ].includes(type as typeof Kind.ItemStack) &&
+        [ Kind.ItemStack, Kind.Mob, Kind.Divider, Kind.Image, Kind.Path, Kind.Edge ]
+            .includes(type as typeof Kind.ItemStack) &&
         Core.Children.count(input.children as never) !== 0
     )
     {
@@ -607,7 +624,37 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
  */
 export function View(props: Props.ViewProps): ReactElement
 {
-    return useElement(Kind.View, props as unknown as Readonly<Record<string, unknown>>);
+    const { ImageHttp, Loading, ...view } = props;
+    const [ settled, setSettled ] = Core.useState<PromiseLike<unknown> | undefined>(undefined);
+    const waiting = typeof Loading === "boolean" ? undefined : Loading;
+    Core.useEffect((): (() => void) | undefined =>
+    {
+        if (!waiting)
+        {
+            return undefined;
+        }
+
+        let active = true;
+        const settle = (): void =>
+        {
+            if (active)
+            {
+                setSettled(waiting);
+            }
+        };
+
+        void Promise.resolve(waiting).then(settle, settle);
+        return (): void =>
+        {
+            active = false;
+        };
+    }, [ waiting ]);
+    const pending = Loading === true || waiting !== undefined && waiting !== settled;
+    const context = Core.useMemo((): ImagePage =>
+        ({ ImageHttp,
+            Loading: pending }), [ ImageHttp, pending ]);
+    return Core.createElement(ImagePageContext.Provider, { value: context },
+        useElement(Kind.View, view as unknown as Readonly<Record<string, unknown>>));
 }
 
 /**
@@ -646,6 +693,8 @@ export function Column(props: Props.ContainerProps): ReactElement
 /**
  * Places a label and optional subtitle above a spatial control, with validation feedback below it.
  *
+ * @throws { Error } When children is absent or is not a single React element.
+ *
  * @category Constructor
  * @since 1.0.0
  */
@@ -653,6 +702,11 @@ export function Field(props: Props.FieldProps): ReactElement
 {
     const { Label, Message, Status = "idle", Subtitle, children, ...box } = props;
     const { Callout: colors } = Core.useContext(ThemeContext);
+    if (!Core.isValidElement(children))
+    {
+        throw new Error("Field requires one child element.");
+    }
+
     const statuses = {
         error: [ "Error", colors.Caution ],
         success: [ "Success", colors.Tip ],
@@ -660,16 +714,19 @@ export function Field(props: Props.FieldProps): ReactElement
     } as const;
     const [ label, color ] = Status === "idle" ? [ undefined, undefined ] : statuses[Status];
 
-    return Core.createElement(Column, { Align: "stretch",
-        Gap: 2,
-        ...box },
+    return Core.createElement(
+        Column,
+        { Align: "stretch",
+            Gap: 2,
+            ...box },
         Core.createElement(Text, { children: Label }),
         Subtitle == null ? null : Core.createElement(Text, { children: Subtitle }),
         children,
         label === undefined && Message == null ? null : Core.createElement(Text, {
             ...(color === undefined ? {} : { Color: color }),
             children: Message == null ? label : label === undefined ? Message : [ label, " — ", Message ]
-        }));
+        })
+    );
 }
 
 /**
@@ -684,14 +741,171 @@ export function Text(props: Props.TextProps): ReactElement
 }
 
 /**
- * Creates a leaf image descriptor.
+ * A decoded source or load error associated with its original request.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface ImageLoad {
+    readonly Source: RasterInput;
+    readonly Load: Props.ImageProps["Load"];
+    readonly Http: Props.ImageHttp | undefined;
+    readonly Raster?: Raster;
+    readonly Error?: Error;
+}
+
+/**
+ * Loads a raster after commit and ignores results from obsolete image requests.
+ *
+ * @category Loading
+ * @since 1.0.0
+ */
+function useImageRaster(
+    source: RasterInput | undefined, load: Props.ImageProps["Load"], http: Props.ImageHttp | undefined
+): ImageLoad | undefined
+{
+    const [ state, setState ] = Core.useState<ImageLoad | undefined>(undefined);
+    Core.useEffect((): (() => void) | undefined =>
+    {
+        if (source === undefined)
+        {
+            return undefined;
+        }
+
+        let active = true;
+        const read = async (): Promise<Raster> =>
+        {
+            const { Decode, Download } = await import("./Internal/RasterSource.js");
+            if (typeof source === "string" && /^https?:[/][/]/iu.test(source))
+            {
+                if (load)
+                {
+                    return Decode(await load(source));
+                }
+
+                if (!http)
+                {
+                    throw new Error("An HTTP(S) Image source requires View.ImageHttp or Image.Load.");
+                }
+
+                return Decode(await Download(source, http));
+            }
+
+            return Decode(source);
+        };
+
+        void read().then((raster: Raster): void =>
+        {
+            if (active)
+            {
+                setState({ Http: http,
+                    Load: load,
+                    Raster: raster,
+                    Source: source });
+            }
+        }, (cause: unknown): void =>
+        {
+            if (active)
+            {
+                setState({ Error: cause instanceof Error ? cause : new Error(String(cause)),
+                    Http: http,
+                    Load: load,
+                    Source: source });
+            }
+        });
+        return (): void =>
+        {
+            active = false;
+        };
+    }, [ source, load, http ]);
+
+    return state && state.Source === source && state.Load === load && state.Http === http ? state : undefined;
+}
+
+/**
+ * Creates a spatial image from a compiled asset or runtime raster data, with an optional preview.
+ *
+ * @throws { RangeError } If the fit, palette, dithering or resolution settings are invalid.
+ * @throws { Error } If a raster fails to load and no OnError handler is present.
  *
  * @category Constructor
  * @since 1.0.0
  */
 export function Image(props: Props.ImageProps): ReactElement
 {
-    return useElement(Kind.Image, props as unknown as Readonly<Record<string, unknown>>);
+    const { Source, Load, OnError, OnLoad, Colors, Dither, ObjectFit, PixelSize, Resolution,
+        Placeholder, BlurDataURL } = props;
+    const page = Core.useContext(ImagePageContext);
+    const http = Load ? undefined : page.ImageHttp;
+    const descriptor = IsDescriptor(Source);
+    const options = typeof Placeholder === "object" ? Placeholder : undefined;
+    const blur = Placeholder === "blur";
+    const thumbnail = blur ? BlurDataURL : typeof Placeholder === "string" &&
+        Placeholder.startsWith("data:image/") ? Placeholder : options?.Source;
+    const preview = !descriptor && Placeholder !== undefined && Placeholder !== "empty";
+    const full = useImageRaster(descriptor ? undefined : Source, Load, http);
+    const pending = preview && !full?.Error && (page.Loading === true || !full?.Raster);
+    const small = useImageRaster(pending && thumbnail !== Source ? thumbnail : undefined, Load, http);
+    const previewSource = pending ? small?.Raster ?? full?.Raster : undefined;
+    const limit = options?.SourceResolution ?? (blur ? 8 : undefined);
+    const cells = options?.Resolution ?? (blur ? 12 : 8);
+    if (blur && !BlurDataURL && typeof Source === "string" && /^https?:[/][/]/iu.test(Source))
+    {
+        throw new Error("An HTTP(S) Image with Placeholder=\"blur\" requires BlurDataURL.");
+    }
+
+    if (blur && BlurDataURL !== undefined && !BlurDataURL.startsWith("data:image/"))
+    {
+        throw new Error("Image.BlurDataURL must be a raster image data URL.");
+    }
+
+    if ((Colors !== undefined && Colors !== false &&
+        (!Number.isInteger(Colors) || Colors < 1 || Colors > 256)) ||
+        (typeof Dither === "number" && (!Number.isFinite(Dither) || Dither < 0 || Dither > 1)) ||
+        (ObjectFit !== undefined && ![ "contain", "cover", "fill" ].includes(ObjectFit)) ||
+        (Resolution !== undefined && (!Number.isInteger(Resolution) || Resolution < 1 || Resolution > 64)) ||
+        (PixelSize !== undefined &&
+            (!Number.isFinite(PixelSize) || PixelSize <= 0 || Resolution !== undefined)) ||
+        (!Number.isInteger(cells) || cells < 1 || cells > 64) ||
+        (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 4_096)))
+    {
+        throw new RangeError("Invalid Image fit, palette, dithering or resolution.");
+    }
+
+    const raster = Core.useMemo(
+        (): Raster | undefined => previewSource ? PreviewRaster(previewSource, limit, blur) : undefined,
+        [ previewSource, limit, blur ]
+    );
+    const error = full?.Error;
+    const loaded = !pending ? full?.Raster : undefined;
+    const notifiedError = Core.useRef<Error | undefined>(undefined);
+    const notifiedLoad = Core.useRef<Raster | undefined>(undefined);
+    Core.useEffect((): void =>
+    {
+        if (OnError && error && notifiedError.current !== error)
+        {
+            notifiedError.current = error;
+            OnError(error);
+        }
+    }, [ error, OnError ]);
+    Core.useEffect((): void =>
+    {
+        if (OnLoad && loaded && notifiedLoad.current !== loaded)
+        {
+            notifiedLoad.current = loaded;
+            OnLoad();
+        }
+    }, [ loaded, OnLoad ]);
+
+    if (!OnError && error)
+    {
+        throw error;
+    }
+
+    return useElement(Kind.Image, { ...props,
+        [InternalProp.Raster]: pending ? raster : loaded,
+        [InternalProp.RasterIntrinsic]: full?.Raster ?? previewSource,
+        [InternalProp.RasterPreview]: pending ? cells : undefined });
 }
 
 /**
@@ -1020,6 +1234,28 @@ export function Callout(props: Props.CalloutProps): ReactElement
 export function Divider(props: Props.DividerProps): ReactElement
 {
     return useElement(Kind.Divider, props as unknown as Readonly<Record<string, unknown>>);
+}
+
+/**
+ * Renders a linear, quadratic or cubic Bézier stroke in a spatial View.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Path(props: Props.PathProps): ReactElement
+{
+    return useElement(Kind.Path, { ...props });
+}
+
+/**
+ * Renders a Bézier connection with finer tessellation and an optional editable endpoint handle.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Edge(props: Props.EdgeProps): ReactElement
+{
+    return useElement(Kind.Edge, { ...props });
 }
 
 /**

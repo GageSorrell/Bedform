@@ -261,6 +261,7 @@ const Controls: ReadonlySet<string> = new Set<string>([
 const Callbacks: ReadonlyArray<string> = Object.freeze([
     "OnActivate",
     "OnUseStart",
+    "OnUseMove",
     "OnUseRelease",
     "OnCancel"
 ]);
@@ -428,7 +429,7 @@ function EndOf(layout: Layout.Result, item: Layout.Item): number
 
 /**
  * Checks whether a committed item is an interactive control: a Button, Toggle, Slider, TabButton, Input
- * or TextArea, or any item with an OnActivate, OnUseStart, OnUseRelease or OnCancel callback.
+ * or TextArea, or any item with an OnActivate, OnUseStart, OnUseMove, OnUseRelease or OnCancel callback.
  * ScrollView tracks are interactive regions of their own.
  *
  * @category Predicate
@@ -449,6 +450,11 @@ export function Interactive(item: Layout.Item): boolean
  */
 export function Painted(item: Layout.Item): boolean
 {
+    if (item.Type === Kind.Path || item.Type === Kind.Edge)
+    {
+        return false;
+    }
+
     return !Containers.has(item.Type) || item.Props.BackgroundColor !== undefined || Interactive(item);
 }
 

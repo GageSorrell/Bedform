@@ -58,6 +58,14 @@ export * as Renderer from "./Renderer.js";
 export * as Navigation from "./Navigation.js";
 
 /**
+ * Minecraft-styled nodes, ports and connections for a spatial graph editor.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as NodeEditor from "./NodeEditor.js";
+
+/**
  * Typed spatial component and theme foundations.
  *
  * @category Constructor

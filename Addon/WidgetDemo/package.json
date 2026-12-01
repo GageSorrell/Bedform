@@ -1,6 +1,6 @@
 {
   "name": "@sorrell/widget-demo",
-  "version": "1.0.44",
+  "version": "1.0.45",
   "description": "Self-contained demonstration server for Bedform spatial React widgets, pointer lines and access control.",
   "private": true,
   "type": "module",

@@ -21,7 +21,8 @@ import * as Pointer from "../../../../Package/Bedform/Source/Spatial/Pointer.js"
 import * as Renderer from "../../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Text from "../../../../Package/Bedform/Source/Spatial/Text.js";
 import { BlockTypes, Direction, GameMode, HudElement, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
-import type { Dimension, DimensionLocation, Entity } from "@minecraft/server";
+import { CurveEntity, CurveProperty } from "../../../../Package/Bedform/Source/Canvas/Public/Curve.js";
+import type { Dimension, DimensionLocation, Entity, PlayerInteractWithEntityBeforeEvent } from "@minecraft/server";
 import { DynamicProperty, FixtureItem, Marker, TickingArea } from "./Keys.mjs";
 import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, SliderMode, SliderProperty, WidgetSkin,
     WidgetVisualEntity }
@@ -993,6 +994,91 @@ async function QualifyInventory(dimension: Dimension, player: SimulatedPlayer): 
 }
 
 /**
+ * Exercises native curve actors and routes scripted Use captures through the private widget.
+ *
+ * @category Testing
+ * @since 1.0.25
+ */
+async function QualifyCurves(dimension: Dimension, player: SimulatedPlayer): Promise<unknown>
+{
+    type Use = (event: PlayerInteractWithEntityBeforeEvent) => void;
+    let use: Use | undefined;
+    const input = { subscribe: (listener: Use): void => { use = listener; },
+        unsubscribe: (): void => { use = undefined; } };
+    const nativeWorld = { beforeEvents: { playerInteractWithEntity: input },
+        getAllPlayers: () => world.getAllPlayers() };
+    const errors: Array<Renderer.Failure> = [];
+    const runtime = Renderer.Start({ Native: { MolangVariableMap, TextPrimitive },
+        OnError: (error) => errors.push(error),
+        Surface: { Create: () => ({ Commit: () => {}, Dispose: () => {}, Update: () => {} }) },
+        System: system,
+        World: nativeWorld });
+    const root = Renderer.CreateRoot(runtime, { Player: player });
+    const received: Array<C.LocalPoint> = [];
+    player.teleport(Position);
+    const eye = player.getHeadLocation();
+    const point = (X: number, Y: number): C.LocalPoint => ({ X, Y });
+    try
+    {
+        root.Render(h(C.View, { Dimension: dimension,
+            PixelsPerBlock: 32,
+            Transform: { position: { x: eye.x - 0.75, y: eye.y + 0.5, z: eye.z + 2 },
+                rotation: { x: 0, y: 0, z: 0, w: 1 } },
+            Width: 48 },
+        h(C.Edge, {
+            Height: 40,
+            OnEndpointChange: (value) => received.push(value),
+            Points: [ point(2, 35), point(11, 1), point(27, 40), point(43, 9) ],
+            Thickness: 2,
+            Width: 48
+        }),
+        h(C.Path, { Points: [ point(2, 2), point(32, 2) ] })));
+        const rigs = (): Array<Entity> => dimension.getEntities({ type: CurveEntity.Rig });
+        await Until("native curve rigs and synchronized properties", () => rigs().length === 2 &&
+            rigs().some((rig) => Number(rig.getProperty(CurveProperty.Arrow)) > 0.1) &&
+            rigs().some((rig) => rig.getProperty(CurveProperty.Arrow) === 0));
+        const edge = rigs().find((rig) => Number(rig.getProperty(CurveProperty.Arrow)) > 0);
+        Check(edge && Number(edge.getProperty(CurveProperty.Tier)) > 0 &&
+            edge.getProperty(CurveProperty.Visible) === false,
+        `edge's rig tier or private default is invalid: ${edge?.getProperty(CurveProperty.Tier)}, ${edge?.getProperty(CurveProperty.Visible)}`);
+        Check(rigs().some((rig) => rig.getProperty(CurveProperty.Arrow) === 0 &&
+            rig.getProperty(CurveProperty.Tier) === 0), "linear Path did not select the one-bone arrowless rig");
+        const layout = root.Layout!;
+        const item = layout.Items.find((value) => value.Type === Kind.Edge)!;
+        const aim = (x: number, y: number): void => player.lookAtLocation(Layout.Project(layout.Views[0],
+            point(item.Bounds.X + x, item.Bounds.Y + y), item.Depth));
+        const proxy = (): Entity | undefined => dimension.getEntities({ type: CurveEntity.Target })[0];
+        aim(43, 9);
+        await Until("arrow native target", () => !!proxy());
+        Check(player.getEntitiesFromViewDirection({ maxDistance: 3 }).some((hit) => hit.entity.id === proxy()?.id),
+            "edge's native target does not intersect the player's ray");
+        const press = (): void =>
+        {
+            const event = { cancel: false, player, target: proxy()! } as PlayerInteractWithEntityBeforeEvent;
+            use!(event);
+            Check(event.cancel, "curve Use was not captured");
+        };
+        press();
+        await Until("edge preview armed", () => edge.getProperty(CurveProperty.Drag) === true);
+        aim(31, 20);
+        await Wait(4);
+        press();
+        await Until("edge endpoint confirmed", () => received.length === 1 &&
+            edge.getProperty(CurveProperty.Drag) === false);
+        Check(Math.abs(received[0].X - 31) < 0.2 && Math.abs(received[0].Y - 20) < 0.2,
+            "curve input did not commit the aimed endpoint");
+        Check(errors.length === 0, String(errors[0]?.Cause));
+        return { PrivateRig: true, LinearPath: true, NativeTarget: true, ScriptedUseDispatch: true };
+    }
+    finally
+    {
+        await runtime.Dispose();
+        Check(!use && dimension.getEntities({ type: CurveEntity.Rig }).length === 0 &&
+            dimension.getEntities({ type: CurveEntity.Target }).length === 0, "curve lease left native resources");
+    }
+}
+
+/**
  * Runs the first process or validates a stale proxy after reopening the saved world.
  *
  * @category Testing
@@ -1016,6 +1102,7 @@ async function Run(): Promise<void>
         const input = await Observe(dimension, player);
         const stationary = await QualifyStationaryTargets(dimension, player);
         const inventory = await QualifyInventory(dimension, player);
+        const curves = await QualifyCurves(dimension, player);
         const stale = dimension.spawnEntity(Interaction.ProxyType, Position);
         const holder = dimension.spawnEntity(InventoryAsset.Holder, Position);
         holder.runCommand(`replaceitem entity @s slot.weapon.mainhand 0 ${Stick} 1`);
@@ -1029,6 +1116,7 @@ async function Run(): Promise<void>
         await Wait(10);
         Check(stale.isValid && visual.isValid && holder.isValid, "restart sentinel vanished before save");
         console.warn(`${Marker.Evidence} ${JSON.stringify({ Input: input,
+            Curves: curves,
             Inventory: inventory,
             StationaryTargets: stationary,
             SavedProxy: stale.id,

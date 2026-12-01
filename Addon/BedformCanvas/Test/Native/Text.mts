@@ -15,8 +15,11 @@
 import * as Layout from "bedform/Spatial/Layout";
 import * as Text from "bedform/Spatial/Text";
 import type { Dimension, DimensionLocation, Player } from "@minecraft/server";
-import { LegacyGlyph, ParticleSpawnOf, ParticleVariable, TenGlyph } from "../../Public/Glyph.js";
+import { InternalProp, Kind } from "../../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
+import { LegacyGlyph, ParticleSpawnOf, ParticleVariable, PatternGlyph, TenGlyph }
+    from "../../Public/Glyph.js";
 import { MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
+import { Decode } from "../../../../Package/Bedform/Source/Spatial/Internal/RasterSource.js";
 import type { SurfaceNode } from "bedform/Spatial/Renderer";
 
 /**
@@ -172,13 +175,19 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         const bytes = commit("界".repeat(100));
         check(bytes.Items.find((item) => item.Text)!.Text!.Lines.every((line) =>
             line.Encoded.length > 0), "byte-wrapped lines missing");
+        surface.Commit({ Revision: 2,
+            Nodes: [] });
         commit("ordinary", false, null);
         check(Math.abs(records.at(-1)!.color!.red - 0x4D / 255) < 0.0001, "native default dark gray");
+        surface.Commit({ Revision: 2,
+            Nodes: [] });
         commit("§rreset", false, "#19A7D380");
         check(Math.abs(records.at(-1)!.color!.alpha - 0x80 / 255) < 0.0001, "native explicit alpha");
         const mixed = commit("aa\n界", false, null, Text.TextFont.Legacy);
         check(mixed.Items.find((entry) => entry.Text)!.Text!.Lines.map((line) => line.Font).join(",") ===
             "Legacy,Mojangles", "mixed Legacy and Mojangles line fonts");
+        surface.Commit({ Revision: 2,
+            Nodes: [] });
         const ten = commit("§caA界", false, "#19A7D380", Text.TextFont.Ten);
         const mapped = String.fromCodePoint(TenGlyph(0x41)!);
         check(records.at(-1)!.text === mapped.repeat(2) + "界", "Ten stand-ins and inline fallback");
@@ -189,6 +198,35 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
         check(clipped.Items.filter((item) => item.Text).every((item) =>
             item.Text!.Lines.every((line) => !Layout.TextLineVisible(item, line))), "clipping admission");
         check(removed === records.length, "clipped text remained registered");
+
+        const raster = await Decode("data:image/png;base64," +
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4AWP09fX9" +
+            "v2nzZgYAEaUEAHTfbzMAAAAASUVORK5CYII=");
+        const imageView: SurfaceNode = { Id: 20,
+            Type: Kind.View,
+            Hidden: false,
+            Props: { Dimension: dimension.id },
+            Children: [ { Id: 21,
+                Type: Kind.Image,
+                Hidden: false,
+                Children: [],
+                Props: { [InternalProp.Raster]: raster,
+                    Resolution: 2,
+                    Colors: false } } ] };
+        const imageStart = records.length;
+        surface.Commit({ Revision: 2,
+            Nodes: [ imageView ],
+            Layout: Layout.Compute([ imageView ]) });
+        const imageTiles = records.slice(imageStart);
+        const octant = String.fromCodePoint(PatternGlyph("Octant", 1));
+        check(imageTiles.length === 2 && imageTiles[0].text === octant &&
+            imageTiles[1].text === "\u2065█\u2065" &&
+            imageTiles[1].color?.red === 1 && imageTiles[1].color.green === 0 &&
+            imageTiles.every((tile) => tile.visibleTo[0]?.id === player.id &&
+                tile.depthTest && tile.dimension.id === dimension.id), "raster glyphs and private colors");
+        surface.Commit({ Revision: 3,
+            Nodes: [] });
+        check(removed === records.length, "removed image remained registered");
 
         const glyph = LegacyGlyph(0x1_FB_00)!;
         const rgb = { red: 0.123,
@@ -235,6 +273,7 @@ export async function QualifyText(dimension: Dimension, player: Player): Promise
             PrivateAudience: true,
             ByteWrapped: true,
             StaticResendTicks: 5,
+            RasterTextPrimitives: imageTiles.length,
             Clipping: "Partially clipped lines omitted; no native scissor",
             ClientAppearance: false };
     }

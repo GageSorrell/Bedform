@@ -35,7 +35,7 @@ All names below are available as named imports from `bedform/Spatial/Components`
 | Components | Committed contract |
 | --- | --- |
 | `View`, `Panel`, `Row`, `Column`, `InputScope` | World-space views, flow containers and inherited input policies. |
-| `Text`, `Image` | Measured text lines and a leaf that accepts a generated Canvas image descriptor. Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
+| `Text`, `Image` | Measured text lines and a leaf for generated Canvas descriptors or [runtime raster images](spatial-image.md). Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
 | `Slot`, `ItemStack` | An empty slot or one resolved stack. A stack is a leaf with an item ID and optional quantity. Quantities above one generate a bottom-right text count. |
 | `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
 | `Button`, `Toggle`, `Slider` | Button accepts reactive `appearance="pause"` (default) or `appearance="raised"`. Pause is 28 layout pixels high with container or content width. Raised follows the disconnect screen's 128 × 26 template. Explicit dimensions take precedence. Set `hoverColor="light-blue"` on an opaque gray pause button for a blue face and white label on hover. Set `variant="purple"` for the Realms palette and a white label. Toggle and slider values are controlled. Use `Text` for labels. |
@@ -133,8 +133,8 @@ with nearer overrides. [Access control](spatial-access.md) applies the policies.
 
 ## Spatial forms
 
-`Field` works with any spatial control. It can display status supplied by the
-caller or obtained through `useField`. Import the hooks from
+`Field` takes one child element, such as an `Input` or `Toggle`. It can display
+status supplied by the caller or obtained through `useField`. Import the hooks from
 `bedform/Spatial/Form` or use `Spatial.Form`.
 
 ```tsx
@@ -181,8 +181,9 @@ provides the Button's `OnActivate` and `Disabled` props and the save callback
 receives the activation as its second argument. For programmatic submission,
 call `await form.Submit()`. The promise resolves to `success`, `invalid`, `error`
 or `busy`, and `SubmitError` exposes a thrown validation or save error. Edits or
-resets during a pending save leave its submitted snapshot intact. Each mounted
-form owns its state, so a shared spatial root shares that form's values.
+resets during a pending save leave its submitted snapshot intact. Its result
+still resolves to the caller, while the edited form returns to `idle`. Each
+mounted form owns its state, so a shared spatial root shares that form's values.
 
 ## Text and child contracts
 

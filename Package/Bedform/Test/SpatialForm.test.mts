@@ -157,8 +157,12 @@ test("Field lays out labels and feedback while preserving committed controls", a
 test("Submission deduplicates pending requests and allows retry after failure", async () =>
 {
     let calls = 0;
-    const pending = Promise.withResolvers<void>();
-    const fixture = await Fixture(() => ++calls === 1 ? pending.promise : undefined);
+    let reject!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, rejectPromise) =>
+    {
+        reject = rejectPromise;
+    });
+    const fixture = await Fixture(() => ++calls === 1 ? pending : undefined);
     const { root, runtime, scene } = fixture;
     try
     {
@@ -168,7 +172,7 @@ test("Submission deduplicates pending requests and allows retry after failure", 
         await scene.System.Until(() => fixture.State.SubmitStatus === "submitting");
         assert.equal(root.Layout!.Items.find((item) => item.Type === Kind.Button)!.Props.Disabled, true);
         const error = new Error("Save failed");
-        pending.reject(error);
+        reject(error);
         assert.equal(await attempted, "error");
         await scene.System.Until(() => fixture.State.SubmitStatus === "error");
         assert.equal(fixture.State.SubmitError, error);
@@ -184,13 +188,42 @@ test("Submission deduplicates pending requests and allows retry after failure", 
     }
 });
 
+test("Field rejects multiple direct children passed by untyped callers", async () =>
+{
+    const scene = new Scene();
+    scene.Players = [ Viewer ];
+    const runtime = scene.Start(Renderer, { Surface: { ...scene.Factory,
+        CustomHost: false } });
+    const root = Renderer.CreateRoot(runtime, { Player: Viewer });
+    try
+    {
+        const inputs = [ React.createElement(C.Input, { Value: "one" }),
+            React.createElement(C.Input, { Value: "two" }) ];
+        root.Render(React.createElement(C.View, { Dimension: "test:world" },
+            React.createElement(C.Field, { Label: "Name",
+                children: inputs as unknown as C.FieldProps["children"] })));
+        await scene.System.Until(() => scene.Errors.some((error) =>
+            String(error.Cause).includes("Field requires one child element.")
+        ));
+        assert.ok(!root.Layout?.Items.some((item) => item.Type === Kind.Input));
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+});
+
 test("Reset clears feedback and preserves an in-flight submission's original values", async () =>
 {
-    const pending = Promise.withResolvers<void>();
+    let resolve!: () => void;
+    const pending = new Promise<void>((resolvePromise) =>
+    {
+        resolve = resolvePromise;
+    });
     const submitted: Array<unknown> = [];
     const fixture = await Fixture(async (values) =>
     {
-        await pending.promise;
+        await pending;
         submitted.push(values);
     });
     const { runtime, scene } = fixture;
@@ -200,7 +233,7 @@ test("Reset clears feedback and preserves an in-flight submission's original val
         const attempted = fixture.State.Submit();
         fixture.State.Reset();
         assert.equal(await fixture.State.Submit(), "busy");
-        pending.resolve();
+        resolve();
         assert.equal(await attempted, "success");
         await scene.System.Until(() => fixture.State.SubmitStatus === "idle");
         assert.deepEqual(submitted, [ { Name: "Alex",

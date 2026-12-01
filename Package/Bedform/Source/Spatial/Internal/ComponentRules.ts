@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import type { Fallback, Pose, TextProps } from "../ComponentTypes.js";
+import type { Fallback, LocalPoint, Pose, TextProps } from "../ComponentTypes.js";
 import { Defaults as SurfaceDefaults, Tint } from "../../Canvas/Surface.js";
 import { Metrics as BarMetrics } from "../BarArt.js";
 import { DefaultPixelsPerBlock } from "../ComponentTypes.js";
@@ -190,6 +190,7 @@ export function TextStyleOf(
             "OnActivate",
             "OnUseStart",
             "OnUseRelease",
+            "OnUseMove",
             "OnCancel"
         ])
         {
@@ -218,6 +219,39 @@ export function TextStyleOf(
  */
 export function CheckProps(type: string, props: Readonly<Record<string, unknown>>): void
 {
+    if (type === Kind.Path || type === Kind.Edge)
+    {
+        const points = props.Points as ReadonlyArray<LocalPoint> | undefined;
+        if (!Array.isArray(points) || points.length < 2 || points.length > 4)
+        {
+            throw new TypeError("Path and Edge require two, three or four Bézier points.");
+        }
+
+        for (const point of points)
+        {
+            NumberOf(point?.X, "Point.X");
+            NumberOf(point?.Y, "Point.Y");
+        }
+
+        for (const key of [ "Editing", "ShowControlPoints", "Arrow" ])
+        {
+            if (props[key] !== undefined && typeof props[key] !== "boolean")
+            {
+                throw new TypeError(`Invalid ${key}.`);
+            }
+        }
+
+        if (props.ArrowSize !== undefined)
+        {
+            NumberOf(props.ArrowSize, "ArrowSize");
+        }
+
+        if (props.OnEndpointChange !== undefined && typeof props.OnEndpointChange !== "function")
+        {
+            throw new TypeError("Invalid OnEndpointChange callback.");
+        }
+    }
+
     for (const key of [
         "Width",
         "Height",
@@ -321,6 +355,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         "OnActivate",
         "OnUseStart",
         "OnUseRelease",
+        "OnUseMove",
         "OnCancel",
         "OnChange",
         "OnScroll",
@@ -588,7 +623,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
 
     if (
         type === Kind.Divider &&
-        [ "OnActivate", "OnUseStart", "OnUseRelease", "OnCancel" ].some(
+        [ "OnActivate", "OnUseStart", "OnUseMove", "OnUseRelease", "OnCancel" ].some(
             (key: string) => props[key] !== undefined
         )
     )
@@ -727,7 +762,7 @@ export function ChildContext(parent: Context, type: string): Context
         }
 
         if (
-            [ Kind.ItemStack, Kind.Mob, Kind.Divider, Kind.Image ].includes(
+            [ Kind.ItemStack, Kind.Mob, Kind.Divider, Kind.Image, Kind.Path, Kind.Edge ].includes(
                 nearest as typeof Kind.ItemStack
             ) && type !== Kind.StackCount
         )

@@ -66,14 +66,17 @@ test("isolated builds pin identities, versions, notices and script configuration
             .map((entry: Dirent) => path.relative(path.join(firstSource, "behavior_packs/bedform_canvas"),
                 path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
         assert.deepEqual(Object.keys(bp), [ ...authoredBehavior, "AssetProvenance.md", "License.txt",
-            "scripts/main.js" ].sort());
+            "entities/curve_rig.json", "entities/curve_target.json", "scripts/main.js" ].sort());
         // Every authored or generated resource file is packed, plus the two generated notices.
         const authored = (await readdir(path.join(firstSource, "resource_packs/bedform_canvas"),
             { recursive: true,
                 withFileTypes: true })).filter((entry: Dirent) => entry.isFile())
             .map((entry: Dirent) => path.relative(path.join(firstSource, "resource_packs/bedform_canvas"),
                 path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
-        assert.deepEqual(Object.keys(rp), [ ...authored, "AssetProvenance.md", "License.txt" ].sort());
+        assert.deepEqual(Object.keys(rp), [ ...authored, "AssetProvenance.md", "License.txt",
+            "animations/curve_rig.animation.json", "entity/curve_rig.entity.json", "entity/curve_target.entity.json",
+            "models/entity/curve_rig.geo.json", "render_controllers/curve_rig.render_controllers.json",
+            "textures/bedform_canvas/widget/curve_white.png" ].sort());
         assert.ok(Object.keys(rp).includes("font/glyph_E2.png"));
         const identities: Array<string> = [];
         for (const [ files, kind, types ] of [ [ bp, "behavior_packs", [ "data", "script" ] ],

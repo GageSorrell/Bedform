@@ -9,6 +9,7 @@
  * @license   MIT
  */
 
+import * as Curves from "./Internal/Curves.js";
 import * as Layout from "./Layout.js";
 import type * as Surface from "./Internal/Surface.js";
 import type { Container, HostNode } from "./Internal/HostConfig.js";
@@ -16,6 +17,7 @@ import { EngineReactConsole, InstallReactHost } from "./Internal/React/Host.js";
 import { Configuration as HostConfiguration, Snapshot } from "./Internal/HostConfig.js";
 import type { ReactHost, ReactHostSystem } from "./Internal/React/Host.js";
 import { ManagedHost } from "./Internal/ManagedHost.js";
+import type { Variables } from "../Canvas/Surface.js";
 import { Clock as ModalClock } from "./Internal/ModalDim.js";
 import { Clock as MotionClock } from "./Internal/PageMotion.js";
 import type { ReactNode } from "./React/index.js";
@@ -80,6 +82,7 @@ export interface System extends ReactHostSystem {
  */
 export interface NativeConstructors {
     readonly TextPrimitive: abstract new (...arguments_: Array<never>) => object;
+    readonly MolangVariableMap?: new () => Variables;
     readonly [name: string]: unknown;
 }
 
@@ -496,6 +499,7 @@ class Application
     private readonly Leases: Map<string, Lease> = new Map();
     private readonly Motion: MotionClock = new MotionClock();
     private readonly ModalDim: ModalClock = new ModalClock();
+    private CurvePresentation: Curves.Presentation | undefined;
     private Frame: Surface.Frame = Object.freeze({
         Nodes: Object.freeze([]),
         Revision: 0
@@ -771,6 +775,7 @@ class Application
 
             if (!this.Frame.Nodes.length)
             {
+                this.CurvePresentation?.Update(undefined, []);
                 return;
             }
 
@@ -856,6 +861,22 @@ class Application
                 {
                     lease.Surface.Update();
                 }
+            }
+
+            if (this.Active && this.Runtime.Active)
+            {
+                const layout = this.Frame.Layout;
+                const hasCurves = layout?.Items.some((item: Layout.Item) => Curves.IsCurve(item.Type));
+                if (!this.CurvePresentation && hasCurves)
+                {
+                    const { Native, System, World } = this.Runtime.Options;
+                    const curves = Curves.Create(World, System, Native.MolangVariableMap,
+                        (error: unknown): void => this.Report("surface", error));
+                    this.CurvePresentation = curves;
+                    this.Resources.Own(curves.Dispose);
+                }
+
+                this.CurvePresentation?.Update(layout, audience.values());
             }
         }
         catch (error)

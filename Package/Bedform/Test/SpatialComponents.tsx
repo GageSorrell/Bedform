@@ -11,6 +11,7 @@
 
 import * as C from "bedform/Spatial/Components";
 import { Inherit, Light, Resolve } from "bedform/Spatial/ThemeMode";
+import { useField, useForm, useSubmit } from "bedform/Spatial/Form";
 import type { ReactElement } from "bedform/Spatial/React";
 import type { ThemeMode } from "bedform/Spatial/ThemeMode";
 import { useState } from "bedform/Spatial/React";
@@ -24,6 +25,14 @@ import { useState } from "bedform/Spatial/React";
 export function Sample(): ReactElement
 {
     const [ recipeOpen, setRecipeOpen ] = useState(false);
+    const form = useForm({
+        InitialValues: { Name: "" },
+        OnSubmit: () => undefined,
+        Validate: () => ({ Name: { Message: "Enter a name",
+            Status: "error" } })
+    });
+    const name = useField(form, "Name");
+    const submit = useSubmit(form);
     return <C.ThemeProvider theme="dark"
         Tokens={ { FramePadding: 6 } }>
         <C.View Dimension="test:packed"
@@ -73,7 +82,15 @@ export function Sample(): ReactElement
             </C.ThemeProvider>
         </C.View>
         <C.View Dimension={ { id: "test:other" } }>
-            <C.FramedPanel><C.Text>Other</C.Text></C.FramedPanel>
+            <C.FramedPanel>
+                <C.Field Label="Player name"
+                    Message={ name.Message }
+                    Status={ name.Status }>
+                    <C.Input OnChange={ name.OnChange }
+                        Value={ name.Value } />
+                </C.Field>
+                <C.Button { ...submit }><C.Text>Save name</C.Text></C.Button>
+            </C.FramedPanel>
         </C.View>
     </C.ThemeProvider>;
 }
@@ -112,6 +129,10 @@ const NumberChild = <C.View Dimension="test:world">{42}</C.View>;
 const ArrayChild = <C.Row>{[ "bare" ]}</C.Row>;
 // @ts-expect-error Slot accepts at most one element.
 const Many = <C.Slot><C.ItemStack Item="a" /><C.ItemStack Item="b" /></C.Slot>;
+// @ts-expect-error Field requires one child element.
+const EmptyField = <C.Field Label="Name" />;
+// @ts-expect-error Field accepts a single element.
+const ManyFields = <C.Field Label="Name"><C.Input Value="" /><C.Input Value="" /></C.Field>;
 // @ts-expect-error ItemStack is a leaf.
 const StackChild = <C.ItemStack Item="a"><C.Text>bad</C.Text></C.ItemStack>;
 // @ts-expect-error Mob is a leaf.
@@ -155,5 +176,5 @@ void [ TabPlacement, TabText, TabAppearance, TabSelected, TabLabel, TabBare, Tab
 const Terminal = C.Terminal;
 // @ts-expect-error Glyph is delivered by its own issue.
 const Glyph = C.Glyph;
-void [ Bare, NumberChild, ArrayChild, Many, StackChild, MobChild, DividerChild,
+void [ Bare, NumberChild, ArrayChild, Many, EmptyField, ManyFields, StackChild, MobChild, DividerChild,
     ImageChild, GlyphChild, Title, Heading, Label, Terminal, Glyph ];

@@ -23,6 +23,7 @@ import type { FrameVariant } from "../Canvas/Frame.js";
 import { Inventory } from "./Internal/InventoryAssets.js";
 import { Opacity as ModalOpacity } from "./Internal/ModalDim.js";
 import type { Node } from "./Internal/Surface.js";
+import type { Raster } from "./Internal/RasterSource.js";
 
 /**
  * Local layout coordinates, in pixels, with X right and Y down.
@@ -456,7 +457,7 @@ function Validate(
         if (
             (node.Type === Kind.ItemStack &&
                 (children.length > 1 || children.some((child: Node) => child.Type !== Kind.StackCount))) ||
-            ([ Kind.Image, Kind.Mob, Kind.Divider ].includes(node.Type as typeof Kind.Image) &&
+            ([ Kind.Image, Kind.Mob, Kind.Divider, Kind.Path, Kind.Edge ].includes(node.Type as typeof Kind.Image) &&
                 children.length > 0)
         )
         {
@@ -824,7 +825,22 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
         let naturalWidth = 0;
         let naturalHeight = 0;
         let lines: ReadonlyArray<PreparedLine> | undefined;
-        if (plan.Text)
+        const raster = (props[InternalProp.RasterIntrinsic] ?? props[InternalProp.Raster]) as
+            Pick<Raster, "Width" | "Height"> | undefined;
+        if (plan.Node.Type === Kind.Image && raster)
+        {
+            const ratio = raster.Width / raster.Height;
+            naturalWidth = height === undefined ? raster.Width : Math.max(0, height - py) * ratio;
+            naturalHeight = width === undefined ? raster.Height : Math.max(0, width - px) / ratio;
+        }
+        else if (plan.Node.Type === Kind.Path || plan.Node.Type === Kind.Edge)
+        {
+            const points = plan.Node.Props.Points as Types.BezierPoints;
+            const inset = (props.Thickness as number | undefined ?? 2) / 2;
+            naturalWidth = Math.max(...points.map((point: Point) => point.X)) + inset;
+            naturalHeight = Math.max(...points.map((point: Point) => point.Y)) + inset;
+        }
+        else if (plan.Text)
         {
             lines = Lines(plan, innerWidth);
             naturalWidth = Math.max(0, ...lines.map((line: PreparedLine) => line.Width));
@@ -1149,7 +1165,12 @@ export function Compute(
             (entry: Plan) => entry.Props.Position === "absolute" || entry.Node.Type === Kind.Tabs
         ))
         {
-            if (child.Node.Type === Kind.StackCount)
+            if (child.Node.Type === Kind.Image && child.Props.Fill === true)
+            {
+                place(child, viewId, content.X, content.Y, plan.Node.Id, content.Width, content.Height,
+                    childClip ? Intersect(childClip, content) : content, nodeHidden, nodeLayer, currentFrame);
+            }
+            else if (child.Node.Type === Kind.StackCount)
             {
                 const count = Measure(child);
                 place(
@@ -1474,7 +1495,8 @@ export function NativeModelVisible(item: Item): boolean
     const { Bounds: bounds, Clip: clip } = item;
     return !item.Hidden && NativePhaseVisible(item.Motion) && bounds.Width > 0 && bounds.Height > 0 &&
         (!clip || bounds.X >= clip.X && bounds.Y >= clip.Y &&
-            bounds.X + bounds.Width <= clip.X + clip.Width && bounds.Y + bounds.Height <= clip.Y + clip.Height);
+            bounds.X + bounds.Width <= clip.X + clip.Width &&
+            bounds.Y + bounds.Height <= clip.Y + clip.Height);
 }
 
 /**

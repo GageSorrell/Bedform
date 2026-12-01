@@ -417,6 +417,7 @@ export const Canvas = Object.freeze(${JSON.stringify({ Advances: GlyphData.Advan
     First: GlyphData.First,
     LegacySources: String.fromCodePoint(...GlyphData.Kinds.slice(0, GlyphData.Kinds.lastIndexOf("N") + 1)
         .split("").map((kind: string, index: number) => kind === "N" ? GlyphData.Sources[index] : 0)),
+    OctantBase: GlyphData.OctantBase,
     Switch: GlyphData.Switch,
     TenBase: GlyphData.TenBase })} as const);
 `;

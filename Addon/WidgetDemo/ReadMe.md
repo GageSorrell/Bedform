@@ -28,7 +28,7 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
 
 ## What to try
 
-1. Walk onto the stone strip south of spawn and face south. It has 24 showcases
+1. Walk onto the stone strip south of spawn and face south. It has 25 showcases
    from east to west, one per spatial component. Each framed panel names its
    component and labels the examples inside. At **FramedPanel**, choose
    **Open modal** to try the dimmed background and the **Confirm** and **Close**
@@ -40,6 +40,11 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
    shows only `...` while you edit. Other players at the station see the same
    field. **Mob** shows its layout footprint while the native model renderer is
    in development.
+
+   At **Modal**, use **Add one**, then **Reset...** to open the in-world dialog.
+   The station dims and **Add one** stops responding while the dialog is open.
+   **Close** keeps the count. **Reset** sets it to zero and closes the dialog.
+   Visitors at the station share the same counter and dialog.
 2. Head north to the original demo. The **Use test** panel is at eye level near
    Z −102.5. Walk to its north side and face south. Aim at either button
    with an empty hand and press Use. A successful activation increments the

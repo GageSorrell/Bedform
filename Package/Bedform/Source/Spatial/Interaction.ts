@@ -707,7 +707,8 @@ function Permitted(policies: ReadonlyArray<Types.AccessPolicy>, viewerId: string
  *
  * Registered items: the native item-use start of a registered item on an eligible control (no reach
  * limit, no proxy) begins that player's gesture with OnUseStart. Sliders and ScrollView tracks set
- * their value at the start and follow the ray across the control's plane on every update; a track
+ * their value at the start and follow the ray across the control's plane on every update. OnUseMove
+ * receives changed points for any opted-in control while the gesture is held. A track
  * gesture keeps a hover scrollbar shown. The native release ends it with OnUseRelease and, for other
  * controls still aimed at and eligible, an activation. A stop or completion that no release follows
  * within StopGraceTicks updates is a cancellation. Each player's gesture is independent and changes
@@ -1311,7 +1312,19 @@ export function Start(configuration: Configuration): Router
             return;
         }
 
+        const previous = gesture.Point;
         gesture.Point = PointOf(intersection.Point);
+        if (previous?.X !== gesture.Point.X || previous.Y !== gesture.Point.Y)
+        {
+            const activation: Types.Activation = Object.freeze({ ...gesture.Start,
+                Kind: "useMove",
+                Point: gesture.Point });
+            call(item.Props, "OnUseMove", activation);
+            if (gestures.get(gesture.ViewerId) !== gesture)
+            {
+                return;
+            }
+        }
         const ungrabbed = gesture.Part === "track" && gesture.ScrollGrab === undefined;
         if (!Drags(gesture.Type, gesture.Part) || ungrabbed)
         {

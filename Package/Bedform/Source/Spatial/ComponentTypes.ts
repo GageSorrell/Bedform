@@ -12,6 +12,7 @@
 import type { BarKind } from "./BarArt.js";
 import type { FrameVariant } from "../Canvas/Frame.js";
 import type { ImageDescriptor } from "../Canvas/Image.js";
+import type { RasterInput } from "./Internal/RasterSource.js";
 import type { ReactElement } from "./React/index.js";
 import type { Ref } from "react";
 import type { ThemeMode } from "./ThemeMode.js";
@@ -194,6 +195,51 @@ export interface LocalPoint {
 }
 
 /**
+ * Bézier control points in pixels relative to the widget's top-left corner. Two points define a
+ * line, three a quadratic curve, and four a cubic curve.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type BezierPoints =
+    | readonly [LocalPoint, LocalPoint]
+    | readonly [LocalPoint, LocalPoint, LocalPoint]
+    | readonly [LocalPoint, LocalPoint, LocalPoint, LocalPoint];
+
+/**
+ * An unlit stroke in the View plane. Thickness defaults to two pixels. Editing requests finer
+ * tessellation while a consumer is changing the control points. ShowControlPoints defaults to
+ * true and draws the control polygon and point markers as read-only particles.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface PathProps extends Omit<BoxProps, "BackgroundColor" | "OnActivate" | "OnUseStart" | "OnUseMove" |
+    "OnUseRelease" | "OnCancel"> {
+    readonly Points: BezierPoints;
+    readonly Thickness?: number;
+    readonly Editing?: boolean;
+    readonly ShowControlPoints?: boolean;
+}
+
+/**
+ * A responsive Path with an editable endpoint. Arrow defaults to true. ArrowSize is the length
+ * of each arrow arm in pixels and defaults to four times Thickness. OnEndpointChange fires when
+ * the viewer confirms the endpoint with Use. The root keeps the edit until the supplied end
+ * point changes. Disabled turns off interaction and leaves the edge visible. ShowControlPoints
+ * defaults to false and enables the read-only particle guides for debugging.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface EdgeProps extends PathProps {
+    readonly Arrow?: boolean;
+    readonly ArrowSize?: number;
+    readonly Disabled?: boolean;
+    readonly OnEndpointChange?: (point: LocalPoint, playerId: string) => void;
+}
+
+/**
  * Why an active gesture was cancelled rather than released:
  *
  * - "item": the held item changed;
@@ -231,7 +277,8 @@ export type CancelReason =
 /**
  * A routed control event. "activate" comes from an ordinary native Use through an interaction proxy,
  * or from releasing a registered gesture item over a press-style control; "useStart" and "useRelease"
- * bracket a registered item's native use; "cancel" ends a gesture without a release. TargetId is the
+ * bracket a registered item's native use. "useMove" follows changes in the aimed point while the
+ * item is held. "cancel" ends a gesture without a release. TargetId is the
  * committed layout item of the control. Part is "track" for a ScrollView scrollbar track. Point is the
  * local point aimed at, when the ray meets the control's View. Item is the gesture item's type id.
  * Reason accompanies "cancel".
@@ -242,7 +289,7 @@ export type CancelReason =
 export interface Activation {
     readonly ViewerId: string;
     readonly TargetId: number;
-    readonly Kind: "activate" | "useStart" | "useRelease" | "cancel";
+    readonly Kind: "activate" | "useStart" | "useMove" | "useRelease" | "cancel";
     readonly Part?: "content" | "track";
     readonly Point?: LocalPoint;
     readonly Item?: string;
@@ -253,7 +300,7 @@ export interface Activation {
  * Reactive box layout and ancestor policy inputs. Auto sizes use content; flex growth never shrinks.
  * Higher Layer values paint in front; overlapping equal-layer boxes paint in tree order. RequiredItem
  * restricts this item and its descendants to players holding that item, together with every ancestor's
- * requirement. Any of the interaction callbacks (OnActivate, OnUseStart, OnUseRelease, OnCancel) make
+ * requirement. Any of the interaction callbacks (OnActivate, OnUseStart, OnUseMove, OnUseRelease, OnCancel) make
  * the item an interactive control; Spatial/Interaction routes native input to them.
  *
  * @category Model
@@ -281,6 +328,7 @@ export interface BoxProps {
     readonly Pointer?: PointerSettings;
     readonly OnActivate?: (event: Activation) => void;
     readonly OnUseStart?: (event: Activation) => void;
+    readonly OnUseMove?: (event: Activation) => void;
     readonly OnUseRelease?: (event: Activation) => void;
     readonly OnCancel?: (event: Activation) => void;
 }
@@ -330,6 +378,8 @@ export const DefaultPixelsPerBlock = 36 as const;
  * One world-space widget: dimension, rigid pose and local X-right/Y-down pixels.
  * PixelsPerBlock defaults to 36.
  * LayerDepth is a positive minimum separation in blocks for overlapping paint entries, default 0.03.
+ * Loading keeps image previews visible while true or while the supplied page promise is pending.
+ * ImageHttp supplies server-net GET requests for URL images in this view.
  *
  * @category Model
  * @since 1.0.0
@@ -339,6 +389,8 @@ export interface ViewProps extends ContainerProps {
     readonly Transform?: Pose;
     readonly PixelsPerBlock?: number;
     readonly LayerDepth?: number;
+    readonly Loading?: boolean | PromiseLike<unknown>;
+    readonly ImageHttp?: ImageHttp;
 }
 
 /**
@@ -403,13 +455,66 @@ export interface PanelProps extends ContainerProps {
 }
 
 /**
- * A generated Canvas image descriptor; Image is a leaf.
+ * The GET contract implemented by `http` from `@bedform/server-net`.
+ *
+ * @category Interface
+ * @since 1.0.0
+ */
+export interface ImageHttp
+{
+    readonly get: (url: string) => PromiseLike<ImageHttpResponse>;
+}
+
+/**
+ * An HTTP status and the response text exposed by Bedrock.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ImageHttpResponse
+{
+    readonly status: number;
+    readonly body: string;
+}
+
+/**
+ * Optional thumbnail and preview budgets. SourceResolution caps the thumbnail's longest raster
+ * edge. Resolution sets the number of rendered octant samples along the longest edge.
+ *
+ * @category Configuration
+ * @since 1.0.0
+ */
+export interface ImagePlaceholder
+{
+    readonly Source?: RasterInput;
+    readonly SourceResolution?: number;
+    readonly Resolution?: number;
+}
+
+/**
+ * A generated Canvas descriptor or runtime PNG, JPEG or GIF. Width and Height reserve space.
+ * Fill uses the parent's content box. ObjectFit defaults to "fill". Colors defaults to 8.
+ * Dither defaults to adaptive diffusion. A number from zero to one fixes its strength.
+ * PixelSize is measured in blocks and Resolution counts pixels along the longest image edge.
+ * Load overrides the enclosing View's ImageHttp transport. Placeholder shows through image and
+ * View loading. BlurDataURL supplies an inline thumbnail for the "blur" mode.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface ImageProps extends BoxProps {
-    readonly Source: ImageDescriptor;
+    readonly Source: ImageDescriptor | RasterInput;
+    readonly Fill?: boolean;
+    readonly ObjectFit?: "contain" | "cover" | "fill";
+    readonly Colors?: number | false;
+    readonly Dither?: boolean | number;
+    readonly PixelSize?: number;
+    readonly Resolution?: number;
+    readonly Load?: (url: string) => RasterInput | PromiseLike<RasterInput>;
+    readonly Placeholder?: ImagePlaceholder | "empty" | "blur" | `data:image/${string}`;
+    readonly BlurDataURL?: string;
+    readonly OnLoad?: () => void;
+    readonly OnError?: (error: Error) => void;
     readonly children?: never;
 }
 

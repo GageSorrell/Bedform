@@ -20,14 +20,13 @@ import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.j
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as SliderRange from "../../../Package/Bedform/Source/Spatial/Internal/Slider.js";
 import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { FrameAt, IsDescriptor } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import type { Node, Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Sample as SampleSlider, Motion as SliderTiming } from "../../BedformCanvas/Public/SliderMotion.js";
 import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.generated.js";
-import { FrameAt } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import { FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
 import type { FrameVariant } from "../../../Package/Bedform/Source/Canvas/Frame.js";
-import type { ImageDescriptor } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { PanelColor } from "./Scene.js";
 import { ToggleFill } from "./Keys.js";
@@ -770,7 +769,8 @@ function PageSprites(sprite: Node, item: Layout.Item): Array<Placed>
         const alpha = quad.Tint.alpha * motion.Opacity;
         return alpha > 0 ? [ Object.freeze({ ...quad,
             DepthWrite: false,
-            Tint: Object.freeze({ ...quad.Tint, alpha }) }) ] : [];
+            Tint: Object.freeze({ ...quad.Tint,
+                alpha }) }) ] : [];
     }) : placed;
 }
 
@@ -898,7 +898,12 @@ ReadonlyArray<Group>
                 break;
             case Kind.Image:
             {
-                const image = item.Props.Source as ImageDescriptor;
+                const image = item.Props.Source;
+                if (!IsDescriptor(image))
+                {
+                    break;
+                }
+
                 const { U, V, Width, Height } = FrameAt(image, elapsedTicks);
                 // Explicit color wins. Toolbar icon masks otherwise take their button's state ink.
                 const tint = (item.Props.Color as TintInput | undefined) ??

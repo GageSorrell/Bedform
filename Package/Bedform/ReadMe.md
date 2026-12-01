@@ -31,6 +31,9 @@ typed widgets, child rules and committed geometry. The
 [pointer tracker](Documentation/spatial-pointer.md) is available at
 `bedform/Spatial/Pointer`. Imports are inert. Native drawing requires an injected surface.
 
+Build spatial graphs with [NodeEditor](Documentation/spatial-node-editor.md) at
+`bedform/Spatial/NodeEditor` or `Spatial.NodeEditor`.
+
 Register static PNGs and vertical flipbooks through
 [Canvas.Images](Documentation/canvas-images.md). Builds supply a typed virtual
 descriptor module and stage image textures and particles into the selected

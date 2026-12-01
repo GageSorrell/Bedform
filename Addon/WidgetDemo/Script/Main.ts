@@ -33,8 +33,8 @@ import * as Text from "../../../Package/Bedform/Source/Spatial/Text.js";
 import * as TextEditor from "../../../Package/Bedform/Source/Spatial/TextEditor.js";
 import * as TextFlip from "./TextFlip.js";
 import * as WidgetActors from "./WidgetActors.js";
-import { BeamEntity, CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
-    TickingArea } from "./Keys.js";
+import { BeamEntity, ChickenPreview, CommandId, DynamicProperty, EntityProperty, Item, Marker,
+    PanelEntity, ScriptEvent, TickingArea } from "./Keys.js";
 import { BlockTypes, BlockVolume, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
     ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
 import type {
@@ -213,7 +213,7 @@ function Variables(): MolangVariableMap
 }
 
 const Runtime = Renderer.Start({
-    Native: { TextPrimitive },
+    Native: { MolangVariableMap, TextPrimitive },
     OnError: (failure: Renderer.Failure): void => Report(failure.Phase, failure.Cause),
     Surface: Backend.Combine(
         Backend.Create({

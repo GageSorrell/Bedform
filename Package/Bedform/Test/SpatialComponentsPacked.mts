@@ -115,6 +115,7 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
             const frame = scene.Sessions[0]!.Frames.at(-1)!;
             assert.equal(frame.Layout, root.Layout);
             assert.equal(api.Spatial.Components.Text.name, "Text");
+            assert.equal(typeof api.Spatial.Form.useField, "function");
             assert.equal(typeof (api as unknown as {
                 NativeText: typeof import("../Source/Spatial/Text.js");
             }).NativeText.CreateSurface, "function");
@@ -124,6 +125,18 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
                     .length
             );
             assert.deepEqual(scene.Errors, []);
+            const field = initial.Items.find((item) => item.Text?.Value === "Player name")!;
+            const formInput = initial.Items.find((item) => item.Type === Kind.Input)!;
+            assert.equal(formInput.ParentId, field.ParentId);
+            const submit = initial.Items.find((item) => item.Type === Kind.Button && item.Id !== button.Id)!;
+            const onSubmit = submit.Props.OnActivate;
+            assert.ok(typeof onSubmit === "function");
+            onSubmit({ Kind: "activate",
+                TargetId: submit.Id,
+                ViewerId: viewer.id });
+            await scene.System.Until(() =>
+                root.Layout?.Items.some((item) => item.Text?.Value === "Error — Enter a name") === true
+            );
             for (const [ tab, selected ] of [ [ tabs[0]!, true ], [ tabs[2]!, false ] ] as const)
             {
                 const activate = tab.Props.OnActivate;

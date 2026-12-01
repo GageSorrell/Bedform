@@ -24,7 +24,7 @@ import { runInNewContext } from "node:vm";
 export const VerifyPackedIntent = async (directory: string): Promise<void> =>
 {
     const bundle = await build({ bundle: true,
-        external: [ "@minecraft/*", "@bedform/effect", "@bedform/effect/*" ],
+        external: [ "@minecraft/*", "@bedform/effect", "@bedform/effect/*", "jpeg-js", "omggif/*", "pako" ],
         format: "iife",
         platform: "neutral",
         stdin: { contents: `
