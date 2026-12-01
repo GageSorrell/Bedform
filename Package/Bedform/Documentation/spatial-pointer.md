@@ -137,10 +137,11 @@ the access engine throws, the affected candidates are denied for that tick.
 
 ## Lines
 
-- **Path.** The line runs from the hand to the hit. `EstimateHand` places the
-  right hand 0.45 blocks forward, 0.3 right and 0.3 down from the eye
-  (`Defaults.Hand*`); these values await client tuning. The `Hand` option
-  overrides the estimate.
+- **Path.** The line passes through the estimated hand and ends at the hit.
+  `EstimateHand` places the right hand 0.45 blocks forward, 0.3 right and 0.3
+  down from the eye (`Defaults.Hand*`). The default line extends up to 0.4
+  blocks back along the same axis, toward the eye, to reach farther across the
+  player's view. The `Hand` option supplies the exact start of the line.
 - **Drawing.** By default the line is one Canvas `bedform_canvas:rectangle`
   oriented particle. It is laid along the segment, turned about its axis to face
   the eye, and emitted only to the aiming player. `Thickness` defaults to 0.02

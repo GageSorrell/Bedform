@@ -259,8 +259,8 @@ function List(): ReactElement
             Width: CardButtonWidth }),
         Labeled("Down", { OnActivate: () => page(rowHeight),
             Width: CardButtonWidth })),
-    Labeled(`Track: ${mode}`, { OnActivate: () => setMode(mode === "hover" ? "always" :
-        mode === "always" ? "hidden" : "hover"),
+    Labeled(`Track: ${mode}`, {
+        OnActivate: () => setMode(mode === "hover" ? "always" : mode === "always" ? "hidden" : "hover"),
         Width: CardContentWidth }),
     Caption(`Picked: ${picked}`));
 }

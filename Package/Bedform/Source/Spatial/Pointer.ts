@@ -2,7 +2,7 @@
  * Crosshair targeting of committed spatial layouts: ray/plane intersection at arbitrary orientations,
  * nearest-surface hit ordering, ScrollView clipping and hover tracks, world occlusion, eligibility,
  * reactive line colors, and an explicitly started per-player tracker that draws private pointer lines
- * from an estimated hand position with Canvas particles. Imports are inert.
+ * from an axis extending through the estimated hand position with Canvas particles. Imports are inert.
  *
  * @module bedform/Spatial/Pointer
  *
@@ -70,6 +70,14 @@ export const Defaults = Object.freeze({
     Range: 64,
     Thickness: 0.02
 } as const);
+
+/**
+ * Maximum distance in blocks to extend the default line behind the estimated hand.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+const LineBackExtension = 0.4;
 
 /**
  * A world-space ray. Direction need not be normalized but must be nonzero.
@@ -791,6 +799,26 @@ export function EstimateHand(ray: Ray, offsets: HandOffsets = {}): Types.Vector
 }
 
 /**
+ * Extends the hand-to-hit line toward the eye without going past its closest point to the eye.
+ *
+ * @category Geometry
+ * @since 1.0.0
+ */
+function DefaultLineStart(ray: Ray, hit: Types.Vector): Types.Vector
+{
+    const hand = EstimateHand(ray);
+    const backward = Unit(Add(hand, hit, -1));
+    if (!backward)
+    {
+        return hand;
+    }
+
+    const distanceToClosestPoint = Dot(Add(ray.Origin, hand, -1), backward);
+    const extension = Math.max(0, Math.min(LineBackExtension, distanceToClosestPoint));
+    return Add(hand, backward, extension);
+}
+
+/**
  * A raycast block result: the block and the hit point relative to its minimum corner.
  *
  * @category Model
@@ -942,7 +970,7 @@ export function HeldItem(player: Player): string | undefined
 }
 
 /**
- * A pointer line to draw for one player: from the hand to the hit, in the player's dimension.
+ * A pointer line to draw from its player-side start to the hit, in the player's dimension.
  *
  * @category Model
  * @since 1.0.0
@@ -1088,8 +1116,9 @@ export interface Candidate {
 
 /**
  * Tracker configuration. Sources is read every tick; a player can target only sources whose Audience
- * contains its id. View, Hand and HeldItem override the default eye ray, hand estimate and held-item
- * reader. Occlusion false disables world occlusion; a function replaces the native raycast. Access
+ * contains its id. View, Hand and HeldItem override the default eye ray, line start and held-item
+ * reader. Hand supplies the exact start of the line. Occlusion false disables world occlusion; a
+ * function replaces the native raycast. Access
  * policies on the target and its ancestors are always applied by the tracker's own admission (see
  * Access.CreateAdmission). Admit is an optional further hook: it receives every interactive candidate
  * still eligible after that and returns the ids it denies access. For a fresh Use it receives
@@ -1552,10 +1581,9 @@ export function Start(configuration: Configuration): Tracker
                         Color: color,
                         Dimension: entry.Player.dimension.id,
                         Eye: entry.Ray.Origin,
-                        From: Freeze((options.Hand ?? ((_: Player, ray: Ray) => EstimateHand(ray)))(
-                            entry.Player,
-                            entry.Ray
-                        )),
+                        From: Freeze(options.Hand
+                            ? options.Hand(entry.Player, entry.Ray)
+                            : DefaultLineStart(entry.Ray, entry.Hit.Position)),
                         Thickness: thickness,
                         To: entry.Hit.Position,
                         Viewer: entry.Player

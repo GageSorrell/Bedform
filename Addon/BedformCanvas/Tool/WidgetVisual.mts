@@ -475,7 +475,9 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
             animations: { [animation]: { loop: true,
                 bones: { size: {
                     scale: [ Property(EntityProperty.Width), Property(EntityProperty.Height), 1 ] },
-                ...toggle ? { thumb: { position: [ "7.5 - 15 * v.thumb", 0, 0 ] } }
+                // Animation X opposes geometry X. The thumb starts on the +X half of the north
+                // face so the 0 on the -X half stays uncovered.
+                ...toggle ? { thumb: { position: [ "15 * v.thumb - 7.5", 0, 0 ] } }
                     : Object.fromEntries(Styles.map((style: typeof Styles[number], index: number) =>
                         [ style, { scale: `v.widget_style == ${index} ? 1 : 0` } ])) } } } });
         write(`${resource}/render_controllers/${slug}.json`, { format_version: "1.8.0",

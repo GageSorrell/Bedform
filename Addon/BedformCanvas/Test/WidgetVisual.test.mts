@@ -280,6 +280,59 @@ test("the Toggle thumb uses the foreground plane and its animation only translat
     assert.deepEqual(animation.bones.thumb.position.slice(1), [ 0, 0 ]);
 });
 
+test("the generated Toggle leaves the current digit uncovered at both settled endpoints", () =>
+{
+    const slug = "widget_visual_toggle";
+    const animation = Asset(`animations/${slug}.animation.json`).animations[
+        `animation.bedform_canvas.${slug}`];
+    const model = Asset(`models/entity/${slug}.geo.json`)["minecraft:geometry"][0];
+    const [ , trackBone, thumbBone ] = model.bones;
+    const track = trackBone.cubes[0];
+    const thumb = thumbBone.cubes[0];
+    const driver = FrameDriver();
+    driver.Properties.set(EntityProperty.Ready, 1);
+
+    for (const [ checked, skin, color, markWidth ] of [
+        [ 0, "track0", "393a3c", 5 ],
+        [ 1, "track6", "e6f2de", 1 ]
+    ] as const)
+    {
+        driver.Properties.set(EntityProperty.Checked, checked);
+        driver.Step(0);
+        driver.Step(0.35);
+        // Bone animation X is opposite geometry X. The north face maps U from +X to -X.
+        const thumbLeft = thumb.origin[0] - driver.Parser.parse(animation.bones.thumb.position[0]);
+        const thumbRight = thumbLeft + thumb.size[0];
+        const { uv, uv_size: uvSize } = track.uv.north;
+        const texturePath = `${Resource}textures/bedform_canvas/widget/${slug}_${skin}.tga`;
+        const texture = Buffer.from(Assets.get(texturePath)!);
+        const textureWidth = texture.readUInt16LE(12);
+        const inkColumns = new Set<number>();
+        for (let y = uv[1]; y < uv[1] + uvSize[1]; y++)
+        {
+            for (let x = uv[0]; x < uv[0] + uvSize[0]; x++)
+            {
+                const pixel = 18 + (y * textureWidth + x) * 4;
+                const rgb = Buffer.from([ texture[pixel + 2], texture[pixel + 1], texture[pixel] ]);
+                if (texture[pixel + 3] > 0 && rgb.toString("hex") === color)
+                {
+                    inkColumns.add(x);
+                }
+            }
+        }
+
+        assert.equal(inkColumns.size, markWidth);
+        for (const column of inkColumns)
+        {
+            const markRight = track.origin[0] + track.size[0] -
+                (column - uv[0]) * track.size[0] / uvSize[0];
+            const markLeft = markRight - track.size[0] / uvSize[0];
+            assert.ok(markRight <= thumbLeft || markLeft >= thumbRight,
+                `thumb covers digit ${checked} at texture column ${column}`);
+        }
+    }
+});
+
 /**
  * Converts a reference world vector to Bedrock pitch and yaw for mocked camera queries.
  *

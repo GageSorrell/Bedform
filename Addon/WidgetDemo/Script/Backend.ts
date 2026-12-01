@@ -18,10 +18,10 @@ import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { Metric, PanelColor } from "./Scene.js";
 import type { Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
-import { Metric, PanelColor } from "./Scene.js";
 import { ToggleFill } from "./Keys.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 import type { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";

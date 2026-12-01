@@ -87,8 +87,9 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             assert.equal(view.PixelsPerBlock, PixelsPerBlock);
             const right = Layout.Project(view, { X: view.Bounds.Width,
                 Y: 0 });
+            const centerX = origin.x - view.Bounds.Width / (2 * PixelsPerBlock);
             const nameInRow = (Object.keys(Center) as Array<keyof typeof Center>)
-                .find((key) => Math.abs(origin.x - view.Bounds.Width / PixelsPerBlock / 2 - Center[key]) < 1e-9)!;
+                .find((key) => Math.abs(centerX - Center[key]) < 1e-9)!;
             const name = origin.z === Practice.Z ? "Practice" : nameInRow;
             const expectedWidth = (name === "Practice" ? Practice.Width :
                 name === "Gallery" || name === "Frame" ? 128 : CardWidth) / PixelsPerBlock;
@@ -170,7 +171,8 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             z: target.z - eye.z },
         Origin: eye }, { Dimension: "minecraft:overworld" })!;
         assert.equal(hit.Control?.Id, take.Id, "a player at spawn height can aim at the seat button");
-        assert.ok(Math.abs(view.Transform.position.x - (Center.Access + CardWidth / PixelsPerBlock / 2)) < 1e-9);
+        const accessX = Center.Access + CardWidth / (2 * PixelsPerBlock);
+        assert.ok(Math.abs(view.Transform.position.x - accessX) < 1e-9);
     }
     finally
     {

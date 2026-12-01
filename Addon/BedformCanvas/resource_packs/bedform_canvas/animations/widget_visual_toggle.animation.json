@@ -13,7 +13,7 @@
         },
         "thumb": {
           "position": [
-            "7.5 - 15 * v.thumb",
+            "15 * v.thumb - 7.5",
             0,
             0
           ]
