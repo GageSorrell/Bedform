@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import { DefaultPixelsPerBlock, type Pose } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
+import type { Pose } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 
 /**
  * Air level of the flat world: the first block above the ground.
@@ -38,12 +38,13 @@ export const Practice = Object.freeze({ Top: Floor + 3,
     Z: 2.5 } as const);
 
 /**
- * Layout pixels per block shared by the demonstration Views and Gallery.
+ * Layout pixels per block shared by the demonstration Views and Gallery: 42 spatial UI pixels span
+ * one block (one meter).
  *
  * @category Constant
  * @since 1.0.5
  */
-export const PixelsPerBlock = DefaultPixelsPerBlock;
+export const PixelsPerBlock = 42 as const;
 
 /**
  * Baked sRGB color of demo background quads.
@@ -78,7 +79,7 @@ const FacingNorth = Object.freeze({
 
 /**
  * World Y of the panels' top edges; panels size to their content and hang down from it. The
- * tallest panels are about four blocks high, so this centers the row near a standing player's eye
+ * tallest panels are under four blocks high, so this centers the row near a standing player's eye
  * and keeps every bottom edge above the ground.
  *
  * @category Constant
