@@ -57,6 +57,8 @@ for (const filename of (await readdir(path.join(repository, guideDirectory))).so
   await writePage(`framework/${filename.slice(0, -3)}`, source, title, body);
 }
 
+const publicPackages = new Map();
+
 for (const directory of (await readdir(path.join(repository, "Package"), { withFileTypes: true }))
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
@@ -69,6 +71,7 @@ for (const directory of (await readdir(path.join(repository, "Package"), { withF
       return null;
     },
   );
+  if (manifest && !manifest.private) publicPackages.set(manifest.name, manifest);
   if (!manifest?.name.startsWith("@bedform/")) continue;
   const counterpart = manifest.name.replace("@bedform/", "@minecraft/");
   const mirror = manifest.peerDependencies?.[counterpart] ?? manifest.dependencies?.[counterpart];
@@ -90,5 +93,45 @@ for (const section of ["framework", "api"]) {
   }
 }
 
+// The header's package menu lists every public package once, linked to a page
+// that exists, with descriptions taken verbatim from each package manifest.
+async function hasPage(href) {
+  const match = /^\/docs\/(.+?)\/?$/.exec(href);
+  if (!match) return false;
+  const slug = path.join(content, match[1]);
+  for (const candidate of [`${slug}.md`, `${slug}.mdx`, path.join(slug, "index.mdx"), path.join(slug, "index.md")]) {
+    try {
+      await readFile(candidate);
+      return true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return false;
+}
+
+const menuConfig = JSON.parse(await readFile(path.join(siteRoot, "package-menu.json"), "utf8"));
+const listed = new Set();
+const packageMenu = [];
+for (const column of menuConfig.columns) {
+  const entries = [];
+  for (const { name, href, card } of column.packages) {
+    const manifest = publicPackages.get(name);
+    if (!manifest) throw new Error(`package-menu.json lists "${name}", which is not a public package under Package/`);
+    if (listed.has(name)) throw new Error(`package-menu.json lists "${name}" more than once`);
+    if (card !== "large" && card !== "compact") throw new Error(`package-menu.json gives "${name}" an unknown card size "${card}"`);
+    if (!(await hasPage(href))) throw new Error(`package-menu.json links "${name}" to "${href}", which has no page`);
+    if (card === "large" && typeof manifest.description !== "string") {
+      throw new Error(`"${name}" needs a package.json description for its large menu card`);
+    }
+    listed.add(name);
+    entries.push({ name, href, card, ...(card === "large" ? { description: manifest.description } : {}) });
+  }
+  packageMenu.push({ title: column.title, color: column.color, packages: entries });
+}
+const unlisted = [...publicPackages.keys()].filter((name) => !listed.has(name));
+if (unlisted.length > 0) throw new Error(`Add these public packages to package-menu.json: ${unlisted.join(", ")}`);
+
 await mkdir(path.join(siteRoot, ".generated"), { recursive: true });
 await writeFile(path.join(siteRoot, ".generated/repository-docs.json"), JSON.stringify(pages, null, 2));
+await writeFile(path.join(siteRoot, ".generated/package-menu.json"), JSON.stringify(packageMenu, null, 2));

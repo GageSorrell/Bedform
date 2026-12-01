@@ -1,0 +1,49 @@
+{
+  "columns": [
+    {
+      "title": "Framework",
+      "color": "green",
+      "packages": [
+        { "name": "bedform", "href": "/docs/framework/", "card": "large" },
+        { "name": "@bedform/effect", "href": "/docs/api/effect/", "card": "large" }
+      ]
+    },
+    {
+      "title": "Web interfaces",
+      "color": "purple",
+      "packages": [
+        { "name": "@bedform/ui", "href": "/docs/ui/", "card": "large" }
+      ]
+    },
+    {
+      "title": "Script modules",
+      "color": "blue",
+      "packages": [
+        { "name": "@bedform/server", "href": "/docs/api/server/", "card": "large" },
+        { "name": "@bedform/server-ui", "href": "/docs/api/server-ui/", "card": "compact" },
+        { "name": "@bedform/server-admin", "href": "/docs/api/server-admin/", "card": "compact" },
+        { "name": "@bedform/server-net", "href": "/docs/api/server-net/", "card": "compact" },
+        { "name": "@bedform/server-gametest", "href": "/docs/api/server-gametest/", "card": "compact" },
+        { "name": "@bedform/server-editor", "href": "/docs/api/server-editor/", "card": "compact" },
+        { "name": "@bedform/server-graphics", "href": "/docs/api/server-graphics/", "card": "compact" },
+        { "name": "@bedform/common", "href": "/docs/api/common/", "card": "compact" },
+        { "name": "@bedform/debug-utilities", "href": "/docs/api/debug-utilities/", "card": "compact" },
+        { "name": "@bedform/diagnostics", "href": "/docs/api/diagnostics/", "card": "compact" }
+      ]
+    },
+    {
+      "title": "Libraries and tooling",
+      "color": "orange",
+      "packages": [
+        { "name": "@bedform/math", "href": "/docs/api/math/", "card": "compact" },
+        { "name": "@bedform/gameplay-utilities", "href": "/docs/api/gameplay-utilities/", "card": "compact" },
+        { "name": "@bedform/vanilla-data", "href": "/docs/api/vanilla-data/", "card": "compact" },
+        { "name": "@bedform/bedrock-schemas", "href": "/docs/api/bedrock-schemas/", "card": "compact" },
+        { "name": "@bedform/core-build-tasks", "href": "/docs/api/core-build-tasks/", "card": "compact" },
+        { "name": "@bedform/creator-tools", "href": "/docs/api/creator-tools/", "card": "compact" },
+        { "name": "@bedform/api-docs-generator", "href": "/docs/api/api-docs-generator/", "card": "compact" },
+        { "name": "@bedform/markup-generators-plugin", "href": "/docs/api/markup-generators-plugin/", "card": "compact" }
+      ]
+    }
+  ]
+}

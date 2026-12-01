@@ -615,7 +615,7 @@ test("hover and press recolor only the enabled toggle thumb, which rests flush w
                 const highlighted = paint(checked, true, false, size);
                 assert.deepEqual(highlighted.slice(0, -4), sprites.slice(0, -4));
                 assert.deepEqual(highlighted.slice(-4).map(({ Tint: color }) => color),
-                    [ "#1E1E1F", "#E6E8EB", "#ADAFB0", "#58585A" ].map((color) => Tint(color)));
+                    [ "#1E1E1F", "#E6E8EB", "#B1B2B5", "#58585A" ].map((color) => Tint(color)));
                 assert.deepEqual(paint(checked, false, false, size, true), highlighted);
                 assert.deepEqual(paint(checked, true, false, size, true), highlighted);
                 assert.deepEqual(paint(checked, true, true, size, true), paint(checked, false, true, size));

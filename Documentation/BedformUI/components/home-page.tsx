@@ -5,6 +5,11 @@ import { baseOptions } from "@/lib/layout";
 
 const sections = [
   {
+    title: "Players",
+    href: "/docs/players/",
+    description: "Install add-ons built with Bedform and use their in-world levers, sliders, wheels, and panels.",
+  },
+  {
     title: "Framework",
     href: "/docs/framework/",
     description: "Install Bedform, configure your first add-on build, and explore in-world interfaces and physics.",
@@ -28,7 +33,7 @@ export function DocsHomePage() {
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Bedform documentation</h1>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
           Build Minecraft Bedrock add-ons with TypeScript, in-world React interfaces, and custom physics.
-          Use Bedform UI for React apps on the web.
+          Use Bedform UI for React apps on the web, or learn how to play add-ons built with Bedform.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link href="/docs/framework/installation/" className="ore-button" data-color="primary">
@@ -38,7 +43,7 @@ export function DocsHomePage() {
             Build an add-on
           </Link>
         </div>
-        <div className="mt-12 grid gap-4 sm:grid-cols-3">
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {sections.map(({ title, href, description }) => (
             <Link
               key={href}

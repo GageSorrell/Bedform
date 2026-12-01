@@ -161,13 +161,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* Bedrock darkens the thumb face on hover and keeps its idle highlight edge. */
   :where(input.ore-switch[role="switch"]:hover:not(:disabled)) {
-    --ore-switch-thumb-background: var(--ore-color-secondary-background-hover);
-    --ore-switch-thumb-highlight: color-mix(
-      in srgb,
-      var(--ore-color-secondary-background-hover),
-      var(--ore-color-white) 60%
-    );
+    --ore-switch-thumb-background: var(--ore-color-gray-40);
   }
 }
 

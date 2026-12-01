@@ -362,7 +362,7 @@ function Toggle(item: Layout.Item, active: boolean, layer: number, pose?: Toggle
 
     draw(thumb, 0, 15, 16, active ? "#1E1E1F" : "#242424", 3);
     draw(thumb + 1, 1, 13, 14, active ? "#E6E8EB" : "#F0F1F2", 4);
-    draw(thumb + 2, 2, 11, 10, active ? "#ADAFB0" : "#C6C8CA", 5);
+    draw(thumb + 2, 2, 11, 10, active ? "#B1B2B5" : "#C6C8CA", 5);
     draw(thumb + 1, 13, 13, 2, active ? "#58585A" : "#696D71", 5);
     return sprites;
 }

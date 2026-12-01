@@ -230,7 +230,7 @@ function Thumb(style: typeof Styles[number]): PNG
     const image = new PNG({ width: 32,
         height: 32 });
     const fill = { normal: "c6c8ca",
-        hover: "e6e8eb",
+        hover: "b1b2b5",
         pressed: "adafb0",
         disabled: "8e9093" };
     Fill(image, 0, 16, 15, 16, "242424");
