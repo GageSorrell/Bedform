@@ -26,11 +26,11 @@ const Resolution = 9;
  * indices match {@link Texture}. `Light` is the logo itself, in Bedrock's greys with an off-white face.
  * `Dark` is the variant for dark backgrounds: every grey is raised by the same amount, which keeps the gaps
  * between them, and so the texture's pattern, unchanged, and the face takes a warm near-black that mirrors
- * the off-white.
+ * the off-white and stands out sharply against the bright texture.
  */
 const Palette = Object.freeze({
     Light: Object.freeze([ "#333333", "#575757", "#979797", "#ece8df" ]),
-    Dark: Object.freeze([ "#888888", "#acacac", "#ececec", "#23201a" ])
+    Dark: Object.freeze([ "#989898", "#bcbcbc", "#fcfcfc", "#0f0d09" ])
 } as const);
 const FaceColour = 3;
 

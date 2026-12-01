@@ -7,9 +7,10 @@
 //! the matching frame of the multi-size `icons/icon.ico`, which `Tool/Icon.mts` renders for every size.
 //!
 //! The logo's dark texture vanishes against dark surfaces, so while a surface is dark this module shows
-//! the dark variant instead, which `Tool/Icon.mts` renders into `icons/icon-dark.ico` and which is
-//! embedded here, choosing its frames the same way. Windows lets apps and the system have different
-//! modes, so the title bar follows the window's theme and the taskbar follows the system mode.
+//! the dark variant instead, with a bright texture and a near-black face, which `Tool/Icon.mts` renders
+//! into `icons/icon-dark.ico` and which is embedded here, choosing its frames the same way. Windows lets
+//! apps and the system have different modes, so the title bar follows the window's theme and the taskbar
+//! follows the system mode.
 
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
