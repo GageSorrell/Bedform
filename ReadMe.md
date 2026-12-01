@@ -7,7 +7,7 @@ The definitive toolset for *MineCraft: Bedrock Edition*: build feature-packed ad
 | Package | Directory | Description |
 |---|---|---|
 | [`bedform`](Package/Bedform/ReadMe.md) | `Package/Bedform` | The framework and CLI. |
-| [`@bedform/effect`](Package/Effect/README.md) | `Package/Effect` | A self-contained port of Effect for Bedrock Dedicated Server. |
+| [`@bedform/effect`](Package/Effect/ReadMe.md) | `Package/Effect` | A self-contained port of Effect for Bedrock Dedicated Server. |
 | `@bedform/<name>` | `Package/<Name>` | One mirror of each `@minecraft/<name>` package, re-exporting it with Bedform's extensions, such as [`@bedform/server`](Package/Server/ReadMe.md). |
 
 `Addon/` holds the packs that `bedform` ships and add-ons that demonstrate its features. `Package/Deprecated/` and `Script/Deprecated/` hold retired tools.

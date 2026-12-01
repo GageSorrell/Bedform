@@ -31,7 +31,7 @@ interface Plate
 
 const Status: Plate = { Height: StatusPlate.Height / PixelsPerBlock,
     Position: { x: Center.Status,
-        y: Top - StatusPlate.Height / PixelsPerBlock / 2,
+        y: Top.Status - StatusPlate.Height / PixelsPerBlock / 2,
         z: RowZ - 0.03 },
     Width: StatusPlate.Width / PixelsPerBlock };
 

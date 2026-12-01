@@ -57,13 +57,14 @@ function ColorByDenial(context: Pointer.ColorContext): string | undefined
  */
 function Card(props: { readonly Height?: number;
     readonly Title: string;
+    readonly Top: number;
     readonly X: number;
     readonly children?: C.Child; }): ReactElement
 {
     return h(C.View, {
         Dimension,
         PixelsPerBlock,
-        Transform: Panel(props.X, Width),
+        Transform: Panel(props.X, Width, props.Top),
         Width
     }, h(C.Panel, {
         Gap: 4,
@@ -130,6 +131,7 @@ function Controls(): ReactElement
     const [ lamp, setLamp ] = React.useState(false);
     const [ level, setLevel ] = React.useState(0.5);
     return h(Card, { Title: "Controls",
+        Top: Top.Controls,
         X: Center.Controls },
     h(C.Row, { Align: "center",
         Gap: 4 },
@@ -172,6 +174,7 @@ function Seats(props: { readonly Seat: Access.Controller;
 {
     const [ turns, setTurns ] = React.useState(0);
     return h(Card, { Title: "Access: one player at a time",
+        Top: Top.Access,
         X: Center.Access },
     h(C.InputScope, { Access: props.Seat },
         Labeled("Take a turn", { OnActivate: () => setTurns((value: number) => value + 1),
@@ -207,6 +210,7 @@ function List(): ReactElement
     const page = (delta: number): void =>
         setOffset((value: number) => Math.max(0, Math.min(limit, value + delta)));
     return h(Card, { Title: "Scrolling",
+        Top: Top.Scroll,
         X: Center.Scroll },
     h(C.ScrollView, { Height: viewport,
         OnScroll: (point: C.LocalPoint): void => setOffset(point.Y),
@@ -241,6 +245,7 @@ function TextSpecimens(): ReactElement
     const specimen = bracket + sample + bracket;
     const switchCell = String.fromCodePoint(Catalogue.Switch);
     return h(Card, { Title: "Text calibration",
+        Top: Top.Text,
         X: Center.Text },
     h(C.Column, null,
         h(C.Text, { Font: C.TextFont.Legacy }, specimen + " 1"),
@@ -277,7 +282,7 @@ function FrameSpecimen(): ReactElement
     const width = wide ? 128 : 86;
     return h(C.View, { Dimension,
         PixelsPerBlock,
-        Transform: Panel(Center.Frame, Width),
+        Transform: Panel(Center.Frame, Width, Top.Frame),
         Width },
     h(C.ThemeProvider, { theme: "dark" },
         h(C.TitledPanel, { Title: h(C.Text, { Color: "#FFFFFF" }, "Frame layout"),
@@ -316,7 +321,7 @@ export function Scene(props: { readonly Seat: Access.Controller;
         h(C.View, {
             Dimension,
             PixelsPerBlock,
-            Transform: Panel(Center.Gallery, Width, Top),
+            Transform: Panel(Center.Gallery, Width, Top.Gallery),
             Width
         }, h(C.Panel, { Padding: 3,
             Width }, h(C.Text, { Color: "#202020" }, "Canvas art and glyphs below"))));
@@ -358,6 +363,7 @@ export function Status(props: { readonly Name: string;
     return h(C.ThemeProvider, { theme: "light" },
         h(Card, { Height: StatusPlate.Height,
             Title: `Only ${props.Name} sees this`,
+            Top: Top.Status,
             X: Center.Status },
         h(C.Text, null, "You are aiming at:"),
         h(C.Text, { Color: "#1F5FBF" }, aim),

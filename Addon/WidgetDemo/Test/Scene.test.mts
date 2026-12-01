@@ -23,8 +23,9 @@ import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as WidgetActors from "../Script/WidgetActors.ts";
 import { Build, Identity } from "../Tool/Build.mts";
-import { Center, PixelsPerBlock, Practice, RowZ, Top } from "../Script/Scene.ts";
-import { Content, GalleryPose } from "../Script/Gallery.ts";
+import { Center, EyeLevel, Floor, Height, Midpoint, PixelsPerBlock, Practice, RowZ, Top }
+    from "../Script/Scene.ts";
+import { Content, GalleryPlate, GalleryPose } from "../Script/Gallery.ts";
 import { Create, LabelColor, Paint, Picture, PoseOf, SkinParts } from "../Script/Backend.ts";
 import { DefaultTint, DepthSuffix, Flatten, OrientedSuffix, Project, Tint }
     from "../../../Package/Bedform/Source/Canvas/Surface.js";
@@ -83,14 +84,36 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             const front = Layout.Project(view, { X: 0,
                 Y: 0 }, 1);
             assert.ok(Math.abs(front.z - origin.z + 1) < 1e-9, "every panel faces north");
-            assert.deepEqual([ origin.z, origin.y ],
-                origin.z === Practice.Z ? [ Practice.Z, Practice.Top ] : [ RowZ, Top ]);
             assert.equal(view.PixelsPerBlock, PixelsPerBlock);
             const right = Layout.Project(view, { X: view.Bounds.Width,
                 Y: 0 });
             const expectedWidth = (origin.z === Practice.Z ? 80 : 128) / PixelsPerBlock;
             assert.ok(Math.abs(origin.x - right.x - expectedWidth) < 1e-9);
+            const name = origin.z === Practice.Z ? "Practice" :
+                (Object.keys(Center) as Array<keyof typeof Center>)
+                    .find((key) => Math.abs(origin.x - expectedWidth / 2 - Center[key]) < 1e-9)!;
+            assert.ok(name, `panel at x ${origin.x} has a known center`);
+            assert.deepEqual([ origin.z, origin.y ],
+                name === "Practice" ? [ Practice.Z, Practice.Top ] : [ RowZ, Top[name] ]);
+            if (name !== "Gallery")
+            {
+                assert.equal(view.Bounds.Height, Height[name], `${name} keeps its declared height`);
+            }
         }
+
+        for (const [ name, height ] of Object.entries(Height))
+        {
+            const top = name === "Practice" ? Practice.Top : Top[name as keyof typeof Top];
+            const blocks = height / PixelsPerBlock;
+            assert.ok(top - blocks >= Floor - 1e-9, `${name} stays above the ground`);
+            const middle = top - blocks / 2;
+            assert.ok(middle < EyeLevel, `${name} is centered below eye level`);
+            assert.ok(Math.abs(middle - Midpoint) < 1e-9 || Math.abs(top - blocks - Floor) < 1e-9,
+                `${name} is centered at the midpoint or stands on the ground`);
+        }
+
+        assert.equal(GalleryPose.Position.y - GalleryPlate.Height,
+            Top.Gallery - Height.Gallery / PixelsPerBlock, "the Gallery height spans title and surface");
 
         const buttons = layout.Items.filter((item) => item.Type === Kind.Button);
         assert.ok(buttons.length >= 20);
@@ -386,7 +409,7 @@ test("camera focus falls back for touching, clipped, overlapping and obstructed 
                             z: 1 } } } ] } };
         assert.equal(CameraFocus.Pair(root, [ root, overlay ], practice.Dimension), undefined);
         const eye = { x: Practice.X,
-            y: Practice.Top - 1.4,
+            y: EyeLevel,
             z: Practice.Z - 2 };
         assert.ok(CameraFocus.InLane(eye));
         assert.equal(CameraFocus.InLane({ ...eye,

@@ -203,7 +203,7 @@ export const GalleryPose: Surface.Pose = Object.freeze({
     }),
     Position: Object.freeze({
         x: Center.Gallery + Width / PixelsPerBlock / 2,
-        y: Top - 24 / PixelsPerBlock,
+        y: Top.Gallery - 24 / PixelsPerBlock,
         z: RowZ
     }),
     Scale: 1 / PixelsPerBlock

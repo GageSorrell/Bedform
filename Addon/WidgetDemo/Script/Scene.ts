@@ -28,16 +28,6 @@ export const Floor = -60 as const;
 export const RowZ = 8 as const;
 
 /**
- * Near-spawn practice panel placement, within the native proxy reach from the start of the lane.
- *
- * @category Constant
- * @since 1.0.2
- */
-export const Practice = Object.freeze({ Top: Floor + 3,
-    X: 0.5,
-    Z: 2.5 } as const);
-
-/**
  * Layout pixels per block shared by the demonstration Views and Gallery: 64 spatial UI pixels span
  * one block (one meter).
  *
@@ -45,6 +35,65 @@ export const Practice = Object.freeze({ Top: Floor + 3,
  * @since 1.0.5
  */
 export const PixelsPerBlock = 64 as const;
+
+/**
+ * World Y of a standing player's eye on the flat world: 1.62 blocks above the floor.
+ *
+ * @category Constant
+ * @since 1.0.16
+ */
+export const EyeLevel = Floor + 1.62;
+
+/**
+ * World Y of each panel's vertical midpoint, just below a standing player's eye level.
+ *
+ * @category Constant
+ * @since 1.0.16
+ */
+export const Midpoint = Floor + 1.5;
+
+/**
+ * Committed layout height in pixels of each panel in its initial state. The Gallery spans its
+ * React title View and the Canvas surface hanging 24 pixels below that title's top edge.
+ *
+ * @category Constant
+ * @since 1.0.16
+ */
+export const Height = Object.freeze({
+    Access: 132,
+    Controls: 132,
+    Frame: 58,
+    Gallery: 136,
+    Practice: 40,
+    Scroll: 142,
+    Status: 92,
+    Text: 144
+} as const);
+
+/**
+ * World Y of the top edge that centers a panel of the given pixel height at the midpoint, or stands
+ * it on the ground when centering it would sink its bottom edge below the floor.
+ *
+ * @category Getter
+ * @since 1.0.16
+ */
+export function TopFor(height: number): number
+{
+    const blocks = height / PixelsPerBlock;
+    return Math.max(Midpoint + blocks / 2, Floor + blocks);
+}
+
+/**
+ * Near-spawn practice panel placement, within the native proxy reach from the start of the lane. It
+ * stands on the ground: centered at eye level it would sit in front of the Access panel and block
+ * the pointer from spawn to its buttons.
+ *
+ * @category Constant
+ * @since 1.0.2
+ */
+export const Practice = Object.freeze({ Top: Floor + Height.Practice / PixelsPerBlock,
+    X: 0.5,
+    Z: 2.5 } as const);
 
 /**
  * Baked sRGB color of demo background quads.
@@ -78,14 +127,21 @@ const FacingNorth = Object.freeze({
 });
 
 /**
- * World Y of the panels' top edges; panels size to their content and hang down from it. The
- * tallest panels are under four blocks high, so this centers the row near a standing player's eye
- * and keeps every bottom edge above the ground.
+ * World Y of each row panel's top edge; panels size to their content and hang down from it, so each
+ * edge centers its panel just below eye level without letting it reach into the ground.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const Top = Floor + 4.5;
+export const Top = Object.freeze({
+    Access: TopFor(Height.Access),
+    Controls: TopFor(Height.Controls),
+    Frame: TopFor(Height.Frame),
+    Gallery: TopFor(Height.Gallery),
+    Scroll: TopFor(Height.Scroll),
+    Status: TopFor(Height.Status),
+    Text: TopFor(Height.Text)
+});
 
 /**
  * The pose of a north-facing View of the given pixel width, centered at an X with its top edge at a
@@ -94,7 +150,7 @@ export const Top = Floor + 4.5;
  * @category Constructor
  * @since 1.0.0
  */
-export function Panel(centerX: number, width: number, top: number = Top, z: number = RowZ): Pose
+export function Panel(centerX: number, width: number, top: number, z: number = RowZ): Pose
 {
     return Object.freeze({
         position: Object.freeze({

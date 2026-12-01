@@ -16,7 +16,7 @@ import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/Component
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 
 const Min = { x: -1,
-    y: Floor + 1,
+    y: Floor,
     z: -1 };
 const Max = { x: 2,
     y: Floor + 4,
