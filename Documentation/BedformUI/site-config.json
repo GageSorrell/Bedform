@@ -1,3 +1,6 @@
 {
-  "basePath": "/OreUI"
+  "origin": "https://docs.bedform.dev",
+  "website": "https://bedform.dev",
+  "blog": "https://blog.bedform.dev",
+  "repository": "https://github.com/GageSorrell/Bedform"
 }

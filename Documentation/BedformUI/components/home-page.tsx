@@ -1,114 +1,56 @@
-"use client";
-
+import Link from "next/link";
 import { HomeLayout } from "fumadocs-ui/layouts/home";
 
-import { useRouter } from "next/navigation";
-import { createElement } from "react";
-
-import { Button } from "@bedform/ui/button";
-import chevronRightUrl from "@bedform/ui/icons/chevron-right";
-import { HomeShowcase } from "@/components/home-showcase";
 import { baseOptions } from "@/lib/layout";
-import packageMetadata from "@bedform/ui/package.json";
 
-export function OreHomePage() {
-  const router = useRouter();
-  const year = new Date().getFullYear();
-  const version = packageMetadata.version;
-  const chevronRightSource =
-    typeof chevronRightUrl === "string" ? chevronRightUrl : chevronRightUrl.src;
-  const title = "Ore UI in your projects";
-  const description =
-    "An unofficial React component library that implements the OreUI design system into your project.";
-  const getStartedText = "Get started";
-  const viewComponentsText = "View components";
-  const footerText = "Made with ❤ by Minecraft enthusiasts.";
-  const scrollLabel = "OreUI home page";
+const sections = [
+  {
+    title: "Framework",
+    href: "/docs/framework/",
+    description: "Install Bedform, configure your first add-on build, and explore in-world interfaces and physics.",
+  },
+  {
+    title: "API packages",
+    href: "/docs/api/",
+    description: "Explore the Minecraft Script API mirrors and shared Effect utilities.",
+  },
+  {
+    title: "Bedform UI",
+    href: "/docs/ui/",
+    description: "Use Ore UI components, styles, and interaction patterns in a React web app.",
+  },
+];
 
-  return createElement(
-    "div",
-    {
-      className: "ore-scrollbar ore-home-scrollbar h-dvh w-full",
-      "aria-label": scrollLabel,
-      tabIndex: 0,
-    },
-    <>
-      <HomeLayout {...baseOptions(true)}>
-        <main className="min-h-full bg-fd-background font-(--ore-font-body) text-fd-foreground">
-          <section
-            className="flex flex-col items-center px-6 py-10 text-center md:py-16"
-            aria-labelledby="ore-home-title"
-          >
-            <a
-              className="inline-flex min-h-6 items-center gap-2 px-3 rounded-full bg-fd-secondary text-xs no-underline"
-              href="https://github.com/katorlys/OreUI/releases"
+export function DocsHomePage() {
+  return (
+    <HomeLayout {...baseOptions()}>
+      <main id="main-content" className="mx-auto w-full max-w-5xl px-6 pt-16 pb-20 sm:pt-24">
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Bedform documentation</h1>
+        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
+          Build Minecraft Bedrock add-ons with TypeScript, in-world React interfaces, and custom physics.
+          Use Bedform UI for React apps on the web.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link href="/docs/framework/installation/" className="ore-button" data-color="primary">
+            Install Bedform
+          </Link>
+          <Link href="/docs/framework/configuration/#script-add-on-builds" className="ore-button">
+            Build an add-on
+          </Link>
+        </div>
+        <div className="mt-12 grid gap-4 sm:grid-cols-3">
+          {sections.map(({ title, href, description }) => (
+            <Link
+              key={href}
+              href={href}
+              className="rounded-xl border border-fd-border bg-fd-card p-5 hover:bg-fd-accent focus-visible:outline-2 focus-visible:outline-offset-4"
             >
-              Version {version}
-              <span
-                className="size-3 bg-current"
-                style={{
-                  maskImage: `url(${chevronRightSource})`,
-                  maskPosition: "center",
-                  maskRepeat: "no-repeat",
-                  maskSize: "contain",
-                  WebkitMaskImage: `url(${chevronRightSource})`,
-                  WebkitMaskPosition: "center",
-                  WebkitMaskRepeat: "no-repeat",
-                  WebkitMaskSize: "contain",
-                }}
-                aria-hidden="true"
-              />
-            </a>
-            <h1
-              id="ore-home-title"
-              className="my-4 max-w-3xl text-3xl font-normal leading-tight tracking-normal sm:text-4xl lg:text-5xl"
-              style={{ fontFamily: "var(--ore-font-display)" }}
-            >
-              {title}
-            </h1>
-            <p
-              className="m-0 max-w-3xs text-base leading-6 text-fd-muted-foreground sm:max-w-xl sm:text-xl sm:leading-8"
-              style={{ fontFamily: "var(--ore-font-body)" }}
-            >
-              {description}
-            </p>
-            <div className="mt-4 sm:mt-8 flex gap-3 max-sm:w-full">
-              <Button
-                className="max-sm:w-full"
-                type="button"
-                onClick={() => router.push("/docs/getting-started")}
-              >
-                {getStartedText}
-              </Button>
-              <Button
-                className="max-sm:w-full"
-                type="button"
-                color="secondary"
-                onClick={() => router.push("/docs/overview")}
-              >
-                {viewComponentsText}
-              </Button>
-            </div>
-          </section>
-
-          <HomeShowcase />
-
-          <footer className="mx-auto box-border flex w-full max-w-7xl flex-col items-center justify-center gap-2 px-6 py-8 text-center text-sm text-fd-muted-foreground sm:px-10 md:flex-row">
-            <span>{footerText}</span>
-            <span>
-              © {year === 2026 ? "2026" : `2026-${year}`}{" "}
-              <a
-                className="font-medium text-fd-foreground underline-offset-4 hover:underline"
-                href="https://katorly.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Katorly Lab
-              </a>
-            </span>
-          </footer>
-        </main>
-      </HomeLayout>
-    </>,
+              <h2 className="text-lg font-semibold">{title}</h2>
+              <p className="mt-2 leading-relaxed text-fd-muted-foreground">{description}</p>
+            </Link>
+          ))}
+        </div>
+      </main>
+    </HomeLayout>
   );
 }

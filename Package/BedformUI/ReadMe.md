@@ -6,7 +6,7 @@ This UI library does **not** use any first-party *Minecraft* assets.
 
 ## Documentation
 
-Please see the documentation at `https://bedform.dev/docs/ui`.
+See the [Bedform UI documentation](https://docs.bedform.dev/docs/ui/).
 
 ## Installation
 

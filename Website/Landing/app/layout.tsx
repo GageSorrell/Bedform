@@ -26,7 +26,7 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
             </nav>
           </div>
         </header>
-        <main className="landing-shell landing-main" id="main-content" tabIndex={-1}>{children}</main>
+        <main className="landing-main" id="main-content" tabIndex={-1}>{children}</main>
         <footer className="landing-footer">
           <div className="landing-shell landing-footer-inner">
             <span>Bedform</span>

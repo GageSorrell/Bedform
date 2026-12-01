@@ -13,7 +13,7 @@
     "url": "git+https://github.com/GageSorrell/Bedform.git",
     "directory": "Package/BedformUI"
   },
-  "homepage": "https://bedform.dev/docs/ui",
+  "homepage": "https://docs.bedform.dev/docs/ui/",
   "bugs": {
     "url": "https://github.com/GageSorrell/Bedform/issues"
   },

@@ -24,6 +24,12 @@ npm run build --workspace @bedform/website --workspace @bedform/ui-documentation
 
 To run another app locally, pass its workspace name to `npm run dev`. The standard UI workspace build remains available for local consumers with the Cinnangles Ten font.
 
+## Documentation content
+
+The docs workspace serves `https://docs.bedform.dev`. Its canonical sections are `/docs/framework/`, `/docs/api/`, and `/docs/ui/`. Edit framework guides in `Package/Bedform/Documentation` and the framework README, and edit API package guides in their package READMEs. The docs build stages those files for Fumadocs search and navigation. The UI guides and runnable component examples live in `Documentation/BedformUI/content/docs/ui`.
+
+The docs project uses the Next.js runtime to serve permanent `/OreUI` redirects and Markdown aliases. After building, run `npm run start --workspace @bedform/ui-documentation` to check the production site locally.
+
 ## Vercel builds
 
 Set each project's Root Directory from the table and select the Next.js preset and Node.js 24.x. Enable **Include source files outside of the Root Directory in the Build Step** so the build can access the root lockfile, UI workspace, and shared brand assets. [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported)

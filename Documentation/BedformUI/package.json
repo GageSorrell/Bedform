@@ -2,12 +2,14 @@
   "name": "@bedform/ui-documentation",
   "private": true,
   "scripts": {
-    "predev": "npm run build:public-site --workspace @bedform/ui",
+    "prepare:content": "node scripts/prepare-repository-docs.mjs",
+    "predev": "npm run build:public-site --workspace @bedform/ui && npm run prepare:content",
     "dev": "next dev",
-    "prebuild": "npm run build:public-site --workspace @bedform/ui",
-    "build": "next build && node scripts/copy-markdown-aliases.mjs",
-    "postinstall": "fumadocs-mdx",
-    "pretypecheck": "npm run build:public-site --workspace @bedform/ui",
+    "prebuild": "npm run build:public-site --workspace @bedform/ui && npm run prepare:content",
+    "build": "next build",
+    "start": "next start",
+    "postinstall": "npm run prepare:content && fumadocs-mdx",
+    "pretypecheck": "npm run build:public-site --workspace @bedform/ui && npm run prepare:content",
     "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit"
   },
   "dependencies": {

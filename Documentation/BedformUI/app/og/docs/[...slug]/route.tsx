@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: ImageRouteProps) {
   return generateOGImage({
     title: page.data.title,
     description: page.data.description,
-    site: "OreUI",
+    site: "Bedform Docs",
   });
 }
 

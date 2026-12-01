@@ -1,6 +1,9 @@
 .next/
 out/
 .source/
+.generated/
+content/docs/framework/*.md
+content/docs/api/*.md
 next-env.d.ts
 node_modules/
 *.tsbuildinfo

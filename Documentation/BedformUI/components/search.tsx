@@ -25,7 +25,7 @@ function initOrama() {
 export default function DefaultSearchDialog(props: SharedProps) {
   const { search, setSearch, query } = useDocsSearch({
     client: oramaStaticClient({
-      from: "/OreUI/api/search",
+      from: "/api/search/",
       initOrama,
     }),
   });

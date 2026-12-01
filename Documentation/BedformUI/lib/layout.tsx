@@ -1,6 +1,7 @@
 import type { BaseLayoutProps, LinkItemType } from "fumadocs-ui/layouts/shared";
 
 import { SiteBrand, SiteBrandSlot } from "@/components/site-brand";
+import siteConfig from "@/site-config.json";
 
 function FigmaIcon() {
   return (
@@ -16,22 +17,24 @@ function FigmaIcon() {
   );
 }
 
-export function baseOptions(showNavLinks = false): BaseLayoutProps {
+export function baseOptions(showSections = true): BaseLayoutProps {
   const links: LinkItemType[] = [
-    ...(showNavLinks
+    ...(showSections
       ? [
           {
             text: "Docs",
-            url: "/docs",
+            url: "/docs/",
             active: "nested-url" as const,
           },
           {
-            text: "Components",
-            url: "/docs/overview",
-            active: "url" as const,
+            text: "Bedform UI",
+            url: "/docs/ui/",
+            active: "nested-url" as const,
           },
         ]
       : []),
+    { text: "Bedform", url: siteConfig.website, external: true },
+    { text: "Blog", url: siteConfig.blog, external: true },
     {
       type: "icon",
       text: "Figma",
@@ -50,6 +53,6 @@ export function baseOptions(showNavLinks = false): BaseLayoutProps {
       navTitle: SiteBrandSlot,
     },
     links,
-    githubUrl: "https://github.com/GageSorrell/Bedform/tree/Master/Documentation/BedformUI",
+    githubUrl: siteConfig.repository,
   };
 }

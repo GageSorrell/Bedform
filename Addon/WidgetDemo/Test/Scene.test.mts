@@ -88,7 +88,7 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             assert.equal(view.PixelsPerBlock, PixelsPerBlock);
             const right = Layout.Project(view, { X: view.Bounds.Width,
                 Y: 0 });
-            const expectedWidth = (origin.z === Practice.Z ? 80 : 128) / 28;
+            const expectedWidth = (origin.z === Practice.Z ? 80 : 128) / 36;
             assert.ok(Math.abs(origin.x - right.x - expectedWidth) < 1e-9);
         }
 

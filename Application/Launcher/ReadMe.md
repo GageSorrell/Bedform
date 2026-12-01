@@ -71,10 +71,10 @@ Run these from this directory, or from the repository root with `--workspace @be
 | `npm test` | Frontend contract and bridge tests |
 | `npm run native:test` | Configure, build (warnings as errors) and run the native and agent tests through CTest |
 | `npm run host:lint`, `npm run host:test` | Clippy and rustfmt; Rust contract tests and the mock-IPC test of the Tauri → CXX → C++ → event path |
-| `npm run self-test` | Builds the app and runs it in a real webview with an isolated state directory. The frontend drives a query, a task with progress events, a structured error and persistence, then reports back through the host. While `app:dev` is running it locks the default binary, so set `CARGO_TARGET_DIR` to another absolute directory under `Intermediate/` (a short path; MSBuild fails on long ones). |
+| `npm run self-test` | Builds the app in `Intermediate/Test` and runs it in a real webview with an isolated state directory. It can run alongside `app:dev`. The frontend drives a query, a task with progress events, a structured error and persistence, then reports back through the host. `CARGO_TARGET_DIR` overrides the build directory. Use a short path on Windows to stay within MSBuild's path limits. |
 | `npm run verify` | All of the above |
 | `npm run ui:build` | Build `@bedform/ui` into `Package/BedformUI/Distribution` |
-| `npm run icon` | Regenerate the Bedform logo (`Host/icons/Source.svg`) and the Tauri icon set from the 9×9 texture and 6×6 creeper face defined in `Tool/Icon.mts` |
+| `npm run icon` | Regenerate the Bedform logo (`Host/icons/Source.svg`), its dark-mode variant (`Host/icons/SourceDark.svg` and `Host/icons/icon-dark.ico`, shown in the title bar and taskbar while Windows is dark) and the Tauri icon set from the 9×9 texture and 6×6 creeper face defined in `Tool/Icon.mts` |
 | `npm run app:dev`, `npm run app:build` | Run with the Vite dev server; build an unbundled release binary. Rerun `ui:build` after changing `@bedform/ui`, and the dev server reloads it. |
 
 The agent runs on its own:

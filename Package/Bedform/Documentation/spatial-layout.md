@@ -52,7 +52,7 @@ deferred integrations (`ty2k.27` and `ty2k.29`).
 ## Coordinates and flow
 
 Each `View` defines a dimension and rigid quaternion transform. Local X points
-right and Y points down. `PixelsPerBlock` defaults to 28 and `LayerDepth` to
+right and Y points down. `PixelsPerBlock` defaults to 36 and `LayerDepth` to
 0.03 world blocks. Finite nonzero quaternions are normalized; no yaw-only
 restriction applies. `Project` and `Unproject` use the committed pose. Callers
 must use an item's resolved `Depth` as its projection depth. The shared Canvas

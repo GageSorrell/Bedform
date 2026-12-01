@@ -2,10 +2,10 @@ import { CodeBlockTabsTrigger as FumadocsCodeBlockTabsTrigger } from "fumadocs-u
 import type { ComponentProps } from "react";
 
 const softwareIcons: Record<string, string> = {
-  bun: "/OreUI/softwares/bun.svg",
-  npm: "/OreUI/softwares/npm.svg",
-  pnpm: "/OreUI/softwares/pnpm.svg",
-  yarn: "/OreUI/softwares/yarn.svg",
+  bun: "/softwares/bun.svg",
+  npm: "/softwares/npm.svg",
+  pnpm: "/softwares/pnpm.svg",
+  yarn: "/softwares/yarn.svg",
 };
 
 type SoftwareTabsTriggerProps = ComponentProps<

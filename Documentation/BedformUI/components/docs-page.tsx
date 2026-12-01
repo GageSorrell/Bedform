@@ -12,6 +12,11 @@ import {
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import repositoryDocs from "@/.generated/repository-docs.json";
+import siteConfig from "@/site-config.json";
+
+const repositoryPaths: Record<string, string> = repositoryDocs;
+
 export interface DocsPageProps {
   params: Promise<{ slug?: string[] }>;
 }
@@ -26,7 +31,8 @@ export async function renderDocsPage({ params }: DocsPageProps) {
 
   const MDX = page.data.body;
   const markdownUrl = getPageMarkdownUrl(page);
-  const githubUrl = `https://github.com/GageSorrell/Bedform/blob/Master/Documentation/BedformUI/content/docs/${page.path}`;
+  const sourcePath = repositoryPaths[page.path] ?? `Documentation/BedformUI/content/docs/${page.path}`;
+  const githubUrl = `${siteConfig.repository}/blob/Master/${sourcePath}`;
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
@@ -58,11 +64,15 @@ export async function getDocsMetadata({
   }
 
   const image = getPageImageUrl(page).url;
+  const canonical = `${page.url}/`;
 
   return {
     title: page.data.title,
     description: page.data.description,
+    alternates: { canonical },
     openGraph: {
+      siteName: "Bedform Docs",
+      url: canonical,
       images: image,
     },
     twitter: {

@@ -77,12 +77,14 @@ const FacingNorth = Object.freeze({
 });
 
 /**
- * World Y of the panels' top edges; panels size to their content and hang down from it.
+ * World Y of the panels' top edges; panels size to their content and hang down from it. The
+ * tallest panels are about four blocks high, so this centers the row near a standing player's eye
+ * and keeps every bottom edge above the ground.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const Top = Floor + 8;
+export const Top = Floor + 4.5;
 
 /**
  * The pose of a north-facing View of the given pixel width, centered at an X with its top edge at a

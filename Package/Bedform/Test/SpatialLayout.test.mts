@@ -277,7 +277,7 @@ test("arbitrary rigid orientations round-trip local/world coordinates and preser
             V([], {
                 Width: 100,
                 Height: 100,
-                PixelsPerBlock: 32,
+                PixelsPerBlock: 24,
                 Dimension: { id: "test:dimension" },
                 Transform: { position: { x: 10,
                     y: -3,
@@ -292,16 +292,16 @@ test("arbitrary rigid orientations round-trip local/world coordinates and preser
         assert.ok(Math.abs(point.X - 7.5) < 1e-10 && Math.abs(point.Y + 4.25) < 1e-10);
         const a = Layout.Project(view, { X: 0,
             Y: 0 });
-        const b = Layout.Project(view, { X: 32,
+        const b = Layout.Project(view, { X: 24,
             Y: 0 });
         assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - 1) < 1e-10);
         assert.equal(view.Dimension, "test:dimension");
     }
 
     const view = Layout.Compute([ V([]) ]).Views[0]!;
-    assert.equal(view.PixelsPerBlock, 28);
-    assert.deepEqual(Layout.Project(view, { X: 28,
-        Y: 28 }), { x: 1,
+    assert.equal(view.PixelsPerBlock, 36);
+    assert.deepEqual(Layout.Project(view, { X: 36,
+        Y: 36 }), { x: 1,
         y: -1,
         z: 0 });
 });

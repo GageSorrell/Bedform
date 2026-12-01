@@ -21,11 +21,10 @@ import { tmpdir } from "node:os";
 const Root = fileURLToPath(new URL("../", import.meta.url));
 const TimeoutMilliseconds = 120_000;
 const TauriCli = createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js");
-/* Cargo honors CARGO_TARGET_DIR over Host/.cargo/config.toml, so a self-test can build beside a running
- * `app:dev` instance, which locks the default binary. */
+/* Keep the self-test binary separate from the one a running `app:dev` locks on Windows. */
 const CargoTarget = process.env["CARGO_TARGET_DIR"] ?? "";
 const TargetDirectory = CargoTarget === ""
-    ? join(Root, "Intermediate", "Cargo")
+    ? join(Root, "Intermediate", "Test")
     : resolve(Root, "Host", CargoTarget);
 const Executable = join(
     TargetDirectory,
@@ -66,6 +65,10 @@ function step(command: string, args: ReadonlyArray<string>): void
     console.log(`> ${ command } ${ args.join(" ") }`);
     const result = spawnSync(command, args, {
         cwd: Root,
+        env: {
+            ...process.env,
+            CARGO_TARGET_DIR: TargetDirectory
+        },
         stdio: "inherit"
     });
     if (result.status !== 0)

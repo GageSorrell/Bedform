@@ -8,7 +8,7 @@ export default function HomePage() {
     <>
       <section className="landing-hero" aria-labelledby="hero-title">
         <HeroMotion />
-        <div className="landing-hero-content">
+        <div className="landing-shell landing-hero-content">
           <p className="landing-eyebrow">The Minecraft Bedrock add-on toolkit</p>
           <h1 id="hero-title">Build more into<br className="landing-hero-break" /> Bedrock.</h1>
           <p className="landing-hero-description">
@@ -19,13 +19,14 @@ export default function HomePage() {
               Read the docs
             </a>
             <a className="ore-button" data-color="secondary" href={Repository}>
+              <span className="landing-github-icon" aria-hidden="true">&#xF09B;</span>
               View source
             </a>
           </div>
         </div>
       </section>
 
-      <section className="landing-toolkit" id="toolkit" aria-labelledby="toolkit-title">
+      <section className="landing-shell landing-toolkit" id="toolkit" aria-labelledby="toolkit-title">
         <h2 id="toolkit-title">From source to world</h2>
         <div className="landing-feature-grid">
           <article className="landing-card">

@@ -297,11 +297,11 @@ export interface ContainerProps extends BoxProps {
  * @category Constant
  * @since 1.0.0
  */
-export const DefaultPixelsPerBlock = 28 as const;
+export const DefaultPixelsPerBlock = 36 as const;
 
 /**
  * One world-space widget: dimension, rigid pose and local X-right/Y-down pixels.
- * PixelsPerBlock defaults to 28.
+ * PixelsPerBlock defaults to 36.
  * LayerDepth is a positive minimum separation in blocks for overlapping paint entries, default 0.03.
  *
  * @category Model

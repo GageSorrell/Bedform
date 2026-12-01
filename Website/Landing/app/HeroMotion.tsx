@@ -107,13 +107,13 @@ export function HeroMotion() {
       </div>
       {!reducedMotion && !failed && (
         <button
+          aria-label={playing ? "Pause background" : started ? "Resume background" : "Play background"}
           className="landing-hero-toggle"
           data-playing={playing}
           onClick={togglePlayback}
           type="button"
         >
           <span className="landing-motion-icon" aria-hidden="true" />
-          {playing ? "Pause background" : started ? "Resume background" : "Play background"}
         </button>
       )}
     </>

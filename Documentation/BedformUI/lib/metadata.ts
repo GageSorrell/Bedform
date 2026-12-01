@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
+import siteConfig from "@/site-config.json";
+
 const isDevelopment = process.env.NODE_ENV === "development";
 const isVercelPreview = process.env.VERCEL_ENV === "preview";
-const metadataBase = new URL(
-  isVercelPreview && process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}/OreUI/`
-    : "https://katorly.dev/OreUI/",
-);
+const metadataBase = new URL(siteConfig.origin);
 const faviconVariant = isDevelopment
   ? ".dev"
   : isVercelPreview
@@ -14,28 +12,28 @@ const faviconVariant = isDevelopment
     : "";
 
 export const favicon = {
-  ico: `/OreUI/favicon/favicon${faviconVariant}.ico`,
-  svg: `/OreUI/favicon/favicon${faviconVariant}.svg`,
+  ico: `/favicon/favicon${faviconVariant}.ico`,
+  svg: `/favicon/favicon${faviconVariant}.svg`,
 };
 
 export const metadata: Metadata = {
   metadataBase,
   title: {
-    default: "OreUI",
-    template: "%s | OreUI",
+    default: "Bedform documentation",
+    template: "%s | Bedform Docs",
   },
-  description: "Unofficial Ore UI component library for React.",
+  description: "Documentation for the Bedform framework, API packages, and React UI library.",
   icons: {
     apple: new URL("favicon/apple-touch-icon.png", metadataBase),
   },
   manifest: new URL("favicon/site.webmanifest", metadataBase),
   openGraph: {
     type: "website",
-    siteName: "OreUI",
-    images: [{ url: new URL("og-image.png", metadataBase) }],
+    siteName: "Bedform Docs",
+    images: [{ url: new URL("/og/docs/image.png", metadataBase) }],
   },
   twitter: {
     card: "summary_large_image",
-    images: [new URL("og-image.png", metadataBase)],
+    images: [new URL("/og/docs/image.png", metadataBase)],
   },
 };

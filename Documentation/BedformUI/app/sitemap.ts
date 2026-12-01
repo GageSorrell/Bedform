@@ -1,16 +1,15 @@
 import type { MetadataRoute } from "next";
 
 import { source } from "@/lib/source";
-
-const siteUrl = "https://katorly.dev/OreUI";
+import siteConfig from "@/site-config.json";
 
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
-    { url: `${siteUrl}/` },
+    { url: `${siteConfig.origin}/` },
     ...source.getPages().map((page) => ({
-      url: `${siteUrl}${page.url}/`,
+      url: `${siteConfig.origin}${page.url}/`,
     })),
   ];
 }

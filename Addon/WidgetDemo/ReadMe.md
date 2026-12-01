@@ -57,8 +57,8 @@ also lists the controls that keep server-resolved particle hover. Run
 art. The earlier [camera focus trial](Documentation/CameraFocus.md) is now part
 of the default actor path.
 
-WidgetDemo uses 28 layout pixels per block, so its 128-pixel panels are about 4.57
-blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
+WidgetDemo uses 36 layout pixels per block, so its 128-pixel panels are about
+3.56 blocks wide. The back row sits eight blocks south of spawn. Face south. The frame layout
 is beyond the Gallery on the left and Text calibration is beyond the private
 Status panel on the right. Between them are these panels:
 
