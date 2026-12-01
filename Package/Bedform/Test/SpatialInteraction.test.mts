@@ -20,7 +20,7 @@ import * as Interaction from "../Source/Spatial/Interaction.js";
 import * as Layout from "../Source/Spatial/Layout.js";
 import * as Pointer from "../Source/Spatial/Pointer.js";
 import type { Activation, CancelReason, LocalPoint } from "../Source/Spatial/ComponentTypes.js";
-import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
+import { InternalProp, Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import type { Node } from "../Source/Spatial/Internal/Surface.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -1275,6 +1275,17 @@ test("every cancellation path ends the gesture with OnCancel and a reason, never
             Visible: false };
         s.Recompute();
     }), [ "removed" ], "hiding the control");
+    assert.deepEqual(await scenario(({ Source: source, Wrapper: wrapper }) =>
+    {
+        const page = N(Kind.NavigationPage, {
+            [InternalProp.PageMotion]: { Phase: "incoming",
+                Timing: { Duration: 5,
+                    Offset: 0 } }
+        }, [ wrapper ]);
+        source.Nodes.splice(0, 1, V([ N(Kind.NavigationOutlet, {}, [ page ]) ]));
+        source.Recompute();
+        assert.ok(source.Item(wrapper).Motion);
+    }), [ "removed" ], "suspending a page during navigation");
     assert.deepEqual(await scenario(({ Source: s, Wrapper: wrapper }) =>
     {
         Mutable(wrapper).Children = [ N(Kind.Panel, { Width: 100,

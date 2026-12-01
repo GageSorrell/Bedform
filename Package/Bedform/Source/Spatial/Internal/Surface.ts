@@ -29,7 +29,7 @@ export interface Node {
 }
 
 /**
- * One coherent committed revision, reused by identity until React commits again.
+ * One coherent surface revision, reused until React commits or renderer motion advances.
  *
  * @category Model
  * @since 1.0.0

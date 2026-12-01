@@ -40,6 +40,7 @@ All names below are available as named imports from `bedform/Spatial/Components`
 | `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
 | `Button`, `Toggle`, `Slider` | Button accepts reactive `appearance="pause"` (default) or `appearance="raised"`. Pause is 28 layout pixels high with container or content width. Raised follows the disconnect screen's 128 × 26 template. Explicit dimensions take precedence. Set `hoverColor="light-blue"` on an opaque gray pause button for a blue face and white label on hover. Set `variant="purple"` for the Realms palette and a white label. Toggle and slider values are controlled. Use `Text` for labels. |
 | `Input`, `TextArea` | Controlled text fields. A field is a 1-pixel border around a surface with one line of text (`Input`, default 120 × 20) or `Rows` wrapped lines (`TextArea`, default 4 rows and 160 wide). Overflow is cut at the end. A live draft keeps its end in view instead. `Placeholder` shows while `Value` is empty. `Color` tints the text, `BackgroundColor` the surface and `Padding` insets the text. Formatting codes and NUL are removed from the drawn text. Fields take no children. Using a field opens a modal editor; see [text fields](spatial-interaction.md#text-fields). |
+| `Field` | Places `Label` and optional `Subtitle` above one child control. `Status` defaults to `idle`. `warn`, `error` and `success` show a written status with the theme's warning, caution and tip accents. Optional `Message` appears below the control. |
 | `Mob` | A leaf with a mob type ID and presentation bounds. The component exposes no imperative ref. An injected backend that spawns world entities must account for their world visibility. Renderer audience leases alone cannot make a native actor private. |
 | `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. The callout draws a frame in the kind's accent color, 1 layout pixel thick with a 3-pixel left edge. Inside is a readable body surface with a 7 × 7 accent-tinted Canvas icon, the heading and then the children. The standard heading is the kind's name. A custom `Heading` must be a Text element. Both default to the accent color, and body Text defaults to the theme's callout foreground. `Color` overrides the accent and `BackgroundColor` the surface. `Padding`, `Gap`, `Align` and `Justify` lay out the body. Kind, theme and color changes keep the mounted nodes. A divider is a noninteractive leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. `Length` runs along the orientation (default 16) and `Thickness` across it (default 1). Explicit `Width`/`Height` win. `Color`, else `BackgroundColor`, sets the line color, which defaults to the theme's `Divider` token. A divider rejects interaction callbacks, so it never owns an input proxy. |
 | `Bar` | Controlled vanilla HUD meter. See [HUD bars](#hud-bars). |
@@ -130,9 +131,62 @@ with nearer overrides. [Access control](spatial-access.md) applies the policies.
 `Pointer.MaxDistance` and the reactive `Pointer.Color` callback are described in
 [pointer targeting](spatial-pointer.md).
 
+## Spatial forms
+
+`Field` works with any spatial control. It can display status supplied by the
+caller or obtained through `useField`. Import the hooks from
+`bedform/Spatial/Form` or use `Spatial.Form`.
+
+```tsx
+import { Button, Column, Field, Input, Text, Toggle } from "bedform/Spatial/Components";
+import { useField, useForm, useSubmit } from "bedform/Spatial/Form";
+
+type Settings = { Name: string; Announce: boolean };
+
+function SettingsForm({ Save }: { Save: (settings: Readonly<Settings>) => Promise<void> }) {
+    const form = useForm<Settings>({
+        InitialValues: { Name: "", Announce: false },
+        Validate: ({ Name }) => Name.trim()
+            ? {}
+            : { Name: { Status: "error", Message: "Enter a display name" } },
+        OnSubmit: Save
+    });
+    const name = useField(form, "Name");
+    const announce = useField(form, "Announce");
+    const submit = useSubmit(form);
+
+    return <Column Gap={4}>
+        <Field Label="Display name" Subtitle="Shown to other players"
+            Status={name.Status} Message={name.Message}>
+            <Input Value={name.Value} OnChange={name.OnChange} />
+        </Field>
+        <Field Label="Announce changes">
+            <Toggle Checked={announce.Value} OnChange={announce.OnChange} />
+        </Field>
+        <Button {...submit}><Text>Save</Text></Button>
+        {form.SubmitStatus === "error" && <Text>Save failed. Try again.</Text>}
+    </Column>;
+}
+```
+
+Use `Value` with `Input`, `TextArea` and `Slider`, or pass it as `Checked` to
+`Toggle`. Text fields update form values when the player confirms the modal
+editor. `SetValue` updates any field programmatically, and `Reset` restores the
+mount-time values and clears feedback. The form and each binding expose `Dirty`
+and `Touched`; an edit marks a field touched even if the value stays the same.
+
+Validation runs on submit. An `error` issue blocks the save. Warnings and success
+messages are advisory. Changing a value clears validation feedback. `useSubmit`
+provides the Button's `OnActivate` and `Disabled` props and the save callback
+receives the activation as its second argument. For programmatic submission,
+call `await form.Submit()`. The promise resolves to `success`, `invalid`, `error`
+or `busy`, and `SubmitError` exposes a thrown validation or save error. Edits or
+resets during a pending save leave its submitted snapshot intact. Each mounted
+form owns its state, so a shared spatial root shares that form's values.
+
 ## Text and child contracts
 
-All external display text is a `Text` child, including control labels. Text
+Display text uses `Text`, including the labels rendered internally by `Field`. Text
 accepts scalar content and nested `Text`; nested runs can change `Color` and
 repeat equal `Font`, `Fallback` and `FallbackScope` settings. Other nested layout
 or text-setting changes are errors, including alignment, visibility and
@@ -192,6 +246,46 @@ that resolves to the wrong host, or forbidden ancestry through providers. Runtim
 checks are authoritative. React drops empty strings, booleans and null output;
 the host cannot inspect scalar output it never receives. Direct container
 children and fragments are additionally checked before that normalization.
+
+## Modals
+
+Declare a `Modal` in the widget tree and call `Open()` or `Close()` on its
+`ref`. It starts closed. Its frame is centered on the enclosing top-level
+framed panel or the View, with a default width of 128 layout pixels and a
+height sized to its contents. The optional `Title` accepts inline text, and
+the optional children can contain read-only components such as `Text`,
+`Image`, and `ScrollView`. Close shares the footer row with the optional
+action, which can run a callback or navigate through its enclosing session.
+The callback controls whether the modal closes. A modal declared inside a
+page participates only while that page is presented. Declare it in the
+session's shell to keep it available across route changes.
+
+```tsx
+import { Button, FramedPanel, Modal, Text, View } from "bedform/Spatial/Components";
+import type { ModalHandle } from "bedform/Spatial/Components";
+import { useRef } from "bedform/Spatial/React";
+
+export function Settings({ save }: { save: () => void }) {
+    const modal = useRef<ModalHandle>(null);
+    return <View Dimension="minecraft:overworld">
+        <FramedPanel Width={200} Height={140}>
+            <Button OnActivate={() => modal.current?.Open()}><Text>Save changes</Text></Button>
+            <Modal ref={modal} Title="Save changes?"
+                Action={{ Label: "Save", OnActivate: () => { save(); modal.current?.Close(); } }}>
+                <Text>Your changes will take effect immediately.</Text>
+            </Modal>
+        </FramedPanel>
+    </View>;
+}
+```
+
+The modal owns input within its View while open. Its black backdrop uses
+exponential ease-in-out over eight renderer ticks to reach 60% opacity, and
+reverses from its current opacity when closed. Surface backends receive the
+frame as a normal `FramedPanel` item. Draw the `ModalBackdrop` panel with alpha
+blending at its committed depth, using its `BackgroundColor` alpha. The
+Canvas renderer can apply `DepthWrite: false` to that sprite while retaining
+depth writes for the foreground modal.
 
 ## Frames, tabs and themes
 

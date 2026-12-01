@@ -400,6 +400,23 @@ test("the beam runs from behind the estimated hand to the hit", () =>
     }
 });
 
+test("the beam hides just its player-side tip near a widget", () =>
+{
+    const scene: Scene = { Camera: [ 0, 1.6, 2.8 ],
+        Pitch: 0,
+        Plane: North,
+        Yaw: 0 };
+    const near = Pose(scene).Variables;
+    const transition = Pose({ ...scene,
+        Camera: [ 0, 1.6, 2.1 ] }).Variables;
+    const far = Pose({ ...scene,
+        Camera: [ 0, 1.6, 0 ] }).Variables;
+    assert.equal(near.beam_tip_scale, 0);
+    assert.equal(near.beam_scale, 1);
+    assert.ok(transition.beam_tip_opacity > 0 && transition.beam_tip_opacity < transition.beam_opacity);
+    assert.equal(far.beam_tip_level, far.beam_level);
+});
+
 /**
  * The cursor's half side, stroke and depth divided by the camera's depth to the hit.
  *

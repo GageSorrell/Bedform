@@ -16,6 +16,7 @@
 
 import * as Layout from "./Layout.js";
 import * as Pointer from "./Pointer.js";
+import * as Slider from "./Internal/Slider.js";
 import * as TextEditor from "./TextEditor.js";
 import type * as Types from "./ComponentTypes.js";
 import type {
@@ -501,8 +502,8 @@ function PointOf(point: Types.LocalPoint): Types.LocalPoint
 }
 
 /**
- * The value a Slider takes at a local point: its Min-to-Max range laid across its content box from
- * left to right, clamped at both ends. Returns undefined when the slider has no width or no valid range.
+ * The value a Slider takes at a local point, clamped at both ends. Stepped sliders align their stops
+ * with the thumb's travel. Returns undefined when the slider has no width or valid range.
  *
  * @category Getter
  * @since 1.0.0
@@ -517,7 +518,12 @@ export function SliderValue(item: Layout.Item, point: Types.LocalPoint): number 
         return undefined;
     }
 
-    return minimum + (maximum - minimum) * Unit((point.X - box.X) / box.Width);
+    const step = item.Props.Step as number | undefined;
+    const inset = step === undefined ? 0 : Slider.Inset(box.Width, box.Height);
+    const travel = box.Width - 2 * inset;
+    const fraction = travel > 0 ? (point.X - box.X - inset) / travel
+        : Number(point.X >= box.X + inset);
+    return Slider.ValueAt(minimum, maximum, fraction, step);
 }
 
 /**
@@ -1022,6 +1028,20 @@ export function Start(configuration: Configuration): Router
         }
     };
 
+    /* Resolves the editor's current field before publishing drafts or a result. */
+    const editTarget = (entry: Edit): Layout.Item | undefined =>
+    {
+        const layout = entry.Source.Layout;
+        const item = layout && tracker.Sources().includes(entry.Source)
+            ? layout.Items.find((candidate: Layout.Item) => candidate.Id === entry.TargetId)
+            : undefined;
+        return item && Layout.InputAvailable(item) && item.Type === entry.Type &&
+            item.Props.Disabled !== true && item.Pointer.Enabled !== false &&
+            Array.isArray(entry.Source.Audience) && entry.Source.Audience.includes(entry.ViewerId)
+            ? item
+            : undefined;
+    };
+
     /* Opens the modal editor of an activated text field, at most one per player. */
     const edit = (state: Pointer.State, control: Layout.Item, activation: Types.Activation): void =>
     {
@@ -1066,8 +1086,10 @@ export function Start(configuration: Configuration): Router
                 Multiline: control.Type === Kind.TextArea,
                 OnInput: (value: string): void =>
                 {
-                    if (edits.get(viewerId) === entry)
+                    const target = edits.get(viewerId) === entry ? editTarget(entry) : undefined;
+                    if (target)
                     {
+                        entry.Props = target.Props;
                         call(entry.Props, "OnInput", value, activation);
                     }
                 },
@@ -1092,6 +1114,14 @@ export function Start(configuration: Configuration): Router
                 return;
             }
 
+            const target = editTarget(entry);
+            if (!target)
+            {
+                finish(entry, "removed");
+                return;
+            }
+
+            entry.Props = target.Props;
             if (result.Outcome === "confirm")
             {
                 call(entry.Props, "OnChange", result.Value, activation);
@@ -1199,7 +1229,7 @@ export function Start(configuration: Configuration): Router
         const item = layout.Items.find((entry: Layout.Item) => entry.Id === gesture.TargetId);
         if (
             !item ||
-            item.Hidden ||
+            !Layout.InputAvailable(item) ||
             item.Type !== gesture.Type ||
             (gesture.Part === "track" && (!item.Track ||
                 (item.Props.Orientation === "horizontal") !== gesture.ScrollHorizontal)) ||
@@ -1459,13 +1489,8 @@ export function Start(configuration: Configuration): Router
                 continue;
             }
 
-            const layout = entry.Source.Layout;
-            const item = layout && tracker.Sources().includes(entry.Source)
-                ? layout.Items.find((candidate: Layout.Item) => candidate.Id === entry.TargetId)
-                : undefined;
-            if (!item || item.Hidden || item.Type !== entry.Type || item.Props.Disabled === true ||
-                item.Pointer.Enabled === false || !Array.isArray(entry.Source.Audience) ||
-                !entry.Source.Audience.includes(entry.ViewerId))
+            const item = editTarget(entry);
+            if (!item)
             {
                 abort(entry, "removed");
                 continue;

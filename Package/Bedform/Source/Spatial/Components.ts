@@ -433,7 +433,7 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
         props.Align ??= "end";
     }
 
-    if ((type === Kind.FramedPanel || type === Kind.TitledPanel) &&
+    if ((type === Kind.FramedPanel || type === Kind.TitledPanel || type === Kind.ModalFrame) &&
         IsFrameVariant(input.Variant ?? DefaultFrameVariant))
     {
         // Content keeps the opaque frame's FramePadding gap inside every variant's border, and the
@@ -641,6 +641,35 @@ export function Row(props: Props.ContainerProps): ReactElement
 export function Column(props: Props.ContainerProps): ReactElement
 {
     return useElement(Kind.Column, props as unknown as Readonly<Record<string, unknown>>);
+}
+
+/**
+ * Places a label and optional subtitle above a spatial control, with validation feedback below it.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Field(props: Props.FieldProps): ReactElement
+{
+    const { Label, Message, Status = "idle", Subtitle, children, ...box } = props;
+    const { Callout: colors } = Core.useContext(ThemeContext);
+    const statuses = {
+        error: [ "Error", colors.Caution ],
+        success: [ "Success", colors.Tip ],
+        warn: [ "Warning", colors.Warning ]
+    } as const;
+    const [ label, color ] = Status === "idle" ? [ undefined, undefined ] : statuses[Status];
+
+    return Core.createElement(Column, { Align: "stretch",
+        Gap: 2,
+        ...box },
+        Core.createElement(Text, { children: Label }),
+        Subtitle == null ? null : Core.createElement(Text, { children: Subtitle }),
+        children,
+        label === undefined && Message == null ? null : Core.createElement(Text, {
+            ...(color === undefined ? {} : { Color: color }),
+            children: Message == null ? label : label === undefined ? Message : [ label, " — ", Message ]
+        }));
 }
 
 /**
@@ -1057,6 +1086,54 @@ export function FramedPanel(props: Props.FramedPanelProps): ReactElement
 export function TitledPanel(props: Props.TitledPanelProps): ReactElement
 {
     return useElement(Kind.TitledPanel, props as unknown as Readonly<Record<string, unknown>>);
+}
+
+/**
+ * Declares a centered, initially closed modal with read-only content and an optional custom action.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Modal({ ref, Title, children, Action, Width = 128 }: Props.ModalProps): ReactElement | null
+{
+    const [ open, setOpen ] = Core.useState(false);
+    const close = Core.useCallback((): void => setOpen(false), []);
+    Core.useImperativeHandle(ref, (): Props.ModalHandle => ({
+        Close: close,
+        Open: (): void => setOpen(true)
+    }), [ close ]);
+
+    const frame = useElement(Kind.ModalFrame, {
+        Align: "stretch",
+        Gap: 4,
+        Position: "absolute",
+        Width,
+        children: [
+            Title == null ? null : Core.createElement(Text, { TextAlign: "center",
+                key: "title" }, Title),
+            children == null ? null : Core.createElement(Kind.ModalBody, { Align: "stretch",
+                key: "body" }, children),
+            Core.createElement(Row, { Align: "center",
+                Gap: 4,
+                Justify: "end",
+                key: "actions" },
+            Action?.Label && typeof Action.OnActivate === "function"
+                ? Core.createElement(Button, { Align: "center",
+                    Height: 18,
+                    Justify: "center",
+                    OnActivate: Action.OnActivate },
+                Core.createElement(Row, { Align: "center",
+                    Gap: 2 }, Action.Icon ? Core.createElement(Image, { Height: 8,
+                    Source: Action.Icon,
+                    Width: 8 }) : null, Core.createElement(Text, null, Action.Label)))
+                : null,
+            Core.createElement(Button, { Align: "center",
+                Height: 18,
+                Justify: "center",
+                OnActivate: close }, Core.createElement(Text, null, "Close")))
+        ]
+    });
+    return open ? frame : null;
 }
 
 /**

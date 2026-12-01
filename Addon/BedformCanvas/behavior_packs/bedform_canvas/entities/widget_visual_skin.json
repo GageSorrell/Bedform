@@ -66,7 +66,7 @@
           "type": "int",
           "range": [
             -1,
-            27
+            34
           ],
           "default": 0,
           "client_sync": true
@@ -75,7 +75,7 @@
           "type": "int",
           "range": [
             -1,
-            27
+            34
           ],
           "default": 0,
           "client_sync": true
@@ -84,7 +84,7 @@
           "type": "int",
           "range": [
             -1,
-            27
+            34
           ],
           "default": 0,
           "client_sync": true
@@ -93,9 +93,36 @@
           "type": "int",
           "range": [
             -1,
-            27
+            34
           ],
           "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_slider_mode": {
+          "type": "int",
+          "range": [
+            0,
+            2
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_slider_target": {
+          "type": "float",
+          "range": [
+            -0.0001,
+            1.0001
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:widget_slider_travel": {
+          "type": "float",
+          "range": [
+            -0.0001,
+            32.5
+          ],
+          "default": 0.0001,
           "client_sync": true
         },
         "bedform_canvas:widget_focus_depth": {

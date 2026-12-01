@@ -482,6 +482,36 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
                 base_size: [ 3, 3 ] } };
     }
 
+    // Reproduce the slim outlined rail and square thumb from the slider references.
+    const rail = [ "rrrrr", "rlllr", "rlfsr", "rsssr", "rrrrr" ];
+    const handle = [ "rrrrrrr", "rlllllr", "rlffflr", "rlffflr", "rlllllr", "rsssssr", "rrrrrrr" ];
+    for (const [ name, rows, border, light, face, shade ] of [
+        [ "SliderRail", rail, 2, "a2a2a2", "919191", "777777" ],
+        [ "SliderRailHover", rail, 2, "b0b0b0", "a0a0a0", "808080" ],
+        [ "SliderFill", rail, 2, "599543", "41852d", "327121" ],
+        [ "SliderFillHover", rail, 2, "70af56", "529c3c", "3c8229" ],
+        [ "SliderHandle", handle, 3, "ecedee", "cdcfd0", "57585a" ],
+        [ "SliderHandleHover", handle, 3, "ffffff", "e3e5e6", "666769" ],
+        [ "SliderMark", [ "r" ], 0, "202020", "202020", "202020" ]
+    ] as const)
+    {
+        const size = rows.length;
+        const image = new PNG({ width: size,
+            height: size });
+        const palette = { r: "202020",
+            l: light,
+            f: face,
+            s: shade };
+        const pixels = rows.join("").replace(/[rlfs]/gu,
+            (tone: string) => palette[tone as keyof typeof palette] + "ff");
+        image.data.set(Buffer.from(pixels, "hex"));
+        images.set(name, image);
+        descriptors[name] = {
+            Source: "Original Bedrock-style slider artwork based on the supplied screenshots",
+            Metadata: { nineslice_size: border,
+                base_size: [ size, size ] } };
+    }
+
     for (const [ name, color ] of Object.entries({ PanelLight: "c6c6c6ff",
         PanelDark: "313131ff",
         CraftingFill: "c6c6c6ff",

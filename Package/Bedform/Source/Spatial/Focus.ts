@@ -217,7 +217,7 @@ export function HitBox(items: ReadonlyArray<Layout.Item>, control: Layout.Item,
 {
     const whole = BoxOf(control, part);
     let box = whole;
-    if (!whole || control.Hidden || control.Clip && !Contains(control.Clip, whole) ||
+    if (!whole || !Layout.InputAvailable(control) || control.Clip && !Contains(control.Clip, whole) ||
         control.Access.length || control.RequiredItems.length || control.Pointer.Enabled === false ||
         (control.Pointer.MaxDistance ?? Infinity) <= 0)
     {
@@ -226,7 +226,7 @@ export function HitBox(items: ReadonlyArray<Layout.Item>, control: Layout.Item,
 
     const byId = new Map(items.map((item: Layout.Item) => [ item.Id, item ] as const));
     const contenders = items.filter((other: Layout.Item) => other.Id !== control.Id &&
-        other.ViewId === control.ViewId && !other.Hidden &&
+        other.ViewId === control.ViewId && Layout.InputAvailable(other) &&
         !(part === "Track" && Descends(byId, other, control.Id)));
     for (const other of contenders)
     {

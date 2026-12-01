@@ -490,7 +490,7 @@ export function Regions(layout: Layout.Result, viewId: number, point: Layout.Poi
         if (
             item.ViewId === viewId &&
             item.Track &&
-            !item.Hidden &&
+            Layout.InputAvailable(item) &&
             contains(item.Track) &&
             (!item.Clip || contains(item.Clip))
         )
@@ -527,7 +527,7 @@ export function ControlOf(layout: Layout.Result, region: Region): Layout.Item | 
     const index = IndexOf(layout);
     for (
         let item: Layout.Item | undefined = region.Item;
-        item;
+        item && Layout.InputAvailable(item);
         item = item.ParentId === undefined ? undefined : index.ById.get(item.ParentId)
     )
     {

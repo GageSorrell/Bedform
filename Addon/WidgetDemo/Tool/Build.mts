@@ -98,12 +98,6 @@ async function WritePanelQuad(packs: Packs): Promise<void>
     const geometry = `geometry.widget_demo.${slug}`;
     const animation = `animation.widget_demo.${slug}`;
     const controller = `controller.render.widget_demo.${slug}`;
-    const beamPasses = [ { id: controller,
-        bone: "beam_shaft",
-        level: "v.beam_level" },
-    { id: `${controller}_tip`,
-        bone: "beam_tip",
-        level: "v.beam_tip_level" } ];
     const texture = `textures/entity/${slug}`;
     const dimension = { type: "float",
         range: [ 0.0001, 32.5 ],
@@ -159,6 +153,43 @@ async function WritePanelQuad(packs: Packs): Promise<void>
             materials: [ { "*": "Material.default" } ],
             textures: [ "Texture.default" ] } } });
     await WriteEmissiveTexture(packs, texture, PanelColor);
+}
+
+/**
+ * Writes the inert private actor that references the client's stock temperate chicken assets.
+ *
+ * @category Serialization
+ * @since 1.0.44
+ */
+async function WriteChickenPreview(packs: Packs): Promise<void>
+{
+    const file = ChickenPreview.split(":")[1];
+    const ready = `query.property('${EntityProperty.MobVisible}')`;
+    const scale = `query.property('${EntityProperty.MobScale}')`;
+    await Json(path.join(packs.Behavior, `entities/${file}.json`), { format_version: "1.26.50",
+        "minecraft:entity": { description: { identifier: ChickenPreview,
+            is_spawnable: false,
+            is_summonable: true,
+            properties: {
+                [EntityProperty.MobScale]: { type: "float", range: [ 0.0001, 16.5 ], default: 0.0001,
+                    client_sync: true },
+                [EntityProperty.MobVisible]: { type: "bool", default: false, client_sync: true }
+            } },
+        components: {
+            "minecraft:collision_box": { width: 0, height: 0 },
+            "minecraft:physics": { has_collision: false, has_gravity: false },
+            "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
+            "minecraft:damage_sensor": { triggers: [ { cause: "all", deals_damage: "no" } ] },
+            "minecraft:fire_immune": {},
+            "minecraft:transient": {}
+        } } });
+    await Json(path.join(packs.Resource, `entity/${file}.entity.json`), { format_version: "1.10.0",
+        "minecraft:client_entity": { description: { identifier: ChickenPreview,
+            materials: { default: "chicken", legs: "chicken_legs" },
+            textures: { default: "textures/entity/chicken/chicken" },
+            geometry: { default: "geometry.chicken.v1.12" },
+            scripts: { scale: `${ready} ? ${scale} : 0.0` },
+            render_controllers: [ { "controller.render.chicken": ready } ] } } });
 }
 
 /**
@@ -263,7 +294,7 @@ const AtlasHeight = LevelHeight * Beam.OpacityLevels;
 /**
  * Writes the beam's color and opacity ramps to the regions sampled by the beam mesh, and the
  * cursor's translucent, shaded tiles of the same color. Along each strip, 0 is the beam's end and 1
- * is its middle: the tip falls from opaque to the middle's opacity, and the fade rises from fully
+ * is its middle: the tip falls from its peak to the middle's opacity, and the fade rises from fully
  * transparent to it. The atlas repeats once per opacity level, each copy below the last and scaled
  * toward fully transparent.
  *
@@ -309,7 +340,7 @@ async function WriteBeamTexture(packs: Packs, texture: string, color: string): P
         const fraction = along(BeamAtlas.Tip);
         const fade = x >= BeamAtlas.Middle ? 1 : Math.min(1, Math.max(0, 2 * fraction - 1));
         return [ rgb[0], rgb[1], rgb[2],
-            Math.round(255 * (Beam.MiddleAlpha + (1 - fade) * (1 - Beam.MiddleAlpha))) ];
+            Math.round(255 * (Beam.MiddleAlpha + (1 - fade) * (Beam.TipAlpha - Beam.MiddleAlpha))) ];
     };
 
     // Each opacity level repeats the opaque atlas below the last, scaled toward transparent.
@@ -337,6 +368,14 @@ async function WriteBeam(packs: Packs): Promise<void>
     const geometry = `geometry.widget_demo.${slug}`;
     const animation = `animation.widget_demo.${slug}`;
     const controller = `controller.render.widget_demo.${slug}`;
+    const beamPasses = [
+        { id: controller,
+            bone: "beam_shaft",
+            level: "v.beam_level" },
+        { id: `${controller}_tip`,
+            bone: "beam_tip",
+            level: "v.beam_tip_level" }
+    ];
     const cursorPasses = Beam.CursorLayers.flatMap((layer: Beam.CursorLayer) => Beam.Passes
         .map((surface: Beam.Piece.Surface) => ({ layer,
             surface,
@@ -442,8 +481,8 @@ async function WriteBeam(packs: Packs): Promise<void>
         west: middle };
     const cap = { uv: [ Tip + Padding, Padding ],
         uv_size: [ Strip / 4, Strip / 4 ] };
-    // The sides of an end of the beam, sampling a strip so that its start lies at the beam's end.
-    const tipSides = (near: boolean, start: number = Tip): object =>
+    // Sample a strip from the positive or negative Z end of a beam section.
+    const rampSides = (startsAtMaxZ: boolean, start: number): object =>
     {
         const horizontal = { uv: [ start + Padding, Padding ],
             uv_size: [ Strip, Strip ] };
@@ -454,10 +493,10 @@ async function WriteBeam(packs: Packs): Promise<void>
         const reverseVertical = { uv: [ start + Padding, VerticalTip + Padding + Strip ],
             uv_size: [ Strip, -Strip ] };
         // East and up start at the cube's maximum Z. West and down start at minimum Z.
-        return { down: near ? reverseVertical : vertical,
-            east: near ? horizontal : reverseHorizontal,
-            up: near ? vertical : reverseVertical,
-            west: near ? reverseHorizontal : horizontal };
+        return { down: startsAtMaxZ ? reverseVertical : vertical,
+            east: startsAtMaxZ ? horizontal : reverseHorizontal,
+            up: startsAtMaxZ ? vertical : reverseVertical,
+            west: startsAtMaxZ ? reverseHorizontal : horizontal };
     };
 
     // Each piece is a unit cube that the animation moves and scales, drawn by one bone per surface,
@@ -492,19 +531,16 @@ async function WriteBeam(packs: Packs): Promise<void>
         { name: "eye",
             parent: "toward",
             pivot: [ 0, 0, 0 ] },
+        // Scale the tip and shaft together. The authored beam is one block long along -Z.
         { name: "beam",
             parent: "eye",
-            pivot: [ 0, 0, 0 ],
-            // One block along -Z, which is forward; the animation scales it to the beam's length, so
-            // the tip, clear center and fading far end stay the same shares of it. Both sides of the
-            // clear center have a short translucent section. The far end is uncapped at the cursor.
-        },
+            pivot: [ 0, 0, 0 ] },
         { name: "beam_tip",
             parent: "beam",
             pivot: [ 0, 0, 0 ],
             cubes: [ { origin: [ -half, -half, -tip ],
                 size: [ 2 * half, 2 * half, tip ],
-                uv: { ...tipSides(true),
+                uv: { ...rampSides(true, Tip),
                     south: cap } } ] },
         { name: "beam_shaft",
             parent: "beam",
@@ -514,10 +550,10 @@ async function WriteBeam(packs: Packs): Promise<void>
                 uv: middleSides },
             { origin: [ -half, -half, -16 + fade ],
                 size: [ 2 * half, 2 * half, 16 - fade - gapEnd ],
-                uv: middleSides },
+                uv: rampSides(true, Fade) },
             { origin: [ -half, -half, -16 ],
                 size: [ 2 * half, 2 * half, fade ],
-                uv: tipSides(false, Fade) } ] },
+                uv: rampSides(false, Fade) } ] },
         { name: "cursor",
             parent: "eye",
             pivot: [ 0, 0, 0 ] },
@@ -660,6 +696,7 @@ export async function Build(): Promise<Packs>
     await writeFile(path.join(packs.Resource, "texts/en_US.lang"), lang.join("\n") + "\n");
     await Json(path.join(packs.Resource, "texts/languages.json"), [ "en_US" ]);
     await WritePanelQuad(packs);
+    await WriteChickenPreview(packs);
     await WriteBeam(packs);
     await Json(path.join(packs.Resource, "animations/item_use_probe.animation.json"), {
         format_version: "1.8.0",

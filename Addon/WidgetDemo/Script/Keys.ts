@@ -72,6 +72,8 @@ export const EntityProperty = Object.freeze({ BeamColor: "widget_demo:beam_color
     BeamPressed: "widget_demo:beam_pressed",
     BeamRing: "widget_demo:beam_ring",
     Height: "widget_demo:panel_height",
+    MobScale: "widget_demo:mob_scale",
+    MobVisible: "widget_demo:mob_visible",
     Width: "widget_demo:panel_width" } as const);
 
 /**
@@ -89,6 +91,14 @@ export const BeamEntity = "widget_demo:pointer_beam" as const;
  * @since 1.0.4
  */
 export const PanelEntity = "widget_demo:panel_quad" as const;
+
+/**
+ * Transient private preview actor for the stock chicken model.
+ *
+ * @category Constant
+ * @since 1.0.44
+ */
+export const ChickenPreview = "widget_demo:chicken_preview" as const;
 
 /**
  * Base identifier of the one-tick fill particle used for animated toggle artwork.

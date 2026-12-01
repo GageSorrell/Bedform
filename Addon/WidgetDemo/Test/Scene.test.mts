@@ -33,12 +33,13 @@ import { DefaultTint, DepthSuffix, Flatten, OrientedSuffix, Project, Tint }
     from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import type { Dimension, Vector3 } from "@minecraft/server";
 import { EntityProperty, PanelEntity, ToggleFill } from "../Script/Keys.ts";
-import { FocusProperty, HiddenSkin, SkinProperty, EntityProperty as VisualProperty, WidgetSkin,
-    WidgetVisualEntity }
+import { FocusProperty, HiddenSkin, SkinProperty, SliderMode, SliderProperty,
+    EntityProperty as VisualProperty, WidgetSkin, WidgetVisualEntity }
     from "../../BedformCanvas/Public/WidgetVisual.js";
-import { MiddleAlpha, Palette } from "../Script/Beam.ts";
+import { MiddleAlpha, Palette, TipAlpha } from "../Script/Beam.ts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "../../../Package/Bedform/Test/SpatialRuntimeHarness.mts";
+import { SliderValue } from "../../../Package/Bedform/Source/Spatial/Interaction.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 import assert from "node:assert/strict";
@@ -117,6 +118,44 @@ test("each spatial component has a titled framed station with examples above the
     {
         await runtime.Dispose();
     }
+});
+
+test("the framed panel modal paints its backdrop with blending and foreground with depth writes", async (t) =>
+{
+    const scene = new Scene();
+    const runtime = scene.Start(Renderer, { Surface: { ...scene.Factory,
+        CustomHost: false } });
+    t.after(() => runtime.Dispose());
+    const root = Renderer.CreateRoot(runtime, { Audience: () => [],
+        Shared: true });
+    root.Render(React.createElement(Showcase.Exhibit, { Name: "FramedPanel" }));
+    await scene.System.Until(() => !!root.Layout);
+    const label = root.Layout!.Items.find((item) => item.Text?.Value === "Open modal")!;
+    const launch = root.Layout!.Items.find((item) => item.Id === label.ParentId)!;
+    (launch.Props.OnActivate as (event: { TargetId: number;
+        ViewerId: string;
+        Kind: "activate" }) => void)({ Kind: "activate",
+        TargetId: launch.Id,
+        ViewerId: "p" });
+    await scene.System.Until(() => root.Layout?.Views[0]?.ModalOpen === true);
+    await scene.System.Step();
+    const [ group ] = Paint(root.Layout!, { Pressed: false }, () => true);
+    const backdrop = group.Sprites.filter((sprite) => sprite.DepthWrite === false);
+    assert.equal(backdrop.length, 1);
+    assert.ok(backdrop[0].Tint.alpha > 0 && backdrop[0].Tint.alpha < 0.6);
+    const pose = PoseOf(group.View, true);
+    const projected = Project(group.Sprites, pose, { Normal: { x: 0,
+        y: 0,
+        z: -1 },
+    Right: { x: -1,
+        y: 0,
+        z: 0 },
+    Up: { x: 0,
+        y: 1,
+        z: 0 } });
+    assert.equal(projected.filter((quad) => quad.Particle.endsWith(OrientedSuffix)).length, 1);
+    assert.ok(projected.at(-1)!.Particle.endsWith(DepthSuffix));
+    assert.deepEqual(scene.Errors, []);
 });
 
 test("the shared scene retains its layout at the mirrored Z coordinates", async () =>
@@ -351,19 +390,42 @@ test("widget actors reconcile by committed item and restore particle fallback on
             assert.ok(Math.abs(Number(actual) - expected) < 1e-9, `${actual} differs from ${expected}`);
         const bySkin = (index: number) => skins.filter((actor) =>
             actor.properties.get(SkinProperty.Normal) === index);
-        const [ track ] = bySkin(WidgetSkin.SliderTrack.Index);
+        const [ track ] = bySkin(WidgetSkin.SliderRail.Index);
         near(track.properties.get(VisualProperty.Width), slider.Content.Width / ppb);
-        near(track.properties.get(SkinProperty.BorderX), 1 / ppb);
-        near(track.properties.get(VisualProperty.Height), 10 / ppb);
-        assert.equal(track.properties.get(SkinProperty.Hover), WidgetSkin.SliderTrackHover.Index);
+        near(track.properties.get(SkinProperty.BorderX), 2 / ppb);
+        near(track.properties.get(VisualProperty.Height), 6 / ppb);
+        assert.equal(track.properties.get(SkinProperty.Hover), WidgetSkin.SliderRailHover.Index);
         near(track.properties.get(FocusProperty.Width), slider.Bounds.Width / ppb);
-        const [ thumb ] = bySkin(WidgetSkin.SliderThumb.Index);
-        near(thumb.properties.get(SkinProperty.BorderX), 2 / ppb);
-        near(thumb.properties.get(VisualProperty.Width), 10 / ppb);
+        const [ thumb ] = bySkin(WidgetSkin.SliderHandle.Index);
+        near(thumb.properties.get(SkinProperty.BorderX), 3 / ppb);
+        near(thumb.properties.get(VisualProperty.Width), 16 / ppb);
         near(thumb.properties.get(VisualProperty.Height), 16 / ppb);
         const depthOf = (actor: typeof thumb) => Number(actor.properties.get(FocusProperty.Depth));
         near(depthOf(thumb) - depthOf(track),
-            0.004);
+            0.006);
+        const [ fill ] = bySkin(WidgetSkin.SliderFill.Index);
+        const sliderActors = [ [ thumb, SliderMode.Thumb ], [ fill, SliderMode.Fill ] ] as const;
+        const countBeforeSlide = actors.length;
+        const slideTo = (value: number) =>
+            sync({ ...layout,
+                Items: layout.Items.map((item) => item.Id === slider.Id ? { ...item,
+                    Props: { ...item.Props,
+                        Value: value } } : item) }, pressed);
+        for (const value of [ 0, 1, 0.4 ])
+        {
+            slideTo(value);
+            assert.equal(actors.length, countBeforeSlide);
+            for (const [ actor, mode ] of sliderActors)
+            {
+                assert.equal(actor.isValid, true);
+                assert.equal(actor.moves, 0);
+                assert.equal(actor.properties.get(SliderProperty.Mode), mode);
+                assert.equal(actor.properties.get(SliderProperty.Target), value);
+                near(actor.properties.get(SliderProperty.Travel), (slider.Content.Width - 16) / ppb);
+            }
+        }
+
+        sync(layout, pressed);
         const [ dead ] = bySkin(WidgetSkin.ButtonDisabled.Index);
         assert.equal(dead.properties.get(SkinProperty.BorderX), 0);
         assert.equal(dead.properties.get(VisualProperty.Disabled), true);
@@ -546,6 +608,65 @@ test("blue and purple buttons select matching per-viewer faces and label colors"
                 const white = !disabled && (value === "purple" || state !== "Normal");
                 assert.deepEqual(LabelColor(label, frame, hover), white ? Tint("#FFFFFF") : undefined);
             }
+        }
+    }
+    finally
+    {
+        await Stop();
+    }
+});
+
+test("stepped sliders paint marks on the same stops used for input", async () =>
+{
+    const { Layout: layout, Stop } = await Commit();
+    try
+    {
+        const original = layout.Items.find((item) => item.Type === Kind.Slider)!;
+        const item = { ...original,
+            Content: { Height: 16,
+                Width: 100,
+                X: original.Content.X,
+                Y: original.Content.Y },
+            Props: { ...original.Props,
+                Max: 12,
+                Min: 2,
+                Step: 3,
+                Value: 8 } };
+        const parts = SkinParts(item)!;
+        const marks = parts.filter((part) => part.Normal === "SliderMark");
+        assert.equal(marks.length, 3);
+        const center = (box: Layout.Box) => box.X + box.Width / 2;
+        assert.deepEqual(marks.map(({ Box }) => SliderValue(item, { X: center(Box),
+            Y: Box.Y })), [ 5, 8, 11 ]);
+        const thumb = parts.find((part) => part.Normal === "SliderHandle")!;
+        const progress = parts.find((part) => part.Normal === "SliderFill")!;
+        assert.equal(center(thumb.Box), center(marks[1].Box));
+        assert.equal(progress.Box.X + progress.Box.Width, center(thumb.Box));
+        assert.ok(marks.every((mark) => progress.Layer! < mark.Layer! && mark.Layer! < thumb.Layer!));
+        const { X, Y } = item.Content;
+        assert.equal(SliderValue(item, { X,
+            Y }), 2);
+        assert.equal(SliderValue(item, { X: X + 88,
+            Y }), 12, "the shorter final interval can reach Max");
+
+        const sprites = Paint({ ...layout,
+            Items: [ item ] }, { Pressed: false }, () => false).flatMap((group) => group.Sprites);
+        const paintedMarks = sprites.filter((sprite) =>
+            sprite.Particle === WidgetImages.SliderMark.Image.Particle);
+        assert.deepEqual(paintedMarks.map((sprite) => sprite.Bounds), marks.map((mark) => mark.Box));
+        assert.ok(SkinParts(original)!.every((part) => part.Normal !== "SliderMark"));
+
+        const dense = { ...item,
+            Props: { ...item.Props,
+                Step: 1e-5 } };
+        const denseMarks = SkinParts(dense)!.filter((part) => part.Normal === "SliderMark");
+        assert.ok(denseMarks.length > 0 && denseMarks.length < 30);
+        for (const mark of denseMarks)
+        {
+            const value = SliderValue(dense, { X: center(mark.Box),
+                Y });
+            const represented = 2 + ((center(mark.Box) - X - 8) / 84) * 10;
+            assert.ok(Math.abs(value! - represented) < 1e-9);
         }
     }
     finally
@@ -801,7 +922,7 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
                     group.Sprites.map((sprite) => sprite.Particle));
             const idle = particles({ Pressed: false });
             assert.ok(idle.includes("bedform_canvas:widget_button_light_normal"));
-            assert.ok(idle.includes("bedform_canvas:widget_slider_thumb"));
+            assert.ok(idle.includes(WidgetImages.SliderHandle.Image.Particle));
             assert.ok(!idle.includes("bedform_canvas:widget_scroll_thumb"));
             const disabled = layout.Items.find((item) => item.Type === Kind.Button && item.Props.Disabled)!;
             const disabledArt = Paint(layout, { Pressed: false }, () => false)
@@ -1042,6 +1163,85 @@ test("the 3D toggle hits each edge after three ticks, rebounds twice, and revers
     }
 });
 
+test("the slider particle surface settles across both overshoots and retargets in place", async () =>
+{
+    const { Layout: layout, Stop } = await Commit();
+    try
+    {
+        const item = layout.Items.find(({ Type }) => Type === Kind.Slider)!;
+        const view = layout.Views.find(({ Id }) => Id === item.ViewId)!;
+        const drawn: Array<number> = [];
+        let tick = 0;
+        const surface = Create({
+            CreateVariables: () => ({ setColorRGBA: () => undefined,
+                setFloat: () => undefined,
+                setVector3: () => undefined }),
+            DepthWrite: () => false,
+            OnError: (error) => { throw error; },
+            Source: () => undefined,
+            Tick: () => tick,
+            Tracker: () => undefined
+        }).Create({ RootId: 0,
+            Viewer: { dimension: { id: view.Dimension },
+                getHeadLocation: () => PoseOf(view).Position,
+                id: "p",
+                isValid: true,
+                spawnParticle: (id: string, location: { x: number }) =>
+                {
+                    if (id === WidgetImages.SliderHandle.Image.Particle + OrientedSuffix)
+                    {
+                        drawn.push(location.x);
+                    }
+                } } as Renderer.Viewer } as Renderer.SurfaceContext);
+        const commit = (value: number) => surface.Commit({
+            Layout: { ...layout,
+                Items: [ { ...item,
+                    Props: { ...item.Props,
+                        Value: value } } ],
+                Views: [ view ] },
+            Nodes: [],
+            Revision: tick
+        });
+        const draw = (at: number, fraction: number) =>
+        {
+            tick = at;
+            drawn.length = 0;
+            surface.Update();
+            assert.ok(drawn.length > 0);
+            const actual = (Math.min(...drawn) + Math.max(...drawn)) / 2;
+            const expected = Layout.Project(view, {
+                X: item.Content.X + 8 + (item.Content.Width - 16) * fraction,
+                Y: 0
+            }).x;
+            assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+        };
+
+        commit(0.2);
+        draw(0, 0.2);
+        commit(0.8);
+        draw(0, 0.2);
+        draw(3, 0.872);
+        commit(0.8);
+        draw(5, 0.776);
+        draw(7, 0.8);
+        commit(0.4);
+        draw(10, 0.352);
+        commit(0.6);
+        draw(10, 0.352);
+        draw(13, 0.62976);
+        draw(17, 0.6);
+        commit(1);
+        draw(20, 1 + Math.min(0.048, 4 / (item.Content.Width - 16)));
+        draw(22, 0.984);
+        draw(24, 1);
+        surface.Dispose();
+    }
+    finally
+    {
+        await Stop();
+    }
+});
+
 test("nested button artwork projects on the committed plane in front of its panel", async () =>
 {
     const fixture = await Commit();
@@ -1216,22 +1416,23 @@ test("the built packs depend on BedformCanvas and the bundle imports only native
     assert.deepEqual(texture.subarray(18), Buffer.alloc(16 * 16 * 4, Buffer.from([ 0xC6, 0xC6, 0xC6, 3 ])));
     const beamModel = JSON.parse(await readFile(path.join(packs.Resource,
         "models/entity/pointer_beam.geo.json"), "utf8"));
-    const [ near, nearMiddle, farMiddle, far ] = beamModel["minecraft:geometry"][0].bones
-        .find(({ name }: { name: string }) => name === "beam").cubes;
+    const beamBones = beamModel["minecraft:geometry"][0].bones;
+    const [ near ] = beamBones.find(({ name }: { name: string }) => name === "beam_tip").cubes;
+    const [ nearMiddle, farMiddle, far ] = beamBones.find(({ name }: { name: string }) => name === "beam_shaft").cubes;
     const beamTexture = await readFile(path.join(packs.Resource,
         `textures/entity/pointer_beam_${Palette[0].slice(1).toLowerCase()}.tga`));
     const width = beamTexture.readUInt16LE(12);
     const height = beamTexture.readUInt16LE(14);
     const alpha = (x: number, y: number): number =>
         beamTexture[18 + ((height - 1 - Math.floor(y)) * width + Math.floor(x)) * 4 + 3];
-    // The tip at the hand is opaque at its end; the far end fades out to nothing at the cursor.
+    // The tip peaks at the hand. The cursor-side section eases in from clear and back out to clear.
     assert.ok(near.uv.south && !far.uv.north, "only the end at the hand has a cap");
-    for (const [ end, outerAtMaxZ ] of [ [ near, true ], [ far, false ] ] as const)
+    for (const [ end, outerAtMaxZ ] of [ [ near, true ], [ farMiddle, true ], [ far, false ] ] as const)
     {
         for (const face of [ "east", "west", "up", "down" ])
         {
             const { uv: [ u, v ], uv_size: [ w, h ] } = end.uv[face];
-            // Fraction 0 is the beam's end and 1 is the side toward its middle.
+            // Fraction 0 is the start of the strip and 1 is the junction with the next section.
             const sample = (fraction: number): number =>
             {
                 const along = outerAtMaxZ === (face === "east" || face === "up") ? fraction : 1 - fraction;
@@ -1239,11 +1440,13 @@ test("the built packs depend on BedformCanvas and the bundle imports only native
                     alpha(u + w / 2, v + along * h);
             };
 
-            const [ middleU, middleV ] = (end === near ? nearMiddle : farMiddle).uv[face].uv;
             if (end === near)
             {
-                assert.equal(sample(0.4), 255, face);
-                assert.ok(sample(0.6) < 255 && sample(0.6) > sample(0.85), face);
+                const peak = Math.round(255 * TipAlpha);
+                const [ middleU, middleV ] = nearMiddle.uv[face].uv;
+                assert.equal(sample(0.4), peak, face);
+                assert.ok(sample(0.6) < peak && sample(0.6) > sample(0.85), face);
+                assert.equal(sample(0.98), alpha(middleU, middleV), face);
             }
             else
             {
@@ -1251,7 +1454,6 @@ test("the built packs depend on BedformCanvas and the bundle imports only native
                 assert.ok(sample(0.3) < sample(0.6) && sample(0.6) < sample(0.98), face);
             }
 
-            assert.equal(sample(0.98), alpha(middleU, middleV), face);
             assert.equal(sample(0.98), Math.round(255 * MiddleAlpha), face);
         }
     }

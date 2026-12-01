@@ -62,6 +62,7 @@ export const TipShare = 0.2;
  * Camera-to-hit depths in blocks at which the player-side tip is hidden and fully visible.
  * At close distances the tip can swing into view as the beam turns toward the hit.
  *
+ *
  * @category Configuration
  * @since 1.0.41
  */
@@ -112,6 +113,14 @@ export const FadeSeconds = 0.12;
 export const MiddleAlpha = 0.1;
 
 /**
+ * Peak opacity of the beam's player-side tip before it fades into the middle.
+ *
+ * @category Constant
+ * @since 1.0.42
+ */
+export const TipAlpha = 0.5;
+
+/**
  * Distance at which the cursor has its nominal world size. Elsewhere it scales with depth, so its
  * angular size stays constant.
  *
@@ -132,7 +141,7 @@ export const ReferenceDepth = InteractionDefaults.Reach;
 export const Cursor = Object.freeze({ Depth: 0.04,
     HalfSide: 0.11,
     InnerShade: 0.7,
-    Opacity: 0.6,
+    Opacity: 0.45,
     OuterShade: 0.85,
     Stroke: Thickness * 2.2 });
 
@@ -431,7 +440,8 @@ export interface Bone
  * @category Constant
  * @since 1.0.21
  */
-const Bones: Readonly<Record<"beam" | "cursor" | "decoration" | "eye" | "toward", Bone> & Record<string, Bone>> = {
+const Bones: Readonly<Record<string, Bone> &
+Record<"beam" | "beam_tip" | "cursor" | "decoration" | "eye" | "toward", Bone>> = {
     beam: {
         position: [ `-16 * ${Right} * v.beam_reach`, `-16 * ${Down} * v.beam_reach`,
             "-16 * (v.beam_depth + v.beam_back * v.beam_reach)" ],

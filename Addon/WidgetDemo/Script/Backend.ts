@@ -18,9 +18,11 @@ import * as Latency from "./Latency.js";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
+import * as SliderRange from "../../../Package/Bedform/Source/Spatial/Internal/Slider.js";
 import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import type { Node, Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { Sample as SampleSlider, Motion as SliderTiming } from "../../BedformCanvas/Public/SliderMotion.js";
 import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.generated.js";
 import { FrameAt } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import { FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
@@ -41,16 +43,15 @@ import { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
 export const TexelPixels = 1 as const;
 
 /**
- * Vanilla slider metrics in GUI pixels: `common.slider` uses a 10-pixel bar and a 10 × 16
- * `$slider_box_size` thumb.
+ * Slider metrics in layout pixels, matching the square thumb and thin rail in the references.
  *
  * @category Constant
  * @since 1.0.17
  */
 export const SliderMetrics = Object.freeze({
-    ThumbHeight: 16,
-    ThumbWidth: 10,
-    TrackHeight: 10
+    ThumbHeight: SliderRange.Metrics.Thumb,
+    ThumbWidth: SliderRange.Metrics.Thumb,
+    TrackHeight: SliderRange.Metrics.Track
 } as const);
 
 // White preserves the widget texture's baked RGB and alpha under Canvas particle tinting.
@@ -109,6 +110,7 @@ export function HoverOf(state: Pointer.State | undefined, source: Pointer.Source
  */
 export function LabelColor(item: Layout.Item, layout: Layout.Result, hover: Hover): Rgba | undefined
 {
+    const state: Hover = item.ModalBlocked ? { Pressed: false } : hover;
     for (let parent = item.ParentId; parent !== undefined;)
     {
         const control = layout.Items.find((candidate: Layout.Item) => candidate.Id === parent);
@@ -119,19 +121,19 @@ export function LabelColor(item: Layout.Item, layout: Layout.Result, hover: Hove
 
         if (control?.Type === Kind.TabButton && control.Props.appearance === "subtle")
         {
-            return Tint(TabFace(control, hover).Ink!);
+            return Tint(TabFace(control, state).Ink!);
         }
 
         if (control?.Type === Kind.Button && control.Props.Disabled !== true)
         {
-            const hovered = control.Id === hover.Control;
-            const bluePress = control.Props.hoverColor === "light-blue" && hover.Active?.(control.Id);
+            const hovered = control.Id === state.Control;
+            const bluePress = control.Props.hoverColor === "light-blue" && state.Active?.(control.Id);
             return control.Props.variant === "purple" || hovered || bluePress ? ActiveLabelTint : undefined;
         }
 
         if (control?.Type === Kind.Button || control?.Type === Kind.TabButton)
         {
-            return hover.Control !== undefined && control.Id === hover.Control &&
+            return state.Control !== undefined && control.Id === state.Control &&
                 control.Props.Disabled !== true ? ActiveLabelTint : undefined;
         }
 
@@ -231,6 +233,7 @@ export interface Options {
     readonly Source: (rootId: number) => Pointer.Source | undefined;
     readonly Pressed?: Interaction.Router["Pressed"];
     readonly DepthWrite: () => boolean;
+    readonly RetireMovingVisuals?: (root: number, layout: Layout.Result) => void;
     readonly CreateVariables: () => Variables;
     readonly HasVisual?: (root: number, item: number) => boolean;
     readonly Tick: () => number;
@@ -351,6 +354,18 @@ interface ToggleMotion {
 }
 
 /**
+ * A slider's transition from the last sampled pose to its committed target.
+ *
+ * @category Model
+ * @since 1.0.44
+ */
+interface SliderMotion {
+    readonly From: number;
+    readonly Start: number;
+    readonly Target: number;
+}
+
+/**
  * Normalized thumb position and amount of the on-state track color.
  *
  * @category Model
@@ -464,64 +479,31 @@ function Toggle(item: Layout.Item, active: boolean, layer: number, pose?: Toggle
 }
 
 /**
- * The committed boxes of a slider's three layers.
- *
- * @category Model
- * @since 1.0.15
- */
-interface SliderLayout {
-    readonly Track: Layout.Box;
-    readonly Progress: Layout.Box;
-    readonly Thumb: Layout.Box;
-}
-
-/**
- * Lays out a slider's track, progress and thumb from its controlled value.
- *
- * @category Converting
- * @since 1.0.15
- */
-function SliderBoxes(item: Layout.Item): SliderLayout
-{
-    const minimum = (item.Props.Min as number | undefined) ?? 0;
-    const maximum = (item.Props.Max as number | undefined) ?? 1;
-    const value = item.Props.Value as number;
-    const fraction = maximum > minimum
-        ? Math.min(1, Math.max(0, (value - minimum) / (maximum - minimum)))
-        : 0;
-    const box = item.Content;
-    const { ThumbHeight, ThumbWidth, TrackHeight } = SliderMetrics;
-    const track = {
-        Height: TrackHeight,
-        Width: box.Width,
-        X: box.X,
-        Y: box.Y + (box.Height - TrackHeight) / 2
-    };
-    return { Progress: { ...track,
-        Width: Math.max(2, track.Width * fraction) },
-    Thumb: {
-        Height: ThumbHeight,
-        Width: ThumbWidth,
-        X: box.X + (box.Width - ThumbWidth) * fraction,
-        Y: box.Y + (box.Height - ThumbHeight) / 2
-    },
-    Track: track };
-}
-
-/**
- * Paints a slider's track, progress and thumb from its controlled value.
+ * Paints the same slider skin parts used by client-local actors.
  *
  * @category Constructor
  * @since 1.0.0
  */
-function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprite>
+function Slider(item: Layout.Item, hovered: boolean, layer: number, fraction?: number): Array<Sprite>
 {
-    const { Progress, Thumb, Track } = SliderBoxes(item);
-    return [
-        ...NineSlice(hovered ? "SliderTrackHover" : "SliderTrack", Track, 1, layer),
-        ...NineSlice(hovered ? "SliderProgressHover" : "SliderProgress", Progress, 1, layer + 1),
-        ...NineSlice(hovered ? "SliderThumbHover" : "SliderThumb", Thumb, 2, layer + 2)
-    ];
+    return SliderParts(item, fraction).flatMap((part: SkinPart) =>
+    {
+        const art = hovered ? part.Hover : part.Normal!;
+        const [ x, y ] = WidgetSkin[art].Border;
+        return NineSlice(art, part.Box, [ x, y, x, y ], layer + (part.Layer ?? 0));
+    });
+}
+
+/**
+ * Normalizes the controlled slider value for paint and actor motion.
+ *
+ * @category Converting
+ * @since 1.0.44
+ */
+export function SliderTarget(item: Layout.Item): number
+{
+    return SliderRange.Fraction((item.Props.Min as number | undefined) ?? 0,
+        (item.Props.Max as number | undefined) ?? 1, item.Props.Value as number);
 }
 
 /**
@@ -550,6 +532,7 @@ function Scrollbar(item: Layout.Item, layer: number, hovered: boolean): Array<Sp
 export interface SkinPart {
     readonly Box: Layout.Box;
     readonly Border: readonly [ number, number ];
+    readonly Layer?: number;
     readonly Normal?: SkinArt;
     readonly Hover: SkinArt;
     readonly Pressed: SkinArt;
@@ -588,6 +571,70 @@ readonly [ number, number ]
     const scale = Math.min(texelPixels, box.Width / Math.max(1, 2 * border[0]),
         box.Height / Math.max(1, 2 * border[1]));
     return [ border[0] * scale, border[1] * scale ];
+}
+
+/**
+ * Lays out a thin recessed rail, clipped green progress, step separators and the square handle.
+ * Densely spaced marks are sampled at whole intervals so they stay legible and aligned to stops.
+ *
+ * @category Converting
+ * @since 1.0.43
+ */
+function SliderParts(item: Layout.Item, fraction: number = SliderTarget(item)): ReadonlyArray<SkinPart>
+{
+    const box = item.Content.Width > 0 ? item.Content : item.Bounds;
+    const inset = SliderRange.Inset(box.Width, box.Height);
+    if (inset <= 0)
+    {
+        return [];
+    }
+
+    const minimum = (item.Props.Min as number | undefined) ?? 0;
+    const maximum = (item.Props.Max as number | undefined) ?? 1;
+    const travel = box.Width - 2 * inset;
+    const center = box.X + inset + travel * fraction;
+    const height = SliderMetrics.TrackHeight * (2 * inset / SliderMetrics.ThumbHeight);
+    const track = { Height: height,
+        Width: box.Width,
+        X: box.X,
+        Y: box.Y + (box.Height - height) / 2 };
+    const part = (bounds: Layout.Box, layer: number, normal: SkinArt, hover: SkinArt = normal): SkinPart => ({
+        Border: BorderOf(bounds, WidgetSkin[normal].Border),
+        Box: bounds,
+        Disabled: normal,
+        Hover: hover,
+        Layer: layer,
+        Normal: normal,
+        Pressed: hover
+    });
+    const parts = [ part(track, 0, "SliderRail", "SliderRailHover") ];
+    if (fraction > 0)
+    {
+        parts.push(part({ ...track,
+            Width: fraction >= 1 ? track.Width : center - track.X }, 1, "SliderFill", "SliderFillHover"));
+    }
+
+    const step = item.Props.Step as number | undefined;
+    if (step !== undefined && travel > 0)
+    {
+        const interval = SliderRange.StepFraction(minimum, maximum, step);
+        const stride = Math.ceil(Math.max(1, 3 / (travel * interval), 1 / (96 * interval)));
+        const span = stride * interval;
+        const markWidth = Math.min(TexelPixels, height / 3);
+        for (let index = 1; index * span < 1 - Number.EPSILON; index++)
+        {
+            parts.push(part({ Height: height - 2 * markWidth,
+                Width: markWidth,
+                X: box.X + inset + (index * span) * travel - markWidth / 2,
+                Y: track.Y + markWidth }, 2, "SliderMark"));
+        }
+    }
+
+    parts.push(part({ Height: 2 * inset,
+        Width: 2 * inset,
+        X: center - inset,
+        Y: box.Y + box.Height / 2 - inset }, 3, "SliderHandle", "SliderHandleHover"));
+    return parts;
 }
 
 /**
@@ -656,7 +703,7 @@ function TabParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefined
  * @category Converting
  * @since 1.0.15
  */
-export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefined
+export function SkinParts(item: Layout.Item, sliderFraction?: number): ReadonlyArray<SkinPart> | undefined
 {
     switch (item.Type)
     {
@@ -675,19 +722,7 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
                     ...(item.Props.variant === "purple" ? PurpleButton
                         : item.Props.hoverColor === "light-blue" ? BlueHoverButton : GrayButton) } ];
         case Kind.Slider:
-        {
-            const { Progress, Thumb, Track } = SliderBoxes(item);
-            const part = (box: Layout.Box, border: number, normal: SkinArt, hover: SkinArt): SkinPart => ({
-                Border: BorderOf(box, [ border, border ]),
-                Box: box,
-                Disabled: normal,
-                Hover: hover,
-                Normal: normal,
-                Pressed: hover });
-            return [ part(Track, 1, "SliderTrack", "SliderTrackHover"),
-                part(Progress, 1, "SliderProgress", "SliderProgressHover"),
-                part(Thumb, 2, "SliderThumb", "SliderThumbHover") ];
-        }
+            return SliderParts(item, sliderFraction);
 
         case Kind.ScrollView:
         {
@@ -721,16 +756,36 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
 }
 
 /**
+ * Clips each sprite and multiplies its own tint alpha by the resolved page opacity.
+ *
+ * @category Mapping
+ * @since 1.0.44
+ */
+function PageSprites(sprite: Node, item: Layout.Item): Array<Placed>
+{
+    const placed = Flatten(sprite, item.Clip);
+    const motion = item.Motion;
+    return motion ? placed.flatMap((quad: Placed): Array<Placed> =>
+    {
+        const alpha = quad.Tint.alpha * motion.Opacity;
+        return alpha > 0 ? [ Object.freeze({ ...quad,
+            DepthWrite: false,
+            Tint: Object.freeze({ ...quad.Tint, alpha }) }) ] : [];
+    }) : placed;
+}
+
+/**
  * Converts a committed layout into clipped sprites per View for one viewer's hover state. Pure: the
- * scrollbar callback decides per item whether a scrollbar is shown, and the optional toggle pose
- * supplies the current animation frame. Items with a live visual actor skip particle paint.
+ * scrollbar callback decides per item whether a scrollbar is shown, and the optional poses supply
+ * current animation frames. Moving artwork uses blended particles. Settled items backed by visual
+ * actors skip particle paint.
  *
  * @category Converting
  * @since 1.0.0
  */
 export function Paint(layout: Layout.Result, hover: Hover, scrollbar: (item: Layout.Item) => boolean,
     togglePose?: (item: Layout.Item) => TogglePose | undefined, hasVisual?: (item: number) => boolean,
-    elapsedTicks: number = 0):
+    elapsedTicks: number = 0, sliderPose?: (item: Layout.Item) => number | undefined):
 ReadonlyArray<Group>
 {
     const views = new Map(layout.Views.map((view: Layout.View) => [ view.Id, view ] as const));
@@ -738,14 +793,15 @@ ReadonlyArray<Group>
     const groups = new Map<number, Array<Placed>>();
     for (const item of layout.Items)
     {
-        const actor = hasVisual?.(item.Id);
-        if (item.Hidden || (actor && item.Type !== Kind.ScrollView))
+        const actor = !item.Motion && hasVisual?.(item.Id);
+        if (item.Hidden || item.Motion?.Opacity === 0 || (actor && item.Type !== Kind.ScrollView))
         {
             continue;
         }
 
         const layer = item.Depth / (views.get(item.ViewId)!.LayerDepth / PaintLayersPerItem);
-        const hovered = hover.Control === item.Id;
+        const state: Hover = item.Motion || item.ModalBlocked ? { Pressed: false } : hover;
+        const hovered = state.Control === item.Id;
         const disabled = item.Props.Disabled === true;
         const sprites: Array<Node> = [];
         switch (item.Type)
@@ -767,7 +823,7 @@ ReadonlyArray<Group>
                 break;
             case Kind.TabButton:
             {
-                const face = TabFace(item, hover);
+                const face = TabFace(item, state);
                 if (face.Art)
                 {
                     const bounds = TabArtBox(item);
@@ -825,7 +881,7 @@ ReadonlyArray<Group>
                 }
                 else
                 {
-                    const pressed = hover.Active?.(item.Id) ?? (hovered && hover.Pressed);
+                    const pressed = state.Active?.(item.Id) ?? (hovered && state.Pressed);
                     const [ face ] = SkinParts(item)!;
                     const art = pressed ? face.Pressed : hovered ? face.Hover : face.Normal!;
                     sprites.push(...ButtonFace(art, item.Bounds, layer));
@@ -833,12 +889,12 @@ ReadonlyArray<Group>
 
                 break;
             case Kind.Toggle:
-                sprites.push(...Toggle(item, !disabled && (hovered || hover.Active?.(item.Id) === true),
+                sprites.push(...Toggle(item, !disabled && (hovered || state.Active?.(item.Id) === true),
                     layer, togglePose?.(item)));
                 break;
 
             case Kind.Slider:
-                sprites.push(...Slider(item, hovered, layer));
+                sprites.push(...Slider(item, hovered && !disabled, layer, sliderPose?.(item)));
                 break;
             case Kind.Image:
             {
@@ -846,7 +902,7 @@ ReadonlyArray<Group>
                 const { U, V, Width, Height } = FrameAt(image, elapsedTicks);
                 // Explicit color wins. Toolbar icon masks otherwise take their button's state ink.
                 const tint = (item.Props.Color as TintInput | undefined) ??
-                    (TabIcons.has(image.Id) ? TabInk(item, layout, hover) : undefined);
+                    (TabIcons.has(image.Id) ? TabInk(item, layout, state) : undefined);
                 sprites.push({ Bounds: item.Bounds,
                     Kind: "sprite",
                     Layer: layer,
@@ -866,28 +922,31 @@ ReadonlyArray<Group>
                     sprites.push(Fill(item.Bounds, color, { Layer: layer }));
                 }
 
-                if (item.Scrollbar && scrollbar(item) &&
-                    (!actor || (item.Props.scrollbarVisibility === "hover" && hover.Track !== item.Id)))
+                if (item.Scrollbar && (item.Motion ? item.Props.scrollbarVisibility === "always" :
+                    scrollbar(item)) &&
+                    (!actor || (item.Props.scrollbarVisibility === "hover" && state.Track !== item.Id)))
                 {
                     const scale = views.get(item.ViewId)!.LayerDepth / PaintLayersPerItem;
                     sprites.push(...Scrollbar(item, item.Scrollbar.Depth / scale,
-                        hover.Track === item.Id || hover.Active?.(item.Id) === true));
+                        state.Track === item.Id || state.Active?.(item.Id) === true));
                 }
 
                 break;
             default:
                 if (item.Props.BackgroundColor !== undefined && item.Type !== Kind.Text &&
-                    (item.Type !== Kind.Panel || item.Props.BackgroundColor !== PanelColor))
+                    (item.Type !== Kind.Panel || item.Props.BackgroundColor !== PanelColor) &&
+                    (!item.ModalBackdrop || (item.Props.BackgroundColor as Rgba).alpha > 0))
                 {
                     sprites.push(Fill(item.Bounds, item.Props.BackgroundColor as TintInput,
-                        { Layer: layer }));
+                        { DepthWrite: item.ModalBackdrop ? false : undefined,
+                            Layer: layer }));
                 }
         }
 
         const placed = groups.get(item.ViewId) ?? [];
         for (const sprite of sprites)
         {
-            placed.push(...Flatten(sprite, item.Clip));
+            placed.push(...PageSprites(sprite, item));
         }
 
         groups.set(item.ViewId, placed);
@@ -942,7 +1001,7 @@ export function PoseOf(view: Layout.View, depthWrite: boolean = false): Pose
 
 /**
  * Creates the per-viewer particle surface factory. Each viewer's surface repaints every tick, so
- * hover, press, hover-scrollbar state and toggle motion are private to that viewer.
+ * hover, press, hover-scrollbar state and control motion are private to that viewer.
  *
  * @category Factory
  * @since 1.0.0
@@ -956,16 +1015,48 @@ export function Create(options: Options): Renderer.SurfaceFactory
             let active = true;
             const reported = new Set<string>();
             let toggles = new Map<number, ToggleMotion>();
+            let sliders = new Map<number, SliderMotion>();
+            const sliderAt = (item: Layout.Item, motion: SliderMotion, tick: number): number =>
+            {
+                const box = item.Content.Width > 0 ? item.Content : item.Bounds;
+                const thumb = 2 * SliderRange.Inset(box.Width, box.Height);
+                const travel = box.Width - thumb;
+                const overrun = travel > 0 ? SliderTiming.Overhang * thumb / travel : 0;
+                return SampleSlider(motion.From, motion.Target, (tick - motion.Start) / 20, overrun);
+            };
+
             const viewer = context.Viewer as unknown as Viewer;
             return {
                 Commit: (next: Renderer.SurfaceFrame): void =>
                 {
                     frame = next;
+                    if (next.Layout)
+                    {
+                        options.RetireMovingVisuals?.(context.RootId, next.Layout);
+                    }
+
                     const tick = options.Tick();
                     const motions = new Map<number, ToggleMotion>();
+                    const sliderMotions = new Map<number, SliderMotion>();
                     for (const item of next.Layout?.Items ?? [])
                     {
-                        if (item.Type !== Kind.Toggle || item.Hidden)
+                        if (item.Hidden)
+                        {
+                            continue;
+                        }
+
+                        if (item.Type === Kind.Slider)
+                        {
+                            const target = SliderTarget(item);
+                            const previous = sliders.get(item.Id);
+                            sliderMotions.set(item.Id, previous?.Target === target ? previous : {
+                                From: previous ? sliderAt(item, previous, tick) : target,
+                                Start: tick,
+                                Target: target
+                            });
+                        }
+
+                        if (item.Type !== Kind.Toggle)
                         {
                             continue;
                         }
@@ -982,11 +1073,13 @@ export function Create(options: Options): Renderer.SurfaceFactory
                     }
 
                     toggles = motions;
+                    sliders = sliderMotions;
                 },
                 Dispose: (): void =>
                 {
                     active = false;
                     frame = undefined;
+                    sliders.clear();
                     toggles.clear();
                 },
                 Update: (): void =>
@@ -1008,9 +1101,11 @@ export function Create(options: Options): Renderer.SurfaceFactory
                         : ![ "hidden", "hover" ].includes(item.Props.scrollbarVisibility as string);
                     const tick = options.Tick();
                     const pose = (item: Layout.Item): TogglePose => ToggleAt(toggles.get(item.Id)!, tick);
+                    const sliderPose = (item: Layout.Item): number =>
+                        sliderAt(item, sliders.get(item.Id)!, tick);
                     const hasVisual = (item: number): boolean =>
                         options.HasVisual?.(context.RootId, item) === true;
-                    for (const group of Paint(frame.Layout, hover, shown, pose, hasVisual, tick))
+                    for (const group of Paint(frame.Layout, hover, shown, pose, hasVisual, tick, sliderPose))
                     {
                         const report = Emit({
                             Content: group.Sprites,

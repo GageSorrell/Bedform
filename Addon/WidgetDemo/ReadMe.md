@@ -30,7 +30,9 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
 
 1. Walk onto the stone strip south of spawn and face south. It has 24 showcases
    from east to west, one per spatial component. Each framed panel names its
-   component and labels the examples inside. The **Button** station includes
+   component and labels the examples inside. At **FramedPanel**, choose
+   **Open modal** to try the dimmed background and the **Confirm** and **Close**
+   actions. The **Button** station includes
    light-blue hover, purple, raised, and disabled samples. On the **Input** and
    **TextArea** stations, press Use on a field to open a form with a text box,
    **Confirm** and **Cancel**. Live fields show your text as you type. The
@@ -97,6 +99,12 @@ Status panel on the right. Between them are these panels:
    marks transition during the slide. Use the slider where you want the value. **No line** hides your
    pointer line but still works. **Near only** has a five-block maximum
    distance: walk closer for it to become usable.
+   The **Slider** showcase compares continuous input with a marked rail that
+   snaps in 10% increments. Set `Step` on a Slider to a positive interval from
+   `Min`. The final stop is `Max`, even when the final interval is shorter.
+   The thumb and fill ease to each new value over 350 ms, with a forward
+   overshoot and a smaller reverse overshoot. At the end stops the thumb can
+   extend briefly by up to a quarter of its width.
 3. **Access.** **Take a turn** sits under an access controller that admits one
    player at a time: a second player gets a red line until the first looks
    away. **Lock to me** and **Unlock** change the controller on the next input
@@ -122,7 +130,7 @@ When you aim at a control you can use, a translucent hollow square appears
 widget and is extruded out of it toward you, so at an angle you see the darker
 faces inside its hole and along its outside. Only faces turned toward you are
 drawn, and each pixel shows only the nearest face of each square. The main
-square has the beam's color, and its angular size stays
+square has the beam's color at 45% opacity, and its angular size stays
 constant as you move. Its extrusion is 4 cm at the reference distance. Press
 shrinks its size, stroke, and depth together to 83% over 80 ms. Release
 reverses the change over 100 ms. The main square fades in over 120 ms. Then a
@@ -133,10 +141,10 @@ of its opacity. When you aim away, the decoration retracts and fades out at
 the last hit, then the main square fades out there.
 
 The beam runs from the estimated hand, extended up to 40 cm back toward your
-eye, to the hit. The player-side tip fades from opaque to translucent. The
-middle 40% is clear, with a short translucent section on each side. Over its
-last fifth the beam fades to fully transparent at the cursor. The entire beam
-fades in and out over 120 ms. Use the square to locate the hit on
+eye, to the hit. The player-side tip fades from 50% opacity to a faint section
+and disappears as you approach the widget. The middle 40% is clear. Beyond it,
+the beam eases back into view, then fades to fully transparent at the cursor.
+The entire beam fades in and out over 120 ms. Use the square to locate the hit on
 the widget. Only your client draws your beam and cursor. Your client
 positions them every frame, using the hit plane and input state sent by the
 server. Ordinary Use supplies a short press pulse. Bow gestures supply a

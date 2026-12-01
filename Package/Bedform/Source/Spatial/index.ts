@@ -50,12 +50,28 @@ export { Start } from "./Renderer.js";
 export * as Renderer from "./Renderer.js";
 
 /**
+ * Typed widget navigation sessions and retained pages.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as Navigation from "./Navigation.js";
+
+/**
  * Typed spatial component and theme foundations.
  *
  * @category Constructor
  * @since 1.0.0
  */
 export * as Components from "./Components.js";
+
+/**
+ * Hooks for controlled spatial forms, field feedback and Button submission.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export * as Form from "./Form.js";
 
 /**
  * Vanilla HUD metrics and Canvas painting for committed Bar components.

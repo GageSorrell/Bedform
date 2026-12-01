@@ -1,5 +1,5 @@
 /**
- * Private Canvas slot frames and transient native mainhand item presentations for spatial React.
+ * Private Canvas slot frames, native item holders and registered mob previews for spatial React.
  *
  * @module bedform/Spatial/Inventory
  *
@@ -18,7 +18,23 @@ import type { Quaternion, Vector } from "./ComponentTypes.js";
 import { Kind } from "./Internal/ComponentKind.js";
 
 /**
- * Explicit native services for the inventory surface. Use the spatial Text surface to draw counts.
+ * A pack-provided, inert actor with a default-hidden client model and a per-viewer visibility
+ * property. Dimensions are the model's extents in blocks at scale one. The actor renders upright.
+ *
+ * @category Configuration
+ * @since 1.0.0
+ */
+export interface MobModel {
+    readonly Actor: string;
+    readonly Height: number;
+    readonly Width: number;
+    readonly HalfDepth: number;
+    readonly ScaleProperty: string;
+    readonly VisibleProperty: string;
+}
+
+/**
+ * Explicit services and optional mob type registrations. Use the spatial Text surface to draw counts.
  *
  * @category Configuration
  * @since 1.0.0
@@ -29,6 +45,7 @@ export interface Configuration {
     readonly CreateVariables: () => Canvas.Variables;
     readonly DepthWrite?: () => boolean;
     readonly Dimension: (id: string) => Pick<Dimension, "spawnEntity">;
+    readonly MobModels?: Readonly<Record<string, MobModel>>;
 }
 
 /**
@@ -42,6 +59,32 @@ interface Entry {
     readonly Key: string;
     readonly MaxAmount: number;
     readonly Release: () => void;
+    Location: Vector;
+}
+
+/**
+ * A visible actor and the resources needed to present it during this update.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Placement {
+    readonly Item: Layout.Item;
+    readonly View: Layout.View;
+    readonly Location: Vector;
+    readonly Mob?: MobPlacement;
+}
+
+/**
+ * Resolved native scale and rotation for a registered mob preview.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface MobPlacement {
+    readonly Model: MobModel;
+    readonly Scale: number;
+    readonly Yaw: number;
 }
 
 /**
@@ -75,6 +118,12 @@ function Angles({ x, y, z, w }: Quaternion): Vector
 function DrawSlot(viewer: Player, view: Layout.View, slot: Layout.Item,
     configuration: Configuration): void
 {
+    const opacity = slot.Motion?.Opacity ?? 1;
+    if (opacity === 0)
+    {
+        return;
+    }
+
     const origin = Layout.Project(view, { X: 0,
         Y: 0 }, slot.Depth);
     const right = Layout.Project(view, { X: view.PixelsPerBlock,
@@ -83,9 +132,10 @@ function DrawSlot(viewer: Player, view: Layout.View, slot: Layout.Item,
         Y: -view.PixelsPerBlock }, slot.Depth);
     Canvas.Emit({
         Content: Canvas.Flatten({ Bounds: slot.Bounds,
+            ...(slot.Motion ? { DepthWrite: false } : {}),
             Kind: "sprite",
             Particle: InventoryAsset.Slot,
-            Tint: "#FFFFFF",
+            Tint: { alpha: opacity, blue: 1, green: 1, red: 1 },
             UV: { Height: Inventory.SlotPixels,
                 Width: Inventory.SlotPixels,
                 X: 0,
@@ -108,9 +158,50 @@ function DrawSlot(viewer: Player, view: Layout.View, slot: Layout.Item,
 }
 
 /**
- * Creates an inert per-viewer inventory surface. A holder is hidden by default and equipped with
- * one unit before its audience override is applied. Replacement, dimension exit and disposal
- * release the earlier lease. Canvas marks holders transient so chunks and worlds cannot save them.
+ * Computes the final world pose from the renderer's already translated box and committed depth.
+ *
+ * @category Converting
+ * @since 1.0.0
+ */
+function PlacementOf(item: Layout.Item, view: Layout.View, configuration: Configuration): Placement | undefined
+{
+    const bounds = item.Bounds;
+    const x = bounds.X + bounds.Width / 2;
+    const y = bounds.Y + bounds.Height / 2;
+    if (item.Type === Kind.ItemStack)
+    {
+        return { Item: item, View: view, Location: Layout.Project(view, { X: x, Y: y },
+            item.Depth + Layout.InventoryHalfDepth(item, view.PixelsPerBlock)) };
+    }
+
+    const model = configuration.MobModels?.[item.Props.Type as string];
+    if (!model || !Object.hasOwn(configuration.MobModels!, item.Props.Type as string))
+    {
+        return undefined;
+    }
+
+    const rotation = view.Transform.rotation;
+    if (Math.abs(rotation.x) > 1e-12 || Math.abs(rotation.z) > 1e-12)
+    {
+        return undefined;
+    }
+
+    const scale = Math.min(bounds.Width / model.Width, bounds.Height / model.Height) / view.PixelsPerBlock;
+    if (!Number.isFinite(scale) || scale <= 0 || scale > 16.5)
+    {
+        return undefined;
+    }
+
+    const feet = Layout.Project(view, { X: x, Y: y + model.Height * scale * view.PixelsPerBlock / 2 },
+        item.Depth + model.HalfDepth * scale);
+    return { Item: item, View: view, Location: feet,
+        Mob: { Model: model, Scale: scale, Yaw: -Math.atan2(rotation.y, rotation.w) * 360 / Math.PI } };
+}
+
+/**
+ * Creates an inert per-viewer surface for slots and native models. Actors are initialized while
+ * hidden and made visible with a viewer override. The update retires outgoing models before
+ * showing any incoming model. Dimension exit and disposal release the active leases.
  *
  * @category Factory
  * @since 1.0.0
@@ -123,6 +214,7 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
             const viewer = context.Viewer as Player;
             const entries = new Map<number, Entry>();
             let layout: Layout.Result | undefined;
+            let active = true;
             const release = (id: number): void =>
             {
                 const entry = entries.get(id);
@@ -137,6 +229,7 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
                 },
                 Dispose: (): void =>
                 {
+                    active = false;
                     layout = undefined;
                     for (const id of entries.keys())
                     {
@@ -145,17 +238,22 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
                 },
                 Update: (): void =>
                 {
-                    const keep = new Set<number>();
+                    if (!active)
+                    {
+                        return;
+                    }
+
+                    const desired = new Map<number, Placement>();
+                    const views = new Map(layout?.Views.map((view: Layout.View) => [ view.Id, view ] as const));
                     for (const item of layout?.Items ?? [])
                     {
-                        if (item.Hidden || (item.Type !== Kind.Slot && item.Type !== Kind.ItemStack))
+                        if (item.Hidden ||
+                            (item.Type !== Kind.Slot && item.Type !== Kind.ItemStack && item.Type !== Kind.Mob))
                         {
                             continue;
                         }
 
-                        const view = layout!.Views.find(
-                            (candidate: Layout.View) => candidate.Id === item.ViewId
-                        )!;
+                        const view = views.get(item.ViewId)!;
                         if (view.Dimension !== viewer.dimension.id ||
                             Math.min(item.Bounds.Width, item.Bounds.Height) <= 0)
                         {
@@ -168,43 +266,71 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
                             continue;
                         }
 
+                        const plan = Layout.NativeModelVisible(item) ? PlacementOf(item, view, configuration)
+                            : undefined;
+                        if (!plan)
+                        {
+                            continue;
+                        }
+
                         const eye = viewer.getHeadLocation();
-                        const location = Layout.Project(view, {
-                            X: item.Bounds.X + item.Bounds.Width / 2,
-                            Y: item.Bounds.Y + item.Bounds.Height / 2
-                        }, item.Depth + Layout.InventoryHalfDepth(item, view.PixelsPerBlock));
+                        const { Location: location } = plan;
                         if (Math.hypot(eye.x - location.x, eye.y - location.y, eye.z - location.z) >
                             Canvas.Defaults.MaxDistance)
                         {
                             continue;
                         }
 
-                        keep.add(item.Id);
-                        const request = item.Props.Item as string;
+                        desired.set(item.Id, plan);
+                    }
+
+                    for (const id of entries.keys())
+                    {
+                        if (!desired.has(id))
+                        {
+                            release(id);
+                        }
+                    }
+
+                    for (const { Item: item, View: view, Location: location, Mob: mob } of desired.values())
+                    {
+                        if (!active)
+                        {
+                            return;
+                        }
+
+                        const request = (mob ? item.Props.Type : item.Props.Item) as string;
                         const quantity = (item.Props.Quantity as number | undefined) ?? 1;
                         const key = JSON.stringify([ request, item.Props.Presentation, view.Dimension,
-                            location, view.Transform.rotation, item.Bounds.Width, item.Bounds.Height,
-                            view.PixelsPerBlock ]);
+                            view.Transform.rotation, item.Bounds.Width, item.Bounds.Height,
+                            view.PixelsPerBlock, mob?.Model.Actor ]);
                         const existing = entries.get(item.Id);
                         if (existing?.Key === key && existing.Actor.isValid && quantity <= existing.MaxAmount)
                         {
+                            const previous = existing.Location;
+                            if (previous.x !== location.x || previous.y !== location.y || previous.z !== location.z)
+                            {
+                                existing.Actor.teleport(location);
+                                existing.Location = location;
+                            }
+
                             continue;
                         }
 
-                        const { maxAmount, typeId } = configuration.CreateItem(request);
-                        if (typeId === "minecraft:air" || !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/u.test(typeId) ||
-                            quantity > maxAmount)
+                        const native = mob ? undefined : configuration.CreateItem(request);
+                        if (native && (native.typeId === "minecraft:air" ||
+                            !/^[a-z0-9_.-]+:[a-z0-9_./-]+$/u.test(native.typeId) || quantity > native.maxAmount))
                         {
                             throw new RangeError(
-                                `Cannot present ${quantity} × ${request} (native maximum ${maxAmount}).`
+                                `Cannot present ${quantity} × ${request} (native maximum ${native.maxAmount}).`
                             );
                         }
 
                         release(item.Id);
                         const presentation = item.Props.Presentation;
-                        const block = presentation === "block" ||
-                            (presentation === undefined && configuration.BlockType(typeId) !== undefined);
-                        const scale = (block ? Inventory.BlockScale : Inventory.FlatScale) *
+                        const block = native && (presentation === "block" ||
+                            (presentation === undefined && configuration.BlockType(native.typeId) !== undefined));
+                        const scale = mob?.Scale ?? (block ? Inventory.BlockScale : Inventory.FlatScale) *
                             Math.min(item.Bounds.Width, item.Bounds.Height) /
                             (Inventory.IconPixels * view.PixelsPerBlock);
                         if (scale > 16.5)
@@ -213,7 +339,7 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
                         }
 
                         const actor = configuration.Dimension(view.Dimension).spawnEntity(
-                            InventoryAsset.Holder, location);
+                            mob?.Model.Actor ?? InventoryAsset.Holder, location);
                         const remove = (): void =>
                         {
                             if (actor.isValid)
@@ -224,15 +350,31 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
 
                         try
                         {
+                            if (!active)
+                            {
+                                remove();
+                                return;
+                            }
+
                             const owned = context.Own(remove);
                             entries.set(item.Id, { Actor: actor,
                                 Key: key,
-                                MaxAmount: maxAmount,
+                                Location: location,
+                                MaxAmount: native?.maxAmount ?? Infinity,
                                 Release: owned });
+                            if (mob)
+                            {
+                                actor.setRotation({ x: 0, y: mob.Yaw });
+                                actor.setProperty(mob.Model.ScaleProperty, scale);
+                                viewer.setPropertyOverrideForEntity(actor, mob.Model.VisibleProperty, true);
+                                continue;
+                            }
+
+                            const typeId = native!.typeId;
                             actor.setRotation({ x: 0,
                                 y: 180 });
                             const angles = Angles(view.Transform.rotation);
-                            actor.setProperty(EntityProperty.Block, block);
+                            actor.setProperty(EntityProperty.Block, block === true);
                             actor.setProperty(EntityProperty.Pitch, angles.x);
                             actor.setProperty(EntityProperty.Yaw, angles.y);
                             actor.setProperty(EntityProperty.Roll, angles.z);
@@ -260,13 +402,6 @@ export function CreateSurface(configuration: Configuration): Renderer.SurfaceFac
                         }
                     }
 
-                    for (const id of entries.keys())
-                    {
-                        if (!keep.has(id))
-                        {
-                            release(id);
-                        }
-                    }
                 }
             };
         }

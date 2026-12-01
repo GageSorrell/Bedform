@@ -13,6 +13,7 @@ import type { BarKind } from "./BarArt.js";
 import type { FrameVariant } from "../Canvas/Frame.js";
 import type { ImageDescriptor } from "../Canvas/Image.js";
 import type { ReactElement } from "./React/index.js";
+import type { Ref } from "react";
 import type { ThemeMode } from "./ThemeMode.js";
 import type { TintInput } from "../Canvas/Color.js";
 
@@ -295,6 +296,29 @@ export interface ContainerProps extends BoxProps {
 }
 
 /**
+ * A field's presentation state, independent of the child control's interaction state.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type FieldStatus = "idle" | "warn" | "error" | "success";
+
+/**
+ * Labels a single spatial control and optionally shows supporting text and a status message.
+ * The child keeps its own value, interaction and appearance. Status defaults to idle.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface FieldProps extends BoxProps {
+    readonly Label: TextChild;
+    readonly Subtitle?: TextChild;
+    readonly Status?: FieldStatus;
+    readonly Message?: TextChild;
+    readonly children: ReactElement;
+}
+
+/**
  * Default number of layout pixels spanning one block of a spatial View.
  *
  * @category Constant
@@ -462,7 +486,8 @@ export interface ToggleProps extends ContainerProps {
 }
 
 /**
- * Controlled finite slider range and value, with optional Text content.
+ * Controlled finite slider range and value, with optional Text content. Step is a positive finite
+ * interval measured from Min. Input snaps to those intervals and can also reach Max.
  *
  * @category Model
  * @since 1.0.0
@@ -471,6 +496,7 @@ export interface SliderProps extends ContainerProps {
     readonly Value: number;
     readonly Min?: number;
     readonly Max?: number;
+    readonly Step?: number;
     readonly Disabled?: boolean;
     readonly OnChange?: (value: number, event: Activation) => void;
 }
@@ -742,6 +768,47 @@ export interface FramedPanelProps extends ContainerProps {
 export interface TitledPanelProps extends FramedPanelProps {
     readonly Title: ReactElement<TextProps>;
     readonly TitleGap?: number;
+}
+
+/**
+ * Imperative visibility controls for a mounted modal.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ModalHandle {
+    readonly Open: () => void;
+    readonly Close: () => void;
+}
+
+export namespace ModalProps
+{
+    /**
+     * An optional action beside Close. The callback may close the modal or navigate.
+     *
+     * @category Model
+     * @since 1.0.0
+     */
+    export interface Action {
+        readonly Label: string;
+        readonly Icon?: ImageDescriptor;
+        readonly OnActivate: NonNullable<ButtonProps["OnActivate"]>;
+    }
+}
+
+/**
+ * An initially closed overlay centered on its top-level framed panel or View. Body elements may
+ * present read-only content, including scrollable content. Width defaults to 128 layout pixels.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ModalProps {
+    readonly ref?: Ref<ModalHandle>;
+    readonly Title?: TextChild;
+    readonly children?: Child;
+    readonly Action?: ModalProps.Action;
+    readonly Width?: number;
 }
 
 /**

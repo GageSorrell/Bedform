@@ -1,5 +1,5 @@
 /**
- * Generates inert Canvas visual actors, preloaded skins, render-frame Toggle motion and
+ * Generates inert Canvas visual actors, preloaded skins, render-frame Toggle and Slider motion and
  * client-local camera hover.
  *
  * @module bedform-canvas/Tool/WidgetVisual
@@ -13,9 +13,10 @@
 /* Pack documents retain semantic field order. */
 /* eslint-disable sort-keys */
 
-import { EntityProperty, FocusProperty, SkinProperty, WidgetSkin, WidgetVisualEntity }
-    from "../Public/WidgetVisual.ts";
+import { EntityProperty, FocusProperty, SkinProperty, SliderMode, SliderProperty, WidgetSkin,
+    WidgetVisualEntity } from "../Public/WidgetVisual.ts";
 import { PNG } from "pngjs";
+import { Motion as SliderTiming } from "../Public/SliderMotion.ts";
 
 /**
  * Reads a synchronized property from the client entity.
@@ -96,6 +97,59 @@ const SkinIndex = `v.widget_style == 3 ? ${Property(SkinProperty.Disabled)} : (v
     `${Property(SkinProperty.Pressed)} : (v.widget_style == 1 ? ${Property(SkinProperty.Hover)} : ` +
     `${Property(SkinProperty.Normal)}))`;
 
+const SliderInitialize = [
+    "v.slider_initialized = 0; v.slider_from = 0; v.slider_to = 0; v.slider_fraction = 0; v.slider_age = 0;"
+] as const;
+const SliderMotion = [
+    `v.slider_next = ${Property(SliderProperty.Target)};`,
+    "v.slider_changed = v.slider_next != v.slider_to;",
+    "v.slider_from = !v.slider_initialized ? v.slider_next : " +
+        "(v.slider_changed ? v.slider_fraction : v.slider_from);",
+    `v.slider_age = !v.slider_initialized ? ${SliderTiming.Settled} : ` +
+        `(v.slider_changed ? 0 : math.min(${SliderTiming.Settled}, v.slider_age + q.delta_time));`,
+    "v.slider_to = v.slider_next;",
+    "v.slider_delta = v.slider_to - v.slider_from;",
+    `v.slider_travel = ${Property(SliderProperty.Travel)};`,
+    `v.slider_size = v.slider_mode == ${SliderMode.Thumb} ? v.skin_w : v.skin_w - v.slider_travel;`,
+    "v.slider_overrun = v.slider_travel > 0 ? " +
+        `${SliderTiming.Overhang} * v.slider_size / v.slider_travel : 0;`,
+    `v.slider_first = math.clamp(v.slider_to + v.slider_delta * ${SliderTiming.Forward}, ` +
+        "-v.slider_overrun, 1 + v.slider_overrun);",
+    `v.slider_second = v.slider_to - v.slider_delta * ${SliderTiming.Reverse};`,
+    `v.slider_leg = v.slider_age < ${SliderTiming.First} ? 0 : ` +
+        `(v.slider_age < ${SliderTiming.Second} ? 1 : 2);`,
+    "v.slider_leg_from = v.slider_leg == 0 ? v.slider_from : " +
+        "(v.slider_leg == 1 ? v.slider_first : v.slider_second);",
+    "v.slider_leg_to = v.slider_leg == 0 ? v.slider_first : " +
+        "(v.slider_leg == 1 ? v.slider_second : v.slider_to);",
+    `v.slider_t = math.clamp(v.slider_leg == 0 ? v.slider_age / ${SliderTiming.First} : ` +
+        `(v.slider_leg == 1 ? (v.slider_age - ${SliderTiming.First}) / ` +
+        `(${SliderTiming.Second} - ${SliderTiming.First}) : ` +
+        `(v.slider_age - ${SliderTiming.Second}) / ` +
+        `(${SliderTiming.Settled} - ${SliderTiming.Second})), 0, 1);`,
+    "v.slider_eased = v.slider_t <= 0 || v.slider_t >= 1 ? v.slider_t : " +
+        "(v.slider_t < 0.5 ? math.pow(2, 20 * v.slider_t - 10) / 2 : " +
+        "1 - math.pow(2, 10 - 20 * v.slider_t) / 2);",
+    `v.slider_fraction = v.slider_age >= ${SliderTiming.Settled} ? v.slider_to : ` +
+        "math.lerp(v.slider_leg_from, v.slider_leg_to, v.slider_eased);",
+    `v.slider_initialized = ${Property(EntityProperty.Ready)};`
+] as const;
+
+const SkinPose = [
+    `v.skin_w = ${Property(EntityProperty.Width)};`,
+    "v.skin_x = 0; v.skin_border_scale = 1;",
+    `v.slider_mode = ${Property(SliderProperty.Mode)};`,
+    `v.slider_mode != ${SliderMode.Static} ? { ${SliderMotion.join(" ")} };`,
+    `v.slider_mode == ${SliderMode.Thumb} ? { v.skin_x = 16 * v.slider_travel * (v.slider_fraction - 1); };`,
+    `v.slider_mode == ${SliderMode.Fill} ? { ` +
+        "v.skin_w = v.slider_fraction >= 1 ? v.skin_w : " +
+        "(v.skin_w - v.slider_travel) / 2 + v.slider_travel * v.slider_fraction; " +
+        `v.skin_x = 8 * (v.skin_w - ${Property(EntityProperty.Width)}); ` +
+        "v.skin_border_scale = math.min(1, v.skin_w / " +
+        `math.max(0.0001, 2 * ${Property(SkinProperty.BorderX)})); ` +
+        "v.skin = v.slider_fraction <= 0 ? -1 : v.skin; };"
+] as const;
+
 /**
  * Scales one slice axis. A side band keeps the border thickness and the middle band spans the rest.
  *
@@ -105,9 +159,8 @@ const SkinIndex = `v.widget_style == 3 ? ${Property(SkinProperty.Disabled)} : (v
 function SliceScale(side: number, size: string, border: string): string
 {
     return side === 0
-        ? `math.max(0, ${Property(size)} - 2 * ${Property(border)}) / ` +
-            `(${Property(size)} * ${1 - 2 * SkinCorner})`
-        : `${Property(border)} / (${Property(size)} * ${SkinCorner})`;
+        ? `math.max(0, ${size} - 2 * (${border})) / (${size} * ${1 - 2 * SkinCorner})`
+        : `(${border}) / (${size} * ${SkinCorner})`;
 }
 
 /**
@@ -406,7 +459,14 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
                 [SkinProperty.Normal]: skin,
                 [SkinProperty.Hover]: skin,
                 [SkinProperty.Pressed]: skin,
-                [SkinProperty.Disabled]: skin });
+                [SkinProperty.Disabled]: skin,
+                [SliderProperty.Mode]: { ...skin,
+                    default: SliderMode.Static,
+                    range: [ SliderMode.Static, SliderMode.Fill ] },
+                [SliderProperty.Target]: { ...offset,
+                    range: [ -0.0001, 1.0001 ] },
+                [SliderProperty.Travel]: { ...offset,
+                    range: [ -0.0001, 32.5 ] } });
             SkinAssets(identifier, art, write, outputs);
             continue;
         }
@@ -534,7 +594,8 @@ function SkinAssets(identifier: string, art: ReadonlyMap<string, PNG>,
             geometry: { default: geometry },
             animations: { visual: animation },
             scripts: { animate: [ "visual" ],
-                pre_animation: [ ...Style, `v.skin = ${SkinIndex};` ] },
+                initialize: SliderInitialize,
+                pre_animation: [ ...Style, `v.skin = ${SkinIndex};`, ...SkinPose ] },
             render_controllers: [ { [controller]: Property(EntityProperty.Ready) } ] } } });
     // Texture-left slices sit on +X, but in game each slice's north face shows its band with U
     // running from -X to +X, mirroring it within the slice. That is invisible for one-texel bevels
@@ -559,11 +620,15 @@ function SkinAssets(identifier: string, art: ReadonlyMap<string, PNG>,
                 [ (2 - x) * SkinBand, (1 - y) * SkinBand ], [ -SkinBand, SkinBand ]) ] })) ] } ] });
     write(`${resource}/animations/${slug}.animation.json`, { format_version: "1.8.0",
         animations: { [animation]: { loop: true,
-            bones: { size: { scale: [ `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Width)}`,
-                `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Height)}`, 1 ] },
+            bones: { size: { position: [ "v.skin_x", 0, 0 ],
+                scale: [ "v.skin < 0 ? 0 : 16 * v.skin_w",
+                    `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Height)}`, 1 ] },
             ...Object.fromEntries(SkinSlices.map(([ name, x, y ]: typeof SkinSlices[number]) =>
-                [ name, { scale: [ SliceScale(x, EntityProperty.Width, SkinProperty.BorderX),
-                    SliceScale(y, EntityProperty.Height, SkinProperty.BorderY), 1 ] } ])) } } } });
+                [ name, { scale: [
+                    SliceScale(x, "v.skin_w", `${Property(SkinProperty.BorderX)} * v.skin_border_scale`),
+                    SliceScale(y, Property(EntityProperty.Height),
+                        `${Property(SkinProperty.BorderY)} * v.skin_border_scale`), 1
+                ] } ])) } } } });
     write(`${resource}/render_controllers/${slug}.json`, { format_version: "1.8.0",
         render_controllers: { [controller]: Pass(names, "math.max(0, v.skin)") } });
 }

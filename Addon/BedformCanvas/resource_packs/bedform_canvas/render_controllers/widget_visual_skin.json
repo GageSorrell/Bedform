@@ -32,7 +32,14 @@
             "Texture.FrameOpaque",
             "Texture.ButtonDarkPressed",
             "Texture.SubtleTabHover",
-            "Texture.SubtleTabPressed"
+            "Texture.SubtleTabPressed",
+            "Texture.SliderRail",
+            "Texture.SliderRailHover",
+            "Texture.SliderFill",
+            "Texture.SliderFillHover",
+            "Texture.SliderHandle",
+            "Texture.SliderHandleHover",
+            "Texture.SliderMark"
           ]
         }
       },

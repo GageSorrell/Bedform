@@ -13,10 +13,12 @@
 import * as Focus from "../../../Package/Bedform/Source/Spatial/Focus.js";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type { Dimension, Entity } from "@minecraft/server";
-import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin, WidgetVisualEntity }
+import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, SliderMode, SliderProperty, WidgetSkin,
+    WidgetVisualEntity }
     from "../../BedformCanvas/Public/WidgetVisual.js";
+import { SkinParts, SliderTarget } from "./Backend.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
-import { SkinParts } from "./Backend.js";
+import { Motion as SliderTiming } from "../../BedformCanvas/Public/SliderMotion.js";
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 
 /**
@@ -83,6 +85,7 @@ export interface Visuals {
     readonly Frame: (root: number, item: number) => boolean;
     readonly Has: (root: number, item: number) => boolean;
     readonly Local: (root: number, item: number) => boolean;
+    readonly RetireMoving: (root: number, layout: Layout.Result) => void;
     readonly Sync: (roots?: Iterable<Root>, input?: (root: number) => Input | undefined) => void;
     readonly SyncFrames: (roots: Iterable<Root>) => void;
 }
@@ -185,12 +188,27 @@ function PlanOf(root: number, candidate: Candidate, input: Input): ReadonlyArray
             Type: WidgetVisualEntity.Toggle } ];
     }
 
+    const slider = item.Type === Kind.Slider;
+    // Anchor the animated parts at the full-travel positions. Only MoLang moves them on value changes.
+    const parts = SkinParts(item, slider ? 1 : undefined) ?? [];
+    const thumb = slider ? parts.at(-1)?.Box : undefined;
+    const travel = thumb ? parts[0].Box.Width - thumb.Width : 0;
+    if (thumb && travel > 0 && item.Clip)
+    {
+        const overhang = SliderTiming.Overhang * thumb.Width;
+        if (thumb.X - travel - overhang < item.Clip.X ||
+            thumb.X + thumb.Width + overhang > item.Clip.X + item.Clip.Width)
+        {
+            return undefined;
+        }
+    }
+
     const plans: Array<Plan> = [];
-    for (const [ index, part ] of (SkinParts(item) ?? []).entries())
+    for (const [ index, part ] of parts.entries())
     {
         const width = Blocks(view, part.Box.Width);
         const height = Blocks(view, part.Box.Height);
-        const depth = (item.Scrollbar?.Depth ?? item.Depth) + LayerStep * (index + 1);
+        const depth = (item.Scrollbar?.Depth ?? item.Depth) + LayerStep * ((part.Layer ?? index) + 1);
         const position = Layout.Project(view, { X: part.Box.X + part.Box.Width / 2,
             Y: part.Box.Y + part.Box.Height / 2 }, depth);
         const local = focus(position);
@@ -199,7 +217,10 @@ function PlanOf(root: number, candidate: Candidate, input: Input): ReadonlyArray
             return undefined;
         }
 
-        plans.push({ Key: `${root}/${item.Id}/${index}`,
+        const mode = part.Normal === "SliderHandle" ? SliderMode.Thumb
+            : part.Normal === "SliderFill" ? SliderMode.Fill : SliderMode.Static;
+        const key = mode === SliderMode.Static ? index : part.Normal;
+        plans.push({ Key: `${root}/${item.Id}/${key}`,
             Position: position,
             Properties: [ [ EntityProperty.Width, width ], [ EntityProperty.Height, height ],
                 [ SkinProperty.BorderX, Math.min(width / 2, part.Border[0] / view.PixelsPerBlock) ],
@@ -208,6 +229,10 @@ function PlanOf(root: number, candidate: Candidate, input: Input): ReadonlyArray
                 [ SkinProperty.Hover, WidgetSkin[part.Hover].Index ],
                 [ SkinProperty.Pressed, WidgetSkin[part.Pressed].Index ],
                 [ SkinProperty.Disabled, part.Disabled ? WidgetSkin[part.Disabled].Index : HiddenSkin ],
+                ...mode === SliderMode.Static ? [] : [
+                    [ SliderProperty.Mode, mode ], [ SliderProperty.Target, SliderTarget(item) ],
+                    [ SliderProperty.Travel, travel / view.PixelsPerBlock ]
+                ] as const,
                 [ EntityProperty.Disabled, disabled ], [ EntityProperty.Hovered, false ],
                 [ EntityProperty.Pressed, pressed ], ...local ],
             Type: WidgetVisualEntity.Skin });
@@ -280,18 +305,24 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
         }
     };
 
+    const release = (target: Map<string, Placement>, key: string): void =>
+    {
+        const actor = target.get(key)?.Actor;
+        if (actor?.isValid)
+        {
+            actor.remove();
+        }
+
+        target.delete(key);
+    };
+
     const prune = (target: Map<string, Placement>, live: ReadonlySet<string>): void =>
     {
-        for (const [ key, placement ] of target)
+        for (const key of target.keys())
         {
             if (!live.has(key))
             {
-                if (placement.Actor.isValid)
-                {
-                    placement.Actor.remove();
-                }
-
-                target.delete(key);
+                release(target, key);
             }
         }
     };
@@ -304,7 +335,7 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
             const views = new Map(root.Layout?.Views.map((view: Layout.View) => [ view.Id, view ] as const));
             for (const item of root.Layout?.Items ?? [])
             {
-                if (item.Hidden || item.Clip || item.Props.BackgroundColor !== undefined ||
+                if (item.Hidden || item.Motion || item.Clip || item.Props.BackgroundColor !== undefined ||
                     (item.Type !== Kind.FramedPanel && item.Type !== Kind.TitledPanel) ||
                     item.Props.Variant === "loading")
                 {
@@ -377,6 +408,24 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
         Frame: (root: number, item: number): boolean => frames.get(`${root}/${item}`)?.Actor.isValid === true,
         Has: has,
         Local: has,
+        RetireMoving: (root: number, layout: Layout.Result): void =>
+        {
+            const moving = new Set(layout.Items.filter((item: Layout.Item) => item.Motion)
+                .map((item: Layout.Item) => `${root}/${item.Id}`));
+            for (const key of moving)
+            {
+                release(frames, key);
+                drawn.delete(key);
+            }
+
+            for (const key of placements.keys())
+            {
+                if (moving.has(key.split("/", 2).join("/")))
+                {
+                    release(placements, key);
+                }
+            }
+        },
         Sync: sync,
         SyncFrames: syncFrames
     };

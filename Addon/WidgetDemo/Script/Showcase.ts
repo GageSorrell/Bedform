@@ -145,9 +145,11 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
 {
     const [ selected, setSelected ] = React.useState(false);
     const [ value, setValue ] = React.useState(0.5);
+    const [ steppedValue, setSteppedValue ] = React.useState(0.5);
     const [ offset, setOffset ] = React.useState(0);
     const [ action, setAction ] = React.useState("");
     const [ variant, setVariant ] = React.useState<C.FrameVariant>("crafting");
+    const modal = React.useRef<C.ModalHandle>(null);
     const [ name, setName ] = React.useState("");
     const [ motto, setMotto ] = React.useState("Edit me");
     const [ notes, setNotes ] = React.useState("");
@@ -231,7 +233,11 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
         case "Slider":
             return frame(Section("Use or drag to adjust", h(C.Slider, { OnChange: setValue,
                 Padding: 0,
-                Value: value }), Text(`${Math.round(value * 100)}%`)));
+                Value: value }), Text(`${Math.round(value * 100)}%`)),
+            Section("Adjust in 10% steps", h(C.Slider, { OnChange: setSteppedValue,
+                Padding: 0,
+                Step: 0.1,
+                Value: steppedValue }), Text(`${Math.round(steppedValue * 100)}%`)));
         case "Input":
             return frame(Section("Live while typing", h(C.Input, { EditorTitle: "Your name",
                 MaxLength: 24,
@@ -268,7 +274,7 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
                     Height: 26,
                     Type: "minecraft:chicken",
                     Width: 26 }), Text("Chicken, 26 × 26 pixels"),
-                Text("Model rendering unavailable")));
+                Text("Private native preview")));
         case "Callout":
             return frame(Section("Note and warning",
                 h(C.Callout, { Kind: "Note" }, Text("Informational message")),
@@ -319,7 +325,17 @@ export function Exhibit({ Name }: { readonly Name: Station }): ReactElement
                 Variant: variant }, Section("Crafting and furnace frames",
                 Button(variant === "crafting" ? "Show furnace" : "Show crafting", {
                     OnActivate: () => setVariant(variant === "crafting" ? "furnace" : "crafting")
-                })));
+                })),
+            Section("Modal", Button("Open modal", { OnActivate: () => modal.current?.Open() }),
+                Text(action || "Choose an action in the modal")),
+            h(C.Modal, { Action: { Label: "Confirm",
+                OnActivate: (): void =>
+                {
+                    setAction("Confirmed");
+                    modal.current?.Close();
+                } },
+            Title: "Confirm change",
+            ref: modal }, Text("Apply the change?")));
         case "TitledPanel":
             return h(React.Fragment, null, frame(Section("Title and body below")),
                 h(C.View, { Dimension,

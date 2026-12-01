@@ -34,7 +34,14 @@
         "FrameOpaque": "textures/bedform_canvas/widget/widget_visual_skin_FrameOpaque",
         "ButtonDarkPressed": "textures/bedform_canvas/widget/widget_visual_skin_ButtonDarkPressed",
         "SubtleTabHover": "textures/bedform_canvas/widget/widget_visual_skin_SubtleTabHover",
-        "SubtleTabPressed": "textures/bedform_canvas/widget/widget_visual_skin_SubtleTabPressed"
+        "SubtleTabPressed": "textures/bedform_canvas/widget/widget_visual_skin_SubtleTabPressed",
+        "SliderRail": "textures/bedform_canvas/widget/widget_visual_skin_SliderRail",
+        "SliderRailHover": "textures/bedform_canvas/widget/widget_visual_skin_SliderRailHover",
+        "SliderFill": "textures/bedform_canvas/widget/widget_visual_skin_SliderFill",
+        "SliderFillHover": "textures/bedform_canvas/widget/widget_visual_skin_SliderFillHover",
+        "SliderHandle": "textures/bedform_canvas/widget/widget_visual_skin_SliderHandle",
+        "SliderHandleHover": "textures/bedform_canvas/widget/widget_visual_skin_SliderHandleHover",
+        "SliderMark": "textures/bedform_canvas/widget/widget_visual_skin_SliderMark"
       },
       "geometry": {
         "default": "geometry.bedform_canvas.widget_visual_skin"
@@ -46,10 +53,19 @@
         "animate": [
           "visual"
         ],
+        "initialize": [
+          "v.slider_initialized = 0; v.slider_from = 0; v.slider_to = 0; v.slider_fraction = 0; v.slider_age = 0;"
+        ],
         "pre_animation": [
           "q.property('bedform_canvas:widget_focus_local') ? { v.eye_distance = query.distance_from_camera; v.eye_pitch = query.rotation_to_camera(0); v.eye_yaw = query.rotation_to_camera(1); v.eye_horizontal = v.eye_distance * math.cos(v.eye_pitch); v.eye_x = -v.eye_horizontal * math.sin(v.eye_yaw); v.eye_y = -v.eye_distance * math.sin(v.eye_pitch); v.eye_z = v.eye_horizontal * math.cos(v.eye_yaw); v.aim_pitch = query.camera_rotation(0); v.aim_yaw = query.camera_rotation(1); v.aim_horizontal = math.cos(v.aim_pitch); v.aim_z = v.aim_horizontal * math.cos(v.aim_yaw); v.hit_t = (q.property('bedform_canvas:widget_focus_depth') - v.eye_z) / math.max(v.aim_z, 0.000001); v.hit_x = v.eye_x - v.hit_t * v.aim_horizontal * math.sin(v.aim_yaw); v.hit_y = v.eye_y - v.hit_t * math.sin(v.aim_pitch); v.focus_x = v.hit_x - q.property('bedform_canvas:widget_focus_offset_x'); v.focus_y = v.hit_y - q.property('bedform_canvas:widget_focus_offset_y'); v.half_w = q.property('bedform_canvas:widget_focus_width') / 2; v.half_h = q.property('bedform_canvas:widget_focus_height') / 2; v.camera_focus = v.aim_z > 0.000001 && v.hit_t >= 0 && v.hit_t <= q.property('bedform_canvas:widget_focus_reach') && v.focus_x <= v.half_w && v.focus_x > -v.half_w && v.focus_y <= v.half_h && v.focus_y > -v.half_h; };",
           "v.widget_style = q.property('bedform_canvas:widget_disabled') ? 3 : (q.property('bedform_canvas:widget_pressed') ? 2 : ((q.property('bedform_canvas:widget_focus_local') ? v.camera_focus : q.property('bedform_canvas:widget_hovered')) ? 1 : 0));",
-          "v.skin = v.widget_style == 3 ? q.property('bedform_canvas:widget_skin_disabled') : (v.widget_style == 2 ? q.property('bedform_canvas:widget_skin_pressed') : (v.widget_style == 1 ? q.property('bedform_canvas:widget_skin_hover') : q.property('bedform_canvas:widget_skin_normal')));"
+          "v.skin = v.widget_style == 3 ? q.property('bedform_canvas:widget_skin_disabled') : (v.widget_style == 2 ? q.property('bedform_canvas:widget_skin_pressed') : (v.widget_style == 1 ? q.property('bedform_canvas:widget_skin_hover') : q.property('bedform_canvas:widget_skin_normal')));",
+          "v.skin_w = q.property('bedform_canvas:widget_width');",
+          "v.skin_x = 0; v.skin_border_scale = 1;",
+          "v.slider_mode = q.property('bedform_canvas:widget_slider_mode');",
+          "v.slider_mode != 0 ? { v.slider_next = q.property('bedform_canvas:widget_slider_target'); v.slider_changed = v.slider_next != v.slider_to; v.slider_from = !v.slider_initialized ? v.slider_next : (v.slider_changed ? v.slider_fraction : v.slider_from); v.slider_age = !v.slider_initialized ? 0.35 : (v.slider_changed ? 0 : math.min(0.35, v.slider_age + q.delta_time)); v.slider_to = v.slider_next; v.slider_delta = v.slider_to - v.slider_from; v.slider_travel = q.property('bedform_canvas:widget_slider_travel'); v.slider_size = v.slider_mode == 1 ? v.skin_w : v.skin_w - v.slider_travel; v.slider_overrun = v.slider_travel > 0 ? 0.25 * v.slider_size / v.slider_travel : 0; v.slider_first = math.clamp(v.slider_to + v.slider_delta * 0.12, -v.slider_overrun, 1 + v.slider_overrun); v.slider_second = v.slider_to - v.slider_delta * 0.04; v.slider_leg = v.slider_age < 0.15 ? 0 : (v.slider_age < 0.25 ? 1 : 2); v.slider_leg_from = v.slider_leg == 0 ? v.slider_from : (v.slider_leg == 1 ? v.slider_first : v.slider_second); v.slider_leg_to = v.slider_leg == 0 ? v.slider_first : (v.slider_leg == 1 ? v.slider_second : v.slider_to); v.slider_t = math.clamp(v.slider_leg == 0 ? v.slider_age / 0.15 : (v.slider_leg == 1 ? (v.slider_age - 0.15) / (0.25 - 0.15) : (v.slider_age - 0.25) / (0.35 - 0.25)), 0, 1); v.slider_eased = v.slider_t <= 0 || v.slider_t >= 1 ? v.slider_t : (v.slider_t < 0.5 ? math.pow(2, 20 * v.slider_t - 10) / 2 : 1 - math.pow(2, 10 - 20 * v.slider_t) / 2); v.slider_fraction = v.slider_age >= 0.35 ? v.slider_to : math.lerp(v.slider_leg_from, v.slider_leg_to, v.slider_eased); v.slider_initialized = q.property('bedform_canvas:widget_ready'); };",
+          "v.slider_mode == 1 ? { v.skin_x = 16 * v.slider_travel * (v.slider_fraction - 1); };",
+          "v.slider_mode == 2 ? { v.skin_w = v.slider_fraction >= 1 ? v.skin_w : (v.skin_w - v.slider_travel) / 2 + v.slider_travel * v.slider_fraction; v.skin_x = 8 * (v.skin_w - q.property('bedform_canvas:widget_width')); v.skin_border_scale = math.min(1, v.skin_w / math.max(0.0001, 2 * q.property('bedform_canvas:widget_border_x'))); v.skin = v.slider_fraction <= 0 ? -1 : v.skin; };"
         ]
       },
       "render_controllers": [

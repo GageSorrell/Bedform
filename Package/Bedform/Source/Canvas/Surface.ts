@@ -186,7 +186,8 @@ export interface Point
  * One textured rectangle. Particle is the base identifier; surfaces spawn its oriented variant. UV
  * selects texels of that particle's texture. Higher Layer values paint toward the visible side;
  * overlapping entries on the same layer paint in tree order, with later entries in front.
- * Key identifies the sprite to hit-testing consumers.
+ * Key identifies the sprite to hit-testing consumers. DepthWrite overrides the surface's particle
+ * variant for this rectangle, allowing blended fills within a depth-writing surface.
  *
  * @category Model
  * @since 1.0.0
@@ -199,6 +200,7 @@ export interface Sprite
     readonly Bounds: Box;
     readonly Tint?: TintInput;
     readonly Layer?: number;
+    readonly DepthWrite?: boolean;
     readonly Key?: string;
 }
 
@@ -240,6 +242,7 @@ export interface Placed
     readonly Bounds: Box;
     readonly Tint: Rgba;
     readonly Layer: number;
+    readonly DepthWrite?: boolean;
     readonly Path: ReadonlyArray<number>;
     readonly Key?: string;
 }
@@ -260,7 +263,8 @@ export const TreeLimits = Object.freeze({ MaxDepth: 32,
  * @since 1.0.0
  */
 export function Fill(bounds: Box, tint?: TintInput, options: { readonly Layer?: number;
-    readonly Key?: string } = {}):
+    readonly Key?: string;
+    readonly DepthWrite?: boolean } = {}):
 Sprite
 {
     return Object.freeze({ Bounds: bounds,
@@ -271,6 +275,7 @@ Sprite
             X: 0,
             Y: 0 }),
         ...tint === undefined ? {} : { Tint: tint },
+        ...options.DepthWrite === undefined ? {} : { DepthWrite: options.DepthWrite },
         ...options.Layer === undefined ? {} : { Layer: options.Layer },
         ...options.Key === undefined ? {} : { Key: options.Key } });
 }
@@ -421,6 +426,7 @@ export function Flatten(root: Node, clip?: Box): Array<Placed>
         const u = uv.Width / full.Width;
         const v = uv.Height / full.Height;
         placed.push(Object.freeze({ Bounds: Object.freeze(visible),
+            ...node.DepthWrite === undefined ? {} : { DepthWrite: node.DepthWrite },
             Layer: layer,
             Particle: node.Particle,
             Path: Object.freeze(path),
@@ -670,7 +676,8 @@ export function Project(placed: ReadonlyArray<Placed>, pose: Pose, basis: Basis)
                 [ParticleVariable.V]: sprite.UV.Y,
                 [ParticleVariable.Width]: sprite.UV.Width }),
             Location: location,
-            Particle: sprite.Particle + OrientedSuffix + (pose.DepthWrite === true ? DepthSuffix : "") });
+            Particle: sprite.Particle + OrientedSuffix +
+                ((sprite.DepthWrite ?? pose.DepthWrite) === true ? DepthSuffix : "") });
     });
 }
 

@@ -9,6 +9,7 @@
  * @license   MIT
  */
 
+import * as PageMotion from "./Internal/PageMotion.js";
 import type * as Types from "./ComponentTypes.js";
 import { CheckProps, CheckText, ChildContext, PoseOf, TextStyleOf } from "./Internal/ComponentRules.js";
 import { DefaultPixelsPerBlock, TextFont } from "./ComponentTypes.js";
@@ -20,6 +21,7 @@ import type { Context } from "./Internal/ComponentRules.js";
 import { FrameMinimum } from "../Canvas/Frame.js";
 import type { FrameVariant } from "../Canvas/Frame.js";
 import { Inventory } from "./Internal/InventoryAssets.js";
+import { Opacity as ModalOpacity } from "./Internal/ModalDim.js";
 import type { Node } from "./Internal/Surface.js";
 
 /**
@@ -124,6 +126,20 @@ export interface Scrollbar {
 }
 
 /**
+ * Resolved presentation of a moving page. Bounds and content already include OffsetX;
+ * clip stays in the outlet's coordinate space. Progress is elapsed time normalized to 0–1.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Motion {
+    readonly OffsetX: number;
+    readonly Opacity: number;
+    readonly Phase: "incoming" | "outgoing";
+    readonly Progress: number;
+}
+
+/**
  * One committed visual box, shared by surface rendering and analytic targeting.
  * Clip is absent outside ScrollView; an empty clip is explicitly zero-sized. Track is present only on a
  * ScrollView whose content overflows its scroll axis and whose scrollbar is not "hidden": it is the
@@ -147,6 +163,9 @@ export interface Item extends Policy {
     readonly Depth: number;
     readonly Order: number;
     readonly Hidden: boolean;
+    readonly ModalBlocked?: true;
+    readonly ModalBackdrop?: true;
+    readonly Motion?: Motion;
     readonly Props: Readonly<Record<string, unknown>>;
     readonly Text?: TextLayout;
     readonly Scroll?: Point;
@@ -183,6 +202,7 @@ export interface View {
     readonly LayerDepth: number;
     readonly Bounds: Box;
     readonly Extent: Box;
+    readonly ModalOpen?: true;
 }
 
 /**
@@ -272,6 +292,17 @@ interface Plan {
 }
 
 /**
+ * A modal declaration lifted from flow while retaining its frame anchor and inherited policy.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Overlay {
+    readonly Plan: Plan;
+    readonly Anchor?: Box;
+}
+
+/**
  * Frozen local box constructor.
  *
  * @throws { RangeError } When the rectangle is nonfinite or has negative dimensions.
@@ -313,16 +344,35 @@ export function Intersect(a: Box, b: Box): Box
 }
 
 /**
- * Expands nonvisual scopes for child identity and cardinality checks.
+ * Expands nonvisual scopes and ignores hidden React subtrees for cardinality checks.
  *
  * @category Mapping
  * @since 1.0.0
  */
 function VisibleChildren(nodes: ReadonlyArray<Node>): ReadonlyArray<Node>
 {
-    return nodes.flatMap((node: Node) =>
-        node.Type === Kind.InputScope ? VisibleChildren(node.Children) : [ node ]
-    );
+    return nodes.flatMap((node: Node): ReadonlyArray<Node> =>
+    {
+        if (node.Hidden || node.Type === Kind.ModalFrame || PageMotion.Of(node)?.Phase === "outgoing")
+        {
+            return [];
+        }
+
+        return node.Type === Kind.InputScope || IsNavigationContainer(node.Type)
+            ? VisibleChildren(node.Children)
+            : [ node ];
+    });
+}
+
+/**
+ * Navigation's internal layout groups have no paint or input region of their own.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function IsNavigationContainer(type: string): boolean
+{
+    return type === Kind.NavigationOutlet || type === Kind.NavigationPage;
 }
 
 /**
@@ -354,6 +404,16 @@ function Validate(
 
         const childContext = ChildContext(context, node.Type);
         CheckProps(node.Type, node.Props);
+        if (context.Ancestors.includes(Kind.ModalBody) &&
+            ([ Kind.Button, Kind.Toggle, Kind.Slider, Kind.TabButton,
+                Kind.Input, Kind.TextArea, Kind.ModalFrame ]
+                .includes(node.Type as typeof Kind.Button) ||
+                [ "OnActivate", "OnUseStart", "OnUseRelease", "OnCancel" ]
+                    .some((key: string): boolean => typeof node.Props[key] === "function")))
+        {
+            throw new Error("Modal body content is read-only.");
+        }
+
         const native = node.Type === Kind.ItemStack || node.Type === Kind.Mob;
         if (native && context.Ancestors.includes(Kind.ScrollView))
         {
@@ -417,6 +477,11 @@ function Validate(
                 : undefined;
         for (const child of node.Children)
         {
+            if (child.Hidden)
+            {
+                continue;
+            }
+
             if (style && child.Type !== "#text" && child.Type !== Kind.Text)
             {
                 throw new Error("Text may only contain text and Text.");
@@ -493,6 +558,11 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy, title: boolean = fals
 {
     return nodes.flatMap((node: Node): Array<Plan> =>
     {
+        if (node.Hidden || node.Type === "#text")
+        {
+            return [];
+        }
+
         const props = (title && node.Type === Kind.Text
             ? { ...node.Props,
                 MinWidth: undefined,
@@ -506,11 +576,6 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy, title: boolean = fals
         if (node.Type === Kind.InputScope)
         {
             return [ ...Plans(node.Children, policy, title) ];
-        }
-
-        if (node.Type === "#text")
-        {
-            return [];
         }
 
         const text = node.Type === Kind.Text || node.Type === Kind.StackCount;
@@ -572,6 +637,11 @@ function Content(node: Node): TextContent
     const props = node.Props as Types.TextProps;
     const visit = (current: Node, id: number, color: NonNullable<Types.TextProps["Color"]>): void =>
     {
+        if (current.Hidden)
+        {
+            return;
+        }
+
         if (current.Type === "#text")
         {
             const text = current.Text ?? "";
@@ -722,7 +792,8 @@ function Suffix(content: TextContent, props: Types.TextProps, width: number): Pr
 function MinimumOf(plan: Plan): Size
 {
     const props = plan.Props;
-    const frame = plan.Node.Type === Kind.FramedPanel || plan.Node.Type === Kind.TitledPanel
+    const frame = plan.Node.Type === Kind.FramedPanel || plan.Node.Type === Kind.TitledPanel ||
+        plan.Node.Type === Kind.ModalFrame
         ? FrameMinimum(props.Variant as FrameVariant | undefined)
         : { Height: 0,
             Width: 0 };
@@ -821,11 +892,20 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
  * @category Converting
  * @since 1.0.0
  */
-export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Result
+export function Compute(
+    nodes: ReadonlyArray<Node>,
+    revision: number = 0,
+    progress: (timing: PageMotion.Settings) => number = (): number => 0,
+    dim: (viewId: number, open: boolean) => number =
+        (_id: number, open: boolean): number => open ? ModalOpacity : 0
+): Result
 {
     const views: Array<View> = [];
     const items: Array<Item> = [];
     const diagnostics: Array<TextDiagnostic> = [];
+    const motions = new Map<number, Motion>();
+    const groupParents = new Map<number, number | undefined>();
+    const overlays: Array<Overlay> = [];
     const policy: Policy = Object.freeze({
         Access: Object.freeze([]),
         Pointer: Object.freeze({ Enabled: true,
@@ -844,13 +924,54 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         hidden: boolean = false,
         layer: number = 0,
         frame?: Box,
-        measured?: Size
+        measured?: Size,
+        lifted: boolean = false
     ): void =>
     {
         const props = plan.Props;
         const padding = plan.Padding;
+        let motion = parentId === undefined ? undefined : motions.get(parentId);
+        if (plan.Node.Type === Kind.ModalFrame && !lifted)
+        {
+            if (!hidden && !plan.Node.Hidden && motion?.Phase !== "outgoing")
+            {
+                overlays.push({ Anchor: frame,
+                    Plan: plan });
+            }
+
+            return;
+        }
+
         const size = measured ?? Measure(plan, assignedWidth, assignedHeight);
-        const bounds = Rect(x + (props.X ?? 0), y + (props.Y ?? 0), size.Width, size.Height);
+        const page = PageMotion.Of(plan.Node);
+        let offset = 0;
+        if (page)
+        {
+            const fraction = progress(page.Timing);
+            const eased = fraction * fraction * (3 - 2 * fraction);
+            const opacity = page.Phase === "incoming" ? eased : 1 - eased;
+            offset = page.Timing.Offset * (1 - opacity);
+            motion = Object.freeze({ OffsetX: offset,
+                Opacity: opacity,
+                Phase: page.Phase,
+                Progress: fraction });
+        }
+
+        if (motion)
+        {
+            motions.set(plan.Node.Id, motion);
+        }
+
+        const visualParent = parentId !== undefined && groupParents.has(parentId)
+            ? groupParents.get(parentId)
+            : parentId;
+        const navigationGroup = IsNavigationContainer(plan.Node.Type);
+        if (navigationGroup)
+        {
+            groupParents.set(plan.Node.Id, visualParent);
+        }
+
+        const bounds = Rect(x + (props.X ?? 0) + offset, y + (props.Y ?? 0), size.Width, size.Height);
         const content = Rect(
             bounds.X + padding.Left,
             bounds.Y + padding.Top,
@@ -893,7 +1014,8 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         const viewport = plan.Node.Type === Kind.ScrollView;
         if (viewport)
         {
-            for (const child of plan.Children.filter((entry: Plan) => entry.Props.Position === "absolute"))
+            for (const child of plan.Children.filter((entry: Plan) =>
+                entry.Props.Position === "absolute" && entry.Node.Type !== Kind.ModalFrame))
             {
                 const size = Measure(child);
                 extentWidth = Math.max(extentWidth, (child.Props.X ?? 0) + size.Width);
@@ -942,11 +1064,13 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             Id: plan.Node.Id,
             Layer: nodeLayer,
             Order: items.length,
-            ParentId: parentId,
+            ParentId: visualParent,
             Props: props,
-            Type: plan.Node.Type,
+            Type: lifted ? Kind.FramedPanel
+                : plan.Node.Type === Kind.ModalBody ? Kind.Column : plan.Node.Type,
             ViewId: viewId,
             ...plan.Policy,
+            ...(motion ? { Motion: motion } : {}),
             Scroll: scroll,
             ...(scrollRange ? { ScrollRange: scrollRange } : {}),
             ...(track ? { Scrollbar: ScrollbarOf(track, vertical, props.Arrows === true,
@@ -969,7 +1093,11 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                     })
                     : undefined
         });
-        items.push(item);
+        if (!navigationGroup)
+        {
+            items.push(item);
+        }
+
         if (!nodeHidden && plan.Text)
         {
             for (const diagnostic of plan.Text.Diagnostics)
@@ -979,7 +1107,9 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             }
         }
 
-        const childClip = viewport || plan.Node.Type === Kind.Title
+        const movingOutlet = plan.Node.Type === Kind.NavigationOutlet &&
+            plan.Children.some((child: Plan): boolean => PageMotion.Of(child.Node) !== undefined);
+        const childClip = viewport || plan.Node.Type === Kind.Title || movingOutlet
             ? (clip ? Intersect(clip, content) : content)
             : clip;
         const justifyFree = growth ? 0 : free;
@@ -1080,10 +1210,27 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         }
     };
 
+    const extentOf = (bounds: Box, entries: ReadonlyArray<Item>): Box =>
+    {
+        const visible = entries.filter((item: Item) => !item.Hidden)
+            .map((item: Item) => (item.Clip ? Intersect(item.Bounds, item.Clip) : item.Bounds))
+            .filter((box: Box) => box.Width > 0 && box.Height > 0);
+        const minX = Math.min(bounds.X, ...visible.map((box: Box) => box.X));
+        const minY = Math.min(bounds.Y, ...visible.map((box: Box) => box.Y));
+        const maxX = Math.max(bounds.X + bounds.Width, ...visible.map((box: Box) => box.X + box.Width));
+        const maxY = Math.max(bounds.Y + bounds.Height, ...visible.map((box: Box) => box.Y + box.Height));
+        return Rect(minX, minY, maxX - minX, maxY - minY);
+    };
+
     const collect = (entries: ReadonlyArray<Node>, inherited: Policy): void =>
     {
         for (const node of entries)
         {
+            if (node.Hidden)
+            {
+                continue;
+            }
+
             if (node.Type === Kind.InputScope)
             {
                 collect(node.Children, PolicyOf(node.Props, inherited));
@@ -1093,23 +1240,54 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                 Validate(node);
                 const plan = Plans([ node ], inherited)[0]!;
                 const before = items.length;
+                overlays.length = 0;
                 place(plan, node.Id, 0, 0);
                 const bounds = items[before]!.Bounds;
-                const visible = items
-                    .slice(before)
-                    .filter((item: Item) => !item.Hidden)
-                    .map((item: Item) => (item.Clip ? Intersect(item.Bounds, item.Clip) : item.Bounds))
-                    .filter((box: Box) => box.Width > 0 && box.Height > 0);
-                const minX = Math.min(bounds.X, ...visible.map((box: Box) => box.X));
-                const minY = Math.min(bounds.Y, ...visible.map((box: Box) => box.Y));
-                const maxX = Math.max(
-                    bounds.X + bounds.Width,
-                    ...visible.map((box: Box) => box.X + box.Width)
-                );
-                const maxY = Math.max(
-                    bounds.Y + bounds.Height,
-                    ...visible.map((box: Box) => box.Y + box.Height)
-                );
+                const background = items.slice(before);
+                const overlay = overlays.at(-1);
+                const alpha = dim(node.Id, overlay !== undefined);
+                const layer = Math.max(...background.map((item: Item) => item.Layer));
+                if (overlay)
+                {
+                    for (const item of background)
+                    {
+                        items[item.Order] = Object.freeze({ ...item,
+                            ModalBlocked: true });
+                    }
+                }
+
+                if (overlay || alpha > 0)
+                {
+                    const extent = extentOf(bounds, background);
+                    items.push(Object.freeze({ ...policy,
+                        Bounds: extent,
+                        Content: extent,
+                        Depth: 0,
+                        Hidden: false,
+                        Id: -(node.Id + 1),
+                        Layer: layer + 1,
+                        ModalBackdrop: true,
+                        ...overlay ? {} : { ModalBlocked: true },
+                        Order: items.length,
+                        Props: Object.freeze({ BackgroundColor: Object.freeze({ alpha,
+                            blue: 0,
+                            green: 0,
+                            red: 0 }) }),
+                        Type: Kind.Panel,
+                        ViewId: node.Id }));
+                }
+
+                if (overlay)
+                {
+                    const anchor = overlay.Anchor ?? background.find((item: Item) =>
+                        !item.Hidden && !item.Motion && item.ParentId === node.Id &&
+                        (item.Type === Kind.FramedPanel || item.Type === Kind.TitledPanel))?.Bounds ?? bounds;
+                    const size = Measure(overlay.Plan);
+                    place(overlay.Plan, node.Id, anchor.X + (anchor.Width - size.Width) / 2,
+                        anchor.Y + (anchor.Height - size.Height) / 2, node.Id, size.Width, size.Height,
+                        undefined, false, layer + 2, undefined, size, true);
+                }
+
                 const dimension = node.Props.Dimension as string | Types.Dimension;
                 const layerDepth = (node.Props.LayerDepth as number) ?? SurfaceDefaults.LayerDepth;
                 const pixelsPerBlock = (node.Props.PixelsPerBlock as number) ?? DefaultPixelsPerBlock;
@@ -1164,13 +1342,33 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                         : { ...item,
                             Depth: depth });
                 });
+                if (overlay || alpha > 0)
+                {
+                    const start = before + background.length;
+                    const backdrop = items[start]!;
+                    const nativeDepth = Math.max(...items.slice(before, start)
+                        .filter((item: Item): boolean => !item.Hidden && item.Type === Kind.ItemStack)
+                        .map((item: Item): number =>
+                            item.Depth + 2 * InventoryHalfDepth(item, pixelsPerBlock)));
+                    const offset = Math.max(0, nativeDepth + layerDepth - backdrop.Depth);
+                    for (let index = start; offset > 0 && index < items.length; index++)
+                    {
+                        const item = items[index]!;
+                        items[index] = Object.freeze({ ...item,
+                            Depth: item.Depth + offset,
+                            ...(item.Scrollbar ? { Scrollbar: Object.freeze({ ...item.Scrollbar,
+                                Depth: item.Scrollbar.Depth + offset }) } : {}) });
+                    }
+                }
+
                 views.push(
                     Object.freeze({
                         Bounds: bounds,
                         Dimension: typeof dimension === "string" ? dimension : dimension.id,
-                        Extent: Rect(minX, minY, maxX - minX, maxY - minY),
+                        Extent: extentOf(bounds, painted),
                         Id: node.Id,
                         LayerDepth: layerDepth,
+                        ...overlay ? { ModalOpen: true as const } : {},
                         PixelsPerBlock: pixelsPerBlock,
                         Transform: PoseOf(node.Props.Transform as Types.Pose | undefined)
                     })
@@ -1186,6 +1384,17 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         TextDiagnostics: Object.freeze(diagnostics),
         Views: Object.freeze(views)
     });
+}
+
+/**
+ * Whether an item can participate in interaction. Moving pages and modal backgrounds still render.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+export function InputAvailable(item: Item): boolean
+{
+    return !item.Hidden && !item.Motion && !item.ModalBlocked;
 }
 
 /**
@@ -1209,7 +1418,7 @@ export function HitTest(layout: Result, viewId: number, point: Point): ReadonlyA
         layout.Items.filter(
             (item: Item) =>
                 item.ViewId === viewId &&
-                !item.Hidden &&
+                InputAvailable(item) &&
                 contains(item.Bounds) &&
                 (!item.Clip || contains(item.Clip)) &&
                 (!item.Text || item.Text.Lines.some((line: PreparedLine) =>
@@ -1224,7 +1433,7 @@ export function HitTest(layout: Result, viewId: number, point: Point): ReadonlyA
 }
 
 /**
- * Tests whether a complete text line fits the inherited ScrollView clip.
+ * Tests whether a complete text line fits its inherited viewport.
  * Native text has no scissor; omitted lines are also excluded from analytic targeting.
  *
  * @category Predicate
@@ -1240,6 +1449,32 @@ export function TextLineVisible(item: Item, line: PreparedLine): boolean
         (x >= clip.X && y >= clip.Y &&
             x + line.Width <= clip.X + clip.Width &&
             y + height <= clip.Y + clip.Height));
+}
+
+/**
+ * Selects the outgoing native representation before the midpoint and the incoming one from
+ * the midpoint onward. Settled items have no page-motion constraint.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+export function NativePhaseVisible(motion?: Motion): boolean
+{
+    return !motion || (motion.Progress < 0.5 ? motion.Phase === "outgoing" : motion.Phase === "incoming");
+}
+
+/**
+ * Whether an unclippable native model is eligible and fits entirely inside its viewport.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+export function NativeModelVisible(item: Item): boolean
+{
+    const { Bounds: bounds, Clip: clip } = item;
+    return !item.Hidden && NativePhaseVisible(item.Motion) && bounds.Width > 0 && bounds.Height > 0 &&
+        (!clip || bounds.X >= clip.X && bounds.Y >= clip.Y &&
+            bounds.X + bounds.Width <= clip.X + clip.Width && bounds.Y + bounds.Height <= clip.Y + clip.Height);
 }
 
 /**

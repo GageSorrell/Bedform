@@ -11,11 +11,13 @@
 
 import * as Layout from "./Layout.js";
 import type * as Surface from "./Internal/Surface.js";
+import type { Container, HostNode } from "./Internal/HostConfig.js";
 import { EngineReactConsole, InstallReactHost } from "./Internal/React/Host.js";
 import { Configuration as HostConfiguration, Snapshot } from "./Internal/HostConfig.js";
 import type { ReactHost, ReactHostSystem } from "./Internal/React/Host.js";
-import type { Container } from "./Internal/HostConfig.js";
 import { ManagedHost } from "./Internal/ManagedHost.js";
+import { Clock as ModalClock } from "./Internal/ModalDim.js";
+import { Clock as MotionClock } from "./Internal/PageMotion.js";
 import type { ReactNode } from "./React/index.js";
 import { Module as ReconcilerConstants } from "./Internal/React/Vendor/ReconcilerConstants.development.generated.js";
 import { Module as ReconcilerFactory } from "./Internal/React/Vendor/Reconciler.development.generated.js";
@@ -492,6 +494,8 @@ class Application
     private readonly Root: unknown;
     private readonly Resources: Scope = new Scope();
     private readonly Leases: Map<string, Lease> = new Map();
+    private readonly Motion: MotionClock = new MotionClock();
+    private readonly ModalDim: ModalClock = new ModalClock();
     private Frame: Surface.Frame = Object.freeze({
         Nodes: Object.freeze([]),
         Revision: 0
@@ -509,64 +513,7 @@ class Application
             {
                 if (this.Active)
                 {
-                    const nodes = Snapshot(this.Container);
-                    const revision = this.Frame.Revision + 1;
-                    let layout: Layout.Result;
-                    try
-                    {
-                        layout = Layout.Compute(nodes, revision);
-                    }
-                    catch (error)
-                    {
-                        const failure = error instanceof Error ? error : new Error(String(error));
-                        const id = error instanceof Layout.LayoutError ? error.NodeId : undefined;
-                        const find = (
-                            parent: Container | import("./Internal/HostConfig.js").HostNode,
-                            inherited?: (error: Error) => void
-                        ): ((error: Error) => void) | undefined =>
-                        {
-                            for (const child of parent.Children)
-                            {
-                                const guard = child.Failure ?? inherited;
-                                if (child.Handle.Id === id)
-                                {
-                                    return guard;
-                                }
-
-                                const nested = find(child, guard);
-                                if (nested)
-                                {
-                                    return nested;
-                                }
-                            }
-
-                            return undefined;
-                        };
-
-                        const guard = find(this.Container);
-                        if (guard)
-                        {
-                            guard(failure);
-                        }
-                        else
-                        {
-                            this.Faulted = true;
-                            this.Report("render", failure);
-                        }
-
-                        return;
-                    }
-
-                    this.Frame = Object.freeze({
-                        Layout: layout.Views.length ? layout : undefined,
-                        Nodes: nodes,
-                        Revision: revision
-                    });
-                    for (const diagnostic of layout.TextDiagnostics)
-                    {
-                        const component = `Widget View #${diagnostic.ViewId}, Text #${diagnostic.NodeId}`;
-                        this.Report("diagnostic", new Error(`${component}: ${diagnostic.Message}`));
-                    }
+                    this.Publish(Snapshot(this.Container), true);
                 }
             },
             Factory,
@@ -589,6 +536,82 @@ class Application
             null,
             null
         );
+    }
+
+    /**
+     * Publishes a coherent layout revision from a React commit or an animation tick.
+     *
+     * @category Running
+     * @since 1.0.0
+     */
+    private Publish(nodes: ReadonlyArray<Surface.Node>, reactCommit: boolean): void
+    {
+        const revision = this.Frame.Revision + 1;
+        let layout: Layout.Result;
+        try
+        {
+            layout = Layout.Compute(nodes, revision, this.Motion.Progress, this.ModalDim.Alpha);
+        }
+        catch (error)
+        {
+            const failure = error instanceof Error ? error : new Error(String(error));
+            const id = error instanceof Layout.LayoutError ? error.NodeId : undefined;
+            const find = (
+                parent: Container | HostNode,
+                inherited?: (error: Error) => void
+            ): ((error: Error) => void) | undefined =>
+            {
+                for (const child of parent.Children)
+                {
+                    const guard = child.Failure ?? inherited;
+                    if (child.Handle.Id === id)
+                    {
+                        return guard;
+                    }
+
+                    const nested = find(child, guard);
+                    if (nested)
+                    {
+                        return nested;
+                    }
+                }
+
+                return undefined;
+            };
+
+            const guard = find(this.Container);
+            if (guard)
+            {
+                guard(failure);
+            }
+            else
+            {
+                this.Faulted = true;
+                this.Report("render", failure);
+            }
+
+            return;
+        }
+
+        if (reactCommit)
+        {
+            this.Motion.Commit(nodes);
+            this.ModalDim.Commit(layout.Views);
+        }
+
+        this.Frame = Object.freeze({
+            Layout: layout.Views.length ? layout : undefined,
+            Nodes: nodes,
+            Revision: revision
+        });
+        if (reactCommit)
+        {
+            for (const diagnostic of layout.TextDiagnostics)
+            {
+                const component = `Widget View #${diagnostic.ViewId}, Text #${diagnostic.NodeId}`;
+                this.Report("diagnostic", new Error(`${component}: ${diagnostic.Message}`));
+            }
+        }
     }
 
     /**
@@ -696,6 +719,16 @@ class Application
         if (!this.Active)
         {
             return;
+        }
+
+        if (!this.Faulted)
+        {
+            const moving = this.Motion.Advance();
+            const dimming = this.ModalDim.Advance();
+            if (moving || dimming)
+            {
+                this.Publish(this.Frame.Nodes, false);
+            }
         }
 
         if (this.Faulted)
@@ -830,6 +863,11 @@ class Application
             this.Report("surface", error);
             this.Retire();
         }
+
+        if (this.Active)
+        {
+            this.Motion.Finish();
+        }
     }
 
     /**
@@ -895,6 +933,8 @@ class Application
 
             this.Runtime.Roots.delete(this);
             this.Container.Children.length = 0;
+            this.Motion.Commit([]);
+            this.ModalDim.Commit([]);
             this.Frame = Object.freeze({
                 Nodes: Object.freeze([]),
                 Revision: this.Frame.Revision + 1

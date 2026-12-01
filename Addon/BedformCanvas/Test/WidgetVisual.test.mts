@@ -11,9 +11,10 @@
 
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
-import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin }
+import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, SliderMode, SliderProperty, WidgetSkin }
     from "../Public/WidgetVisual.ts";
 import { GenerateWidgets, Sources } from "../Tool/WidgetArt.mts";
+import { Sample as SampleSlider, Motion as SliderTiming } from "../Public/SliderMotion.ts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { PNG } from "pngjs";
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
@@ -556,6 +557,99 @@ const SkinEntity = Asset(`entity/${SkinSlug}.entity.json`)["minecraft:client_ent
 const SkinModel = Asset(`models/entity/${SkinSlug}.geo.json`)["minecraft:geometry"][0];
 const SkinBones = Asset(`animations/${SkinSlug}.animation.json`).animations[
     `animation.bedform_canvas.${SkinSlug}`].bones;
+
+test("slider skin motion matches the particle curve and moves the fill with the thumb", () =>
+{
+    const driver = (mode: number, width: number) =>
+    {
+        const parser = new Molang();
+        const properties = { [EntityProperty.Ready]: 1,
+            [EntityProperty.Width]: width,
+            [SkinProperty.Normal]: WidgetSkin.SliderHandle.Index,
+            [SliderProperty.Mode]: mode,
+            [SliderProperty.Travel]: 1.5,
+            [SliderProperty.Target]: 0.2 };
+        let delta = 0;
+        parser.variableHandler = (key: string, _variables: object, args?: ReadonlyArray<unknown>): number =>
+        {
+            if (key === "query.property")
+            {
+                return properties[String(args?.[0]) as keyof typeof properties] ?? 0;
+            }
+
+            assert.equal(key, "query.delta_time");
+            return delta;
+        };
+
+        for (const expression of SkinEntity.scripts.initialize)
+        {
+            parser.parse(expression);
+        }
+
+        return (target: number, seconds: number) =>
+        {
+            delta = seconds;
+            properties[SliderProperty.Target] = target;
+            for (const expression of SkinEntity.scripts.pre_animation)
+            {
+                parser.parse(expression);
+            }
+
+            return { Fraction: Number(parser.parse("v.slider_fraction")),
+                Skin: Number(parser.parse("v.skin")),
+                Width: Number(parser.parse(String(SkinBones.size.scale[0]))) / 16,
+                X: Number(parser.parse(String(SkinBones.size.position[0]))) / 16 };
+        };
+    };
+
+    const thumb = driver(SliderMode.Thumb, 0.5);
+    const fill = driver(SliderMode.Fill, 2);
+    const near = (left: number, right: number) =>
+        assert.ok(Math.abs(left - right) < 1e-7, `${left} != ${right}`);
+    const pose = (target: number, delta: number, expected: number) =>
+    {
+        const handle = thumb(target, delta);
+        const progress = fill(target, delta);
+        near(handle.Fraction, expected);
+        near(progress.Fraction, expected);
+        near(handle.Width, 0.5);
+        near(handle.X, 1.5 * (expected - 1));
+        near(progress.Width, expected <= 0 ? 0 : expected >= 1 ? 2 : 0.25 + 1.5 * expected);
+        if (expected <= 0)
+        {
+            assert.equal(progress.Skin, HiddenSkin);
+        }
+        else
+        {
+            near(progress.X + progress.Width / 2, expected >= 1 ? 1 : 0.75 + handle.X);
+        }
+    };
+
+    pose(0.2, 0.016, 0.2);
+    pose(0.8, 0.016, 0.2);
+
+    const overrun = SliderTiming.Overhang * 0.5 / 1.5;
+    let elapsed = 0;
+    for (const age of [ 0.0375, 0.075, 0.15, 0.195, 0.25, 0.313, 0.35, 0.5 ])
+    {
+        pose(0.8, age - elapsed, SampleSlider(0.2, 0.8, age, overrun));
+        elapsed = age;
+    }
+
+    pose(0.4, 0.016, 0.8);
+
+    const turning = SampleSlider(0.8, 0.4, 0.15, overrun);
+    pose(0.4, 0.15, turning);
+    pose(1, 0.016, turning);
+    pose(1, 0.15, 1 + (1 - turning) * SliderTiming.Forward);
+    pose(1, 0.2, 1);
+    pose(0, 0.016, 1);
+    pose(0, 0.15, -overrun);
+    pose(0, 0.2, 0);
+    near(SampleSlider(0.2, 0.8, 0.15, overrun), 0.872);
+    near(SampleSlider(0.2, 0.8, 0.25, overrun), 0.776);
+    near(SampleSlider(0.4, 0.8, 0.15, overrun), 0.848);
+});
 
 /**
  * Evaluates the skin actor's frame scripts and bone scales for synced properties.

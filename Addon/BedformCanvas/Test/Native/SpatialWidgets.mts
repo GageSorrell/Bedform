@@ -23,7 +23,8 @@ import * as Text from "../../../../Package/Bedform/Source/Spatial/Text.js";
 import { BlockTypes, Direction, GameMode, HudElement, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
 import type { Dimension, DimensionLocation, Entity } from "@minecraft/server";
 import { DynamicProperty, FixtureItem, Marker, TickingArea } from "./Keys.mjs";
-import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin, WidgetVisualEntity }
+import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, SliderMode, SliderProperty, WidgetSkin,
+    WidgetVisualEntity }
     from "../../Public/WidgetVisual.js";
 import { EntityProperty as HolderProperty, InventoryAsset } from
     "../../../../Package/Bedform/Source/Spatial/Internal/InventoryAssets.js";
@@ -336,6 +337,8 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
                 [ SkinProperty.Hover, WidgetSkin.SliderThumbHover.Index ],
                 [ SkinProperty.Pressed, WidgetSkin.ButtonLightPressed.Index ],
                 [ SkinProperty.Disabled, WidgetSkin.ButtonDisabled.Index ],
+                [ SliderProperty.Mode, checked ? SliderMode.Thumb : SliderMode.Fill ],
+                [ SliderProperty.Target, Number(checked) ], [ SliderProperty.Travel, checked ? 0 : 1.5 ],
                 [ FocusProperty.OffsetX, -1.25 ], [ FocusProperty.OffsetY, 0.5 ], [ FocusProperty.Width, 2 ],
                 [ FocusProperty.Height, 0.5 ], [ FocusProperty.Reach, 64 ], [ FocusProperty.Depth, 0.004 ],
                 [ FocusProperty.Local, checked ] ] as const;

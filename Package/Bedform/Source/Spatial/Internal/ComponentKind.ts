@@ -29,6 +29,10 @@ export const Kind = Object.freeze({
     InputScope: "bedform:InputScope",
     ItemStack: "bedform:ItemStack",
     Mob: "bedform:Mob",
+    ModalBody: "bedform:ModalBody",
+    ModalFrame: "bedform:ModalFrame",
+    NavigationOutlet: "bedform:NavigationOutlet",
+    NavigationPage: "bedform:NavigationPage",
     Panel: "bedform:Panel",
     Row: "bedform:Row",
     ScrollView: "bedform:ScrollView",
@@ -56,4 +60,5 @@ export const Kind = Object.freeze({
 export const InternalProp = Object.freeze({ Failure: "__bedform_failure",
     Keep: "__bedform_keep",
     MaxLines: "__bedform_max_lines",
+    PageMotion: "__bedform_page_motion",
     TextColor: "__bedform_text_color" } as const);

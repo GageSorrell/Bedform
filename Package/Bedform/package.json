@@ -55,6 +55,10 @@
       "types": "./Distribution/Spatial/Intent.d.ts",
       "import": "./Distribution/Spatial/Intent.js"
     },
+    "./Spatial/Navigation": {
+      "types": "./Distribution/Spatial/Navigation.d.ts",
+      "import": "./Distribution/Spatial/Navigation.js"
+    },
     "./Canvas/Image": {
       "types": "./Distribution/Canvas/Image.d.ts",
       "import": "./Distribution/Canvas/Image.js"
@@ -300,6 +304,10 @@
     "./Spatial/Components": {
       "types": "./Distribution/Spatial/Components.d.ts",
       "import": "./Distribution/Spatial/Components.js"
+    },
+    "./Spatial/Form": {
+      "types": "./Distribution/Spatial/Form.d.ts",
+      "import": "./Distribution/Spatial/Form.js"
     },
     "./Spatial/Layout": {
       "types": "./Distribution/Spatial/Layout.d.ts",

@@ -224,6 +224,8 @@ const Runtime = Renderer.Start({
             OnError: (error: unknown): void => Report("surface", error),
             Pressed: (source: Pointer.Source, id: number): ReadonlyArray<string> =>
                 Router.Pressed(source, id),
+            RetireMovingVisuals: (root: number, layout: Layout.Result): void =>
+                Visuals?.RetireMoving(root, layout),
             Source: (rootId: number): Pointer.Source | undefined => Sources.get(rootId),
             Tick: (): number => system.currentTick,
             Tracker: (): Pointer.Tracker => Tracker
@@ -233,7 +235,13 @@ const Runtime = Renderer.Start({
             CreateItem: (id: string): ItemStack => new ItemStack(id),
             CreateVariables: Variables,
             DepthWrite: (): boolean => Depth.Write,
-            Dimension: (id: string): Dimension => world.getDimension(id)
+            Dimension: (id: string): Dimension => world.getDimension(id),
+            MobModels: { "minecraft:chicken": { Actor: ChickenPreview,
+                HalfDepth: 0.5,
+                Height: 15 / 16,
+                ScaleProperty: EntityProperty.MobScale,
+                VisibleProperty: EntityProperty.MobVisible,
+                Width: 0.5 } }
         }),
         Text.CreateSurface({
             AddText: (text: Text.Primitive, dimension: unknown): void =>

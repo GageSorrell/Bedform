@@ -445,6 +445,44 @@ test("editors close when their field is disabled, their player leaves or the rou
     run.Tracker.Dispose();
 });
 
+test("moving a text field suspends drafts and closes its modal editor", async () =>
+{
+    const spy = Spy();
+    const recording = RecordingEditor();
+    const input = N(Kind.Input, { Width: 100,
+        Height: 20,
+        Value: "hi",
+        ...spy.Props });
+    const page = N(Kind.NavigationPage, {}, [ input ]);
+    const source = new Source([ V([ N(Kind.NavigationOutlet, {}, [ page ]) ]) ], [ "p" ]);
+    const run = Setup(source, { TextEditor: recording.Editor });
+    try
+    {
+        const player = run.Join("p", source.At(input));
+        assert.equal(run.Router.Activate(player), true);
+        (page as { Props: Record<string, unknown> }).Props = {
+            [InternalProp.PageMotion]: { Phase: "incoming",
+                Timing: { Duration: 5,
+                    Offset: 0 } }
+        };
+        source.Recompute();
+        recording.Opened[0]!.OnInput("late");
+        assert.deepEqual(spy.Names(), [ "activate", "focus" ]);
+        run.Step();
+        await Flush();
+        assert.equal(recording.Opened[0]!.Closed, true);
+        assert.equal(run.Router.Editing("p"), undefined);
+        assert.equal(run.Router.Activate(player), false);
+        assert.deepEqual(spy.Names(), [ "activate", "focus", "blur" ]);
+        assert.equal(spy.Calls.at(-1)!.Value, "removed");
+        assert.deepEqual(run.Errors, []);
+    }
+    finally
+    {
+        run.Dispose();
+    }
+});
+
 test("text fields without a configured editor report one error and still activate", () =>
 {
     const spy = Spy();

@@ -1410,6 +1410,146 @@ export const WidgetImages = Object.freeze({
             "FrameTicks": 1
         }
     },
+    "SliderRail": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 2,
+            "base_size": [
+                5,
+                5
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_rail",
+            "Particle": "bedform_canvas:widget_slider_rail",
+            "Width": 5,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderRailHover": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 2,
+            "base_size": [
+                5,
+                5
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_rail_hover",
+            "Particle": "bedform_canvas:widget_slider_rail_hover",
+            "Width": 5,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderFill": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 2,
+            "base_size": [
+                5,
+                5
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_fill",
+            "Particle": "bedform_canvas:widget_slider_fill",
+            "Width": 5,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderFillHover": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 2,
+            "base_size": [
+                5,
+                5
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_fill_hover",
+            "Particle": "bedform_canvas:widget_slider_fill_hover",
+            "Width": 5,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderHandle": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 3,
+            "base_size": [
+                7,
+                7
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_handle",
+            "Particle": "bedform_canvas:widget_slider_handle",
+            "Width": 7,
+            "Height": 7,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderHandleHover": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 3,
+            "base_size": [
+                7,
+                7
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_handle_hover",
+            "Particle": "bedform_canvas:widget_slider_handle_hover",
+            "Width": 7,
+            "Height": 7,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SliderMark": {
+        "Source": "Original Bedrock-style slider artwork based on the supplied screenshots",
+        "Metadata": {
+            "nineslice_size": 0,
+            "base_size": [
+                1,
+                1
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_slider_mark",
+            "Particle": "bedform_canvas:widget_slider_mark",
+            "Width": 1,
+            "Height": 1,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
     "PanelLight": {
         "Source": "Original theme fill; frame geometry belongs to Bedform-9rdk.9",
         "Metadata": null,

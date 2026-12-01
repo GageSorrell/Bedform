@@ -75,6 +75,30 @@ export const SkinProperty = Object.freeze({
 } as const);
 
 /**
+ * Client-synced motion inputs for a slider skin. Travel is the thumb's full travel in blocks.
+ *
+ * @category Constant
+ * @since 1.0.24
+ */
+export const SliderProperty = Object.freeze({
+    Mode: "bedform_canvas:widget_slider_mode",
+    Target: "bedform_canvas:widget_slider_target",
+    Travel: "bedform_canvas:widget_slider_travel"
+} as const);
+
+/**
+ * Selects the animated slider part. The default mode leaves ordinary skin actors static.
+ *
+ * @category Constant
+ * @since 1.0.24
+ */
+export const SliderMode = Object.freeze({
+    Fill: 2,
+    Static: 0,
+    Thumb: 1
+} as const);
+
+/**
  * Widget art preloaded by the skin actor, keyed by its Widget.generated name. Index selects the
  * texture, and Border gives the nine-slice border in source texels along X and along Y. A zero
  * border stretches the whole image, as a picture does.
@@ -123,10 +147,24 @@ export const WidgetSkin = Object.freeze({
         Index: 18 }),
     ScrollThumbHover: Object.freeze({ Border: Object.freeze([ 1, 2 ] as const),
         Index: 12 }),
+    SliderFill: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 30 }),
+    SliderFillHover: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 31 }),
+    SliderHandle: Object.freeze({ Border: Object.freeze([ 3, 3 ] as const),
+        Index: 32 }),
+    SliderHandleHover: Object.freeze({ Border: Object.freeze([ 3, 3 ] as const),
+        Index: 33 }),
+    SliderMark: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+        Index: 34 }),
     SliderProgress: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
         Index: 6 }),
     SliderProgressHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
         Index: 7 }),
+    SliderRail: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 28 }),
+    SliderRailHover: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
+        Index: 29 }),
     SliderThumb: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
         Index: 8 }),
     SliderThumbHover: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),

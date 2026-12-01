@@ -501,6 +501,11 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         const minimum = NumberOf(props.Min ?? 0, "Min", -Infinity);
         const maximum = NumberOf(props.Max ?? 1, "Max", -Infinity);
         NumberOf(props.Value, "Value", -Infinity);
+        if (props.Step !== undefined)
+        {
+            NumberOf(props.Step, "Step", Number.MIN_VALUE);
+        }
+
         if (minimum >= maximum)
         {
             throw new Error("Slider requires Min < Max.");
@@ -655,6 +660,8 @@ export function ChildContext(parent: Context, type: string): Context
     const visual = ancestors.filter(
         (kind: string) =>
             kind !== Kind.InputScope &&
+            kind !== Kind.NavigationOutlet &&
+            kind !== Kind.NavigationPage &&
             kind !== Kind.Title &&
             kind !== Kind.Content &&
             kind !== Kind.Heading
@@ -672,6 +679,11 @@ export function ChildContext(parent: Context, type: string): Context
 
     if (known)
     {
+        if (type === Kind.NavigationPage && ancestors.at(-1) !== Kind.NavigationOutlet)
+        {
+            throw new Error("Navigation pages require a Navigation.Outlet.");
+        }
+
         if (type === Kind.View && visual.length)
         {
             throw new Error("View cannot be nested in a visual host.");

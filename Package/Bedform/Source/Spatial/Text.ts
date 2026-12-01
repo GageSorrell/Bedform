@@ -14,6 +14,7 @@ import type * as Surface from "./Internal/Surface.js";
 import { DefaultTint, Tint } from "../Canvas/Surface.js";
 import { Canvas } from "./Internal/TextMetrics.generated.js";
 import type { Rgba } from "../Canvas/Color.js";
+import { Kind } from "./Internal/ComponentKind.js";
 import { TextFont } from "./ComponentTypes.js";
 import type { Vector } from "./ComponentTypes.js";
 import type { Viewer } from "./Renderer.js";
@@ -134,10 +135,31 @@ interface Entry {
     readonly Primitive: Primitive;
     readonly Release: () => void;
     Value: string;
+    Location: Location;
     Resend: number;
     Signature: string;
     Color: Rgba;
     ResolveColor?: () => Rgba;
+}
+
+/**
+ * The renderer's measured line type.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+type Line = Layout.TextLayout["Lines"][number];
+
+/**
+ * A line eligible for this frame and its resolved opacity.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface LinePlacement {
+    readonly Item: Layout.Item;
+    readonly Line: Line;
+    readonly Opacity: number;
 }
 
 /**
@@ -178,8 +200,8 @@ function Rotation(view: Layout.View): Vector
 
 /**
  * Creates an inert text-only surface factory, composable with other visual backends. Each outer Text
- * emits one private primitive per fully visible visual line. Partial ScrollView lines are omitted:
- * TextPrimitive has no native scissor. Each line uses the committed layout's font and byte encoding.
+ * emits one private primitive per fully visible visual line. Partial viewport lines are omitted.
+ * Lines with compatible ink fade. Baked or formatted ink and native stack labels switch at midpoint.
  *
  * @category Factory
  * @since 1.0.0
@@ -236,31 +258,56 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                         return;
                     }
 
-                    const keep = new Set<string>();
+                    const views = new Map(layout.Views.map((view: Layout.View) => [ view.Id, view ] as const));
+                    const items = new Map(layout.Items.map((item: Layout.Item) => [ item.Id, item ] as const));
+                    const visible = new Map<string, LinePlacement>();
                     for (const item of layout.Items)
                     {
-                        if (!active || item.Hidden || !item.Text)
+                        if (!item.Text || item.Hidden)
                         {
                             continue;
                         }
 
-                        const view = layout.Views.find(
-                            (candidate: Layout.View) => candidate.Id === item.ViewId)!;
+                        const stack = item.Type === Kind.StackCount ? items.get(item.ParentId!) : undefined;
+                        if (stack && !Layout.NativeModelVisible(stack))
+                        {
+                            continue;
+                        }
+
+                        item.Text.Lines.forEach((line: Line, index: number): void =>
+                        {
+                            const compatible = !stack && line.Font !== TextFont.Ten &&
+                                !/§[^r]|[\uE000-\uF8FF]/iu.test(line.Encoded);
+                            const opacity = compatible ? item.Motion?.Opacity ?? 1
+                                : Number(Layout.NativePhaseVisible(item.Motion));
+                            if (opacity > 0 && Layout.TextLineVisible(item, line))
+                            {
+                                visible.set(`${item.Id}:${index}`, { Item: item, Line: line, Opacity: opacity });
+                            }
+                        });
+                    }
+
+                    for (const [ key, entry ] of entries)
+                    {
+                        if (!visible.has(key))
+                        {
+                            entry.Release();
+                            entries.delete(key);
+                        }
+                    }
+
+                    for (const [ key, { Item: item, Line: line, Opacity: opacity } ] of visible)
+                    {
+                        if (!active)
+                        {
+                            return;
+                        }
+
+                        const view = views.get(item.ViewId)!;
                         const dimension = configuration.Dimension(view.Dimension);
                         const rotation = Rotation(view);
-                        item.Text.Lines.forEach((
-                            line: Layout.TextLayout["Lines"][number], index: number
-                        ): void =>
-                        {
-                            const x = item.Content.X + line.X;
-                            const y = item.Content.Y + line.Y;
-                            if (!active || !Layout.TextLineVisible(item, line))
-                            {
-                                return;
-                            }
-
-                            const key = `${item.Id}:${index}`;
-                            keep.add(key);
+                        const x = item.Content.X + line.X;
+                        const y = item.Content.Y + line.Y;
                             // The client starts the line at the negative of the rounded-down half-width.
                             const anchor = Math.floor(line.PaddedWidth / 2) - line.PrefixWidth;
                             const location = { ...Layout.Project(view,
@@ -269,12 +316,15 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                             dimension };
                             const color = line.Font === TextFont.Ten
                                 ? DefaultTint : Tint(item.Props.Color as Parameters<typeof Tint>[0]);
-                            const resolveColor = configuration.ResolveColor && line.Font !== TextFont.Ten
-                                ? (): Rgba => configuration.ResolveColor?.(item, layout, context) ?? color
-                                : undefined;
+                            const resolveColor = (): Rgba =>
+                            {
+                                const tint = (line.Font !== TextFont.Ten
+                                    ? configuration.ResolveColor?.(item, layout, context)
+                                    : undefined) ?? color;
+                                return opacity === 1 ? tint : { ...tint, alpha: tint.alpha * opacity };
+                            };
                             const signature = JSON.stringify([
-                                view.Dimension, location.x, location.y, location.z,
-                                rotation, color, view.PixelsPerBlock ]);
+                                view.Dimension, rotation, view.PixelsPerBlock ]);
                             let entry = entries.get(key);
                             if (entry && entry.Signature !== signature)
                             {
@@ -303,8 +353,9 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                                     throw error;
                                 }
 
-                                const initialColor = resolveColor?.() ?? color;
+                                const initialColor = resolveColor();
                                 entry = { Color: initialColor,
+                                    Location: location,
                                     Primitive: primitive,
                                     Release: release,
                                     Resend: (context.System.currentTick ?? tick) + 5,
@@ -328,24 +379,25 @@ export function CreateSurface(configuration: Configuration): Surface.Factory
                                     configuration.AddText(primitive, dimension);
                                 }
                             }
-                            else if (entry.Value !== line.Encoded)
+                            else
                             {
-                                entry.Primitive.setText(line.Encoded);
-                                entry.Value = line.Encoded;
-                                entry.Resend = Infinity;
+                                const previous = entry.Location;
+                                if (previous.x !== location.x || previous.y !== location.y || previous.z !== location.z)
+                                {
+                                    entry.Primitive.setLocation(location);
+                                    entry.Location = location;
+                                    entry.Resend = (context.System.currentTick ?? tick) + 5;
+                                }
+
+                                if (entry.Value !== line.Encoded)
+                                {
+                                    entry.Primitive.setText(line.Encoded);
+                                    entry.Value = line.Encoded;
+                                    entry.Resend = Infinity;
+                                }
                             }
 
                             entry.ResolveColor = resolveColor;
-                        });
-                    }
-
-                    for (const [ key, entry ] of entries)
-                    {
-                        if (!keep.has(key))
-                        {
-                            entry.Release();
-                            entries.delete(key);
-                        }
                     }
                 },
                 Dispose: dispose,
