@@ -27,6 +27,7 @@ function Property(key: string): string
 }
 
 const Styles = [ "normal", "hover", "pressed", "disabled" ] as const;
+const ButtonFacePixels = 16;
 const Skin = (hover: string): string => `${Property(EntityProperty.Disabled)} ? 3 : ` +
     `(${Property(EntityProperty.Pressed)} ? 2 : (${hover} ? 1 : 0))`;
 // Reconstruct the eye relative to the actor, then intersect its sightline with the un-offset
@@ -148,22 +149,26 @@ function Thumb(style: typeof Styles[number]): PNG
 }
 
 /**
- * Normalizes the captured button skins to the common face UV using nearest-neighbor sampling.
+ * Packs the captured Button skins in style order using nearest-neighbor sampling.
  *
  * @category Transforming
- * @since 1.0.3
+ * @since 1.0.8
  */
-function ButtonSkin(input: PNG): PNG
+function ButtonAtlas(skins: ReadonlyArray<PNG>): PNG
 {
-    const image = new PNG({ width: 16,
-        height: 16 });
-    for (let y = 0; y < 16; y++)
+    const image = new PNG({ width: ButtonFacePixels * skins.length,
+        height: ButtonFacePixels });
+    for (const [ index, input ] of skins.entries())
     {
-        for (let x = 0; x < 16; x++)
+        for (let y = 0; y < ButtonFacePixels; y++)
         {
-            const offset = (Math.floor(y * input.height / 16) * input.width +
-                Math.floor(x * input.width / 16)) * 4;
-            input.data.copy(image.data, (y * 16 + x) * 4, offset, offset + 4);
+            for (let x = 0; x < ButtonFacePixels; x++)
+            {
+                const source = (Math.floor(y * input.height / ButtonFacePixels) * input.width +
+                    Math.floor(x * input.width / ButtonFacePixels)) * 4;
+                const target = (y * image.width + index * ButtonFacePixels + x) * 4;
+                input.data.copy(image.data, target, source, source + 4);
+            }
         }
     }
 
@@ -264,12 +269,15 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
             outputs.set(`${resource}/${texture}.tga`, Emissive(image));
         };
 
-        Styles.forEach((style: typeof Styles[number], index: number) =>
-            addTexture(style, toggle ? Thumb(style) : ButtonSkin(art.get(skins[index])!)));
         const tracks = Array.from({ length: TrackSteps + 1 }, (_: unknown, index: number) => `track${index}`);
         if (toggle)
         {
+            Styles.forEach((style: typeof Styles[number]) => addTexture(style, Thumb(style)));
             tracks.forEach((name: string, index: number) => addTexture(name, Track(index)));
+        }
+        else
+        {
+            addTexture("default", ButtonAtlas(skins.map((skin: string) => art.get(skin)!)));
         }
 
         write(`${behavior}/entities/${slug}.json`, { format_version: "1.26.50",
@@ -311,14 +319,16 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
                     ...toggle ? { initialize: [ "v.initialized = 0; v.to = 0; v.from = 0; v.track_from = 0;",
                         "v.thumb = 0; v.track = 0; v.elapsed = 0;" ],
                     pre_animation: Motion } : {
-                        pre_animation: [ `${Property(FocusProperty.Local)} ? { ${Focus.join(" ")} };` ]
+                        pre_animation: [ `${Property(FocusProperty.Local)} ? { ${Focus.join(" ")} };`,
+                            `v.button_style = ${Skin(`(${Property(FocusProperty.Local)} ? v.camera_focus : ` +
+                                `${Property(EntityProperty.Hovered)})`)};` ]
                     } },
                 render_controllers: [ { [controller]: enabled },
                     ...toggle ? [ { [controller + "_thumb"]: enabled } ] : [] ] } } });
         write(`${resource}/models/entity/${slug}.geo.json`, { format_version: "1.19.30",
             "minecraft:geometry": [ { description: { identifier: geometry,
-                texture_width: toggle ? 32 : 16,
-                texture_height: toggle ? 32 : 16,
+                texture_width: toggle ? 32 : ButtonFacePixels * Styles.length,
+                texture_height: toggle ? 32 : ButtonFacePixels,
                 visible_bounds_width: 8,
                 visible_bounds_height: 8,
                 visible_bounds_offset: [ 0, 0, 0 ] },
@@ -332,20 +342,24 @@ export function VisualAssets(outputs: Map<string, Uint8Array>, art: ReadonlyMap<
                 parent: "size",
                 pivot,
                 cubes: [ Quad([ -7.5, -8, ThumbDepth ], [ 15, 16, 0 ], [ 0, 16 ], [ 15, 16 ]) ] } ]
-                : [ { name: "face",
+                : Styles.map((style: typeof Styles[number], index: number) => ({ name: style,
                     parent: "size",
                     pivot,
-                    cubes: [ Quad([ -8, -8, 0 ], [ 16, 16, 0 ], [ 0, 0 ], [ 16, 16 ]) ] } ] ] } ] });
+                    cubes: [ Quad([ -8, -8, 0 ], [ 16, 16, 0 ], [ index * ButtonFacePixels, 0 ],
+                        [ ButtonFacePixels, ButtonFacePixels ]) ] })) ] } ] });
         write(`${resource}/animations/${slug}.animation.json`, { format_version: "1.8.0",
             animations: { [animation]: { loop: true,
                 bones: { size: {
                     scale: [ Property(EntityProperty.Width), Property(EntityProperty.Height), 1 ] },
-                ...toggle ? { thumb: { position: [ "7.5 - 15 * v.thumb", 0, 0 ] } } : {} } } } });
+                ...toggle ? { thumb: { position: [ "7.5 - 15 * v.thumb", 0, 0 ] } }
+                    : Object.fromEntries(Styles.map((style: typeof Styles[number], index: number) =>
+                        [ style, { scale: `v.button_style == ${index} ? 1 : 0` } ])) } } } });
         write(`${resource}/render_controllers/${slug}.json`, { format_version: "1.8.0",
             render_controllers: { [controller]: toggle
                 ? Pass(tracks, `math.floor(v.track * ${TrackSteps} + 0.5)`, "thumb")
-                : Pass(Styles, Skin(`(${Property(FocusProperty.Local)} ? v.camera_focus : ` +
-                    `${Property(EntityProperty.Hovered)})`)),
+                : { geometry: "Geometry.default",
+                    materials: [ { "*": "Material.default" } ],
+                    textures: [ "Texture.default" ] },
             ...toggle ? { [controller + "_thumb"]: Pass(Styles, Skin(Property(EntityProperty.Hovered)),
                 "track") } : {} } });
     }

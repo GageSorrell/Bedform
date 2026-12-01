@@ -33,12 +33,13 @@ control and the default particle renderer.
 The resource pack reconstructs the camera offset from the actor using
 distance and bearing, then intersects the camera's center ray with the same
 north-facing plane as the server Pointer. It uses the committed button
-rectangle with half-open edges and the server's Use reach. Rendering changes
-skin immediately on the first frame inside or outside those bounds. Each
-client derives its own hover from its own camera queries. The trial makes no
-gameplay decision from that value. The simulated checks assume normal Bedrock
-world pitch and yaw signs. Those signs and sampling cadence need comparison
-against the client.
+rectangle with half-open edges and the server's Use reach. The Button uses one
+fixed texture atlas. A looping resource-pack animation scales the selected
+skin bone to full size and collapses the other three. Each client derives its
+own hover from its own camera queries. The trial makes no gameplay decision
+from that value. The simulated checks assume normal Bedrock world pitch and
+yaw signs. Verify those signs and whether the bone-driven skin changes before
+the next server sample on the client.
 [Camera rotation](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_camera_rotation)
 · [Bearing](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_rotation_to_camera)
 · [Distance](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions/query_distance_from_camera)

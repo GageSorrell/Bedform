@@ -1,5 +1,5 @@
 /**
- * Evaluates generated Canvas widget motion and texture selectors at client frame intervals.
+ * Evaluates generated Canvas widget motion and skin selection at client frame intervals.
  *
  * @module bedform-canvas/Test/WidgetVisual.test
  *
@@ -124,34 +124,82 @@ test("the generated Toggle advances per frame and reverses from the current pose
     }
 });
 
-test("render passes select distinct normal, hovered, pressed and disabled skins", () =>
+test("the Toggle thumb render pass selects distinct normal, hovered, pressed and disabled skins", () =>
 {
-    const driver = FrameDriver();
-    const { Parser, Properties } = driver;
-    for (const [ slug, pass ] of [ [ "widget_visual_button", "widget_visual_button" ],
-        [ "widget_visual_toggle", "widget_visual_toggle_thumb" ] ])
+    const { Parser, Properties } = FrameDriver();
+    const controller = Asset("render_controllers/widget_visual_toggle.json").render_controllers[
+        "controller.render.bedform_canvas.widget_visual_toggle_thumb"];
+    const expression = controller.textures[0].match(/\[(.*)\]/u)[1];
+    for (const [ index, field ] of [ undefined, EntityProperty.Hovered, EntityProperty.Pressed,
+        EntityProperty.Disabled ].entries())
     {
-        const controller = Asset(`render_controllers/${slug}.json`).render_controllers[
-            `controller.render.bedform_canvas.${pass}`];
-        const expression = controller.textures[0].match(/\[(.*)\]/u)[1];
-        for (const [ index, field ] of [ undefined, EntityProperty.Hovered, EntityProperty.Pressed,
-            EntityProperty.Disabled ].entries())
+        if (field)
         {
-            if (field)
-            {
-                Properties.set(field, 1);
-            }
-
-            assert.equal(Parser.parse(expression), index);
+            Properties.set(field, 1);
         }
 
-        Properties.clear();
-        const names = controller.arrays.textures["Array.skins"] as Array<string>;
-        const textures = Asset(`entity/${slug}.entity.json`)["minecraft:client_entity"].description.textures;
-        const skins = names.map((name: string) =>
-            Buffer.from(Assets.get(Resource + textures[name.split(".")[1]] + ".tga")!).toString("hex"));
-        assert.equal(new Set(skins).size, 4);
+        assert.equal(Parser.parse(expression), index);
     }
+
+    const names = controller.arrays.textures["Array.skins"] as Array<string>;
+    const entity = Asset("entity/widget_visual_toggle.entity.json")["minecraft:client_entity"];
+    const textures = entity.description.textures;
+    const skins = names.map((name: string) =>
+        Buffer.from(Assets.get(Resource + textures[name.split(".")[1]] + ".tga")!).toString("hex"));
+    assert.equal(new Set(skins).size, 4);
+});
+
+const ButtonStyles = [ "normal", "hover", "pressed", "disabled" ] as const;
+const ButtonEntity = Asset("entity/widget_visual_button.entity.json")["minecraft:client_entity"].description;
+const ButtonBones = Asset("animations/widget_visual_button.animation.json").animations[
+    "animation.bedform_canvas.widget_visual_button"].bones;
+
+test("one Button bone shows at a time with fixed atlas UVs and authoritative style precedence", () =>
+{
+    const { Parser, Properties } = FrameDriver();
+    const controller = Asset("render_controllers/widget_visual_button.json").render_controllers[
+        "controller.render.bedform_canvas.widget_visual_button"];
+    assert.deepEqual(controller.textures, [ "Texture.default" ]);
+    assert.deepEqual(Object.keys(ButtonEntity.textures), [ "default" ]);
+    const model = Asset("models/entity/widget_visual_button.geo.json")["minecraft:geometry"][0];
+    assert.equal(model.description.texture_width, 64);
+    assert.equal(model.description.texture_height, 16);
+    const atlas = Buffer.from(Assets.get(`${Resource}${ButtonEntity.textures.default}.tga`)!);
+    assert.equal(atlas.readUInt16LE(12), 64);
+    assert.equal(atlas.readUInt16LE(14), 16);
+    const atlasSkins = new Set<string>();
+    for (const [ index, field ] of [ undefined, EntityProperty.Hovered, EntityProperty.Pressed,
+        EntityProperty.Disabled ].entries())
+    {
+        if (field)
+        {
+            Properties.set(field, 1);
+        }
+
+        for (const expression of ButtonEntity.scripts.pre_animation)
+        {
+            Parser.parse(expression);
+        }
+
+        for (const [ bone, style ] of ButtonStyles.entries())
+        {
+            assert.equal(Parser.parse(ButtonBones[style].scale), Number(bone === index));
+        }
+
+        const face = model.bones[index + 1];
+        assert.equal(face.name, ButtonStyles[index]);
+        assert.equal(face.parent, "size");
+        assert.deepEqual(face.cubes[0].uv.north, { uv: [ index * 16, 0 ],
+            uv_size: [ 16, 16 ] });
+        const rows = Array.from({ length: 16 }, (_: unknown, row: number) =>
+        {
+            const offset = 18 + (row * 64 + index * 16) * 4;
+            return atlas.subarray(offset, offset + 16 * 4);
+        });
+        atlasSkins.add(Buffer.concat(rows).toString("hex"));
+    }
+
+    assert.equal(atlasSkins.size, ButtonStyles.length);
 });
 
 test("idle Toggle textures retain a one-pixel inset edge on the face and track", () =>
@@ -224,11 +272,6 @@ function Angles({ x, y, z }: Vector): readonly [ number, number ]
 function CameraStyle(): (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local?: boolean) => number
 {
     const parser = new Molang();
-    const entity = Asset("entity/widget_visual_button.entity.json")["minecraft:client_entity"];
-    const scripts = entity.description.scripts;
-    const controller = Asset("render_controllers/widget_visual_button.json").render_controllers[
-        "controller.render.bedform_canvas.widget_visual_button"];
-    const selector: string = controller.textures[0].match(/\[(.*)\]/u)[1];
     return (view: Layout.View, item: Layout.Item, ray: Pointer.Ray, local: boolean = true): number =>
     {
         const depth = item.Depth + 0.002;
@@ -263,12 +306,15 @@ function CameraStyle(): (view: Layout.View, item: Layout.Item, ray: Pointer.Ray,
             }
         };
 
-        for (const expression of scripts.pre_animation)
+        for (const expression of ButtonEntity.scripts.pre_animation)
         {
             parser.parse(expression);
         }
 
-        return parser.parse(selector);
+        const scales = ButtonStyles.map((style: typeof ButtonStyles[number]) =>
+            parser.parse(ButtonBones[style].scale));
+        assert.equal(scales.filter((scale: number) => scale === 1).length, 1);
+        return scales.indexOf(1);
     };
 }
 

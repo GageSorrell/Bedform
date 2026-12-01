@@ -21,9 +21,10 @@ qualification is covered by Bedform-yur.8.
 
 ## Model and motion
 
-Canvas preloads the four styling textures. The render controllers prioritize
-disabled, then accepted press, then sampled hover, then normal. The synced
-width and height scale a north-facing model at the committed layout position.
+Canvas preloads the four styles. A Button animation scales the selected skin
+bone on a fixed atlas, and the Toggle uses render-controller texture selection.
+Both prioritize disabled, then accepted press, then hover, then normal. The
+synced width and height scale a north-facing model at the committed layout position.
 The model uses `entity_emissive_alpha` with the same emissive mask as the
 demo's panel plates. Toggle track and thumb occupy separate bones with
 separate texture selectors. The script publishes authoritative changes to
@@ -51,7 +52,7 @@ particle artwork.
 
 The generated MoLang evaluated at 60 and 144 fps in the host tests. Those
 tests checked initial pose, reversal from the displayed position, both
-rebounds, and all four texture selectors. The isolated BedformCanvas fixture
+rebounds, and all four skin states. The isolated BedformCanvas fixture
 on BDS 1.26.63.1 build 53340801 verified that both actor types spawn, accept
 state, stay fixed, and can be removed. A saved Toggle retained its checked
 state and dimensions after a BDS restart. The native ray continued to reach the

@@ -4,7 +4,7 @@
     {
       "description": {
         "identifier": "geometry.bedform_canvas.widget_visual_button",
-        "texture_width": 16,
+        "texture_width": 64,
         "texture_height": 16,
         "visible_bounds_width": 8,
         "visible_bounds_height": 8,
@@ -24,7 +24,7 @@
           ]
         },
         {
-          "name": "face",
+          "name": "normal",
           "parent": "size",
           "pivot": [
             0,
@@ -47,6 +47,111 @@
                 "north": {
                   "uv": [
                     0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "hover",
+          "parent": "size",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                0
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    16,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "pressed",
+          "parent": "size",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                0
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    32,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "disabled",
+          "parent": "size",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                0
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    48,
                     0
                   ],
                   "uv_size": [
