@@ -623,7 +623,7 @@ test("the cursor lies in the hit surface and extrudes out of it toward the viewe
     }
 });
 
-test("the cursor stays at its last hit during removal and the beam fades faster", () =>
+test("the cursor stays at its last hit while the decoration and cursor fade out in order", () =>
 {
     const scene: Scene = { Camera: [ 0, 1.6, -1 ],
         Pitch: 0,
@@ -636,10 +636,11 @@ test("the cursor stays at its last hit during removal and the beam fades faster"
         Line: false,
         Pitch: 10,
         Ring: false,
-        Time: Raycasting.BeamFade,
+        Time: Beam.FadeSeconds * 1.5,
         Yaw: 20 };
     const faded = Pose(away, v);
     assert.equal(v.beam_opacity, 0);
+    assert.equal(v.decoration_alpha, 0);
     assert.equal(v.cursor_alpha, 0.5);
     Near(faded.CursorCenter, CursorCenter, "fading cursor remains at its last hit");
     Pose(away, v);
@@ -652,7 +653,7 @@ test("the cursor stays at its last hit during removal and the beam fades faster"
     assert.equal(far.beam_opacity, 1);
 });
 
-test("the beam and cursor fade smoothly through opacity levels and vanish when transparent", () =>
+test("the beam and both cursor layers fade through opacity levels and vanish when transparent", () =>
 {
     const last = Beam.OpacityLevels - 1;
     const scene: Scene = { Camera: [ 0, 1.6, -1 ],
@@ -676,7 +677,7 @@ test("the beam and cursor fade smoothly through opacity levels and vanish when t
     const beamLevels: Array<number> = [];
     for (let frame = 0; frame < 20; frame++)
     {
-        step(scene, Raycasting.Hover / 20);
+        step(scene, Beam.FadeSeconds / 20);
         cursorLevels.push(v.cursor_level);
         beamLevels.push(v.beam_level);
     }
@@ -689,29 +690,44 @@ test("the beam and cursor fade smoothly through opacity levels and vanish when t
         assert.ok(levels[1] - levels[2] < levels[9] - levels[10] || levels[1] === last, levels.join(","));
     }
 
-    assert.ok(beamLevels.indexOf(0) < cursorLevels.indexOf(0), "the beam arrives sooner");
+    assert.equal(v.decoration_level, last, "the decoration waits for the cursor");
     posed = step(scene, 0);
     assert.ok(v.cursor_half > 0 && posed.BeamScale[2] > 0);
 
-    // Aiming off the control, both fade out, then vanish.
+    step(scene, Beam.FadeSeconds / 2);
+    assert.ok(v.decoration_level > 0 && v.decoration_level < last);
+    const halfway = v.decoration_half;
+    const halfwayOffset = v.decoration_offset;
+    step(scene, Beam.FadeSeconds / 2);
+    assert.equal(v.decoration_level, 0);
+    assert.ok(Math.abs(v.decoration_half / v.cursor_half - Beam.Decoration.SizeRatio) < 1e-6);
+    assert.ok(Math.abs(v.decoration_stroke / v.cursor_stroke - Beam.Decoration.StrokeRatio) < 1e-6);
+    assert.ok(Math.abs(v.decoration_offset - Beam.Decoration.EndOffset) < 1e-6);
+
+    // The decoration reverses its travel before the primary cursor fades.
     const away: Scene = { ...scene,
         Line: false,
         Ring: false,
         Yaw: 20 };
-    posed = step(away, Raycasting.BeamFade / 2);
+    posed = step(away, Beam.FadeSeconds / 2);
     assert.ok(v.beam_level > 0 && v.beam_level < last && posed.BeamScale[2] > 0, "the beam fades out");
+    assert.equal(v.cursor_level, 0);
+    assert.ok(Math.abs(v.decoration_half - halfway) < 1e-6);
+    assert.ok(Math.abs(v.decoration_offset - halfwayOffset) < 1e-6);
+    step(away, Beam.FadeSeconds);
     assert.ok(v.cursor_level > 0 && v.cursor_level < last && v.cursor_half > 0, "the cursor fades out");
-    posed = step(away, Raycasting.Removal);
+    assert.equal(v.decoration_level, last);
+    posed = step(away, Beam.FadeSeconds);
     assert.equal(v.beam_level, last);
     assert.equal(v.cursor_level, last);
     assert.equal(posed.BeamScale[2], 0);
     assert.equal(v.cursor_half, 0);
 
     // With the ray off the surface entirely, the beam still fades out along the aim at its last depth.
-    step(scene, Raycasting.Hover);
+    step(scene, Beam.FadeSeconds);
     const depth = v.beam_depth;
     posed = step({ ...away,
-        Yaw: 180 }, Raycasting.BeamFade / 2);
+        Yaw: 180 }, Beam.FadeSeconds / 2);
     assert.equal(v.beam_hit, 0);
     assert.equal(v.beam_depth, depth);
     assert.ok(v.beam_level > 0 && v.beam_level < last && posed.BeamScale[2] > 0, "the beam fades out");

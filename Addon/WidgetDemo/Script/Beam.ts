@@ -59,6 +59,16 @@ export const Thickness = Defaults.Thickness;
 export const TipShare = 0.2;
 
 /**
+ * Camera-to-hit depths in blocks at which the player-side tip is hidden and fully visible.
+ * At close distances the tip can swing into view as the beam turns toward the hit.
+ *
+ * @category Configuration
+ * @since 1.0.41
+ */
+const TipFade = Object.freeze({ HiddenAt: 0.7,
+    VisibleAt: 1.1 });
+
+/**
  * Share of the beam's length left clear, centered between the hand and cursor.
  *
  * @category Constant
@@ -86,12 +96,12 @@ export const FadeShare = 0.2;
 export const OpacityLevels = 16;
 
 /**
- * Duration in seconds of a full fade for the beam or cursor.
+ * Duration in seconds of one beam, cursor, or decoration fade.
  *
  * @category Constant
- * @since 1.0.37
+ * @since 1.0.40
  */
-const FadeSeconds = 0.12;
+export const FadeSeconds = 0.12;
 
 /**
  * Opacity of the beam between its tip at the hand and its fading far end.
@@ -125,6 +135,35 @@ export const Cursor = Object.freeze({ Depth: 0.04,
     Opacity: 0.6,
     OuterShade: 0.85,
     Stroke: Thickness * 2.2 });
+
+/**
+ * The decorative ring's size, stroke and opacity relative to the main cursor, and the start and
+ * end of its travel toward the viewer in blocks.
+ *
+ * @category Configuration
+ * @since 1.0.40
+ */
+export const Decoration = Object.freeze({ SizeRatio: 1.5,
+    StrokeRatio: 0.5,
+    OpacityRatio: 0.25,
+    StartOffset: 0.1,
+    EndOffset: 0.12 });
+
+/**
+ * The cursor's two drawable layers in render order.
+ *
+ * @category Constant
+ * @since 1.0.40
+ */
+export const CursorLayers = Object.freeze([ "cursor", "decoration" ] as const);
+
+/**
+ * A cursor layer with its own piece bones and opacity.
+ *
+ * @category Model
+ * @since 1.0.40
+ */
+export type CursorLayer = (typeof CursorLayers)[number];
 
 export namespace Piece
 {
@@ -231,9 +270,9 @@ export const Passes: ReadonlyArray<Piece.Surface> = Object.freeze([ "front", "ou
  * @category Getter
  * @since 1.0.35
  */
-export function BoneOf(piece: Piece, surface: Piece.Surface): string
+export function BoneOf(piece: Piece, surface: Piece.Surface, layer: CursorLayer = "cursor"): string
 {
-    return `${piece.Name}_${surface}`;
+    return `${layer}${piece.Name.slice("cursor".length)}_${surface}`;
 }
 
 /**
@@ -392,12 +431,15 @@ export interface Bone
  * @category Constant
  * @since 1.0.21
  */
-const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Record<string, Bone>> = {
+const Bones: Readonly<Record<"beam" | "cursor" | "decoration" | "eye" | "toward", Bone> & Record<string, Bone>> = {
     beam: {
         position: [ `-16 * ${Right} * v.beam_reach`, `-16 * ${Down} * v.beam_reach`,
             "-16 * (v.beam_depth + v.beam_back * v.beam_reach)" ],
         rotation: [ `math.asin(-${Down} / v.beam_span)`, `math.atan2(-${Right}, -v.beam_back)`, 0 ],
         scale: [ "v.beam_scale", "v.beam_scale", "v.beam_scale * v.beam_length" ]
+    },
+    beam_tip: {
+        scale: [ "v.beam_tip_scale", "v.beam_tip_scale", "v.beam_tip_scale" ]
     },
     // Turned half a turn from the hit plane's facing, so its +Z, toward which the pieces extrude and
     // their fronts face, points out of the surface toward the viewer.
@@ -405,6 +447,9 @@ const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Recor
         position: [ "16 * v.cursor_x", "16 * v.cursor_y", "-16 * v.cursor_z" ],
         relative_to: { rotation: "entity" },
         rotation: [ "-v.cursor_pitch", "v.cursor_yaw + 180 - q.body_y_rotation", 0 ]
+    },
+    decoration: {
+        position: [ 0, 0, "16 * v.decoration_offset" ]
     },
     eye: {
         position: [ 0, 0, "-16 * q.distance_from_camera" ],
@@ -414,17 +459,17 @@ const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Recor
     toward: {
         rotation: [ "q.rotation_to_camera(0)", "q.rotation_to_camera(1) - q.body_y_rotation", 0 ]
     },
-    ...Object.fromEntries(Pieces.flatMap((piece: Piece): Array<[ string, Bone ]> =>
+    ...Object.fromEntries(CursorLayers.flatMap((layer: CursorLayer) => Pieces.flatMap((piece: Piece) =>
     {
         const bone: Bone = {
-            position: [ piece.X === 0 ? 0 : `${16 * piece.X} * v.cursor_center`,
-                piece.Y === 0 ? 0 : `${16 * piece.Y} * v.cursor_center`, 0 ],
-            scale: [ piece.X === 0 ? "v.cursor_span" : "v.cursor_stroke",
-                piece.Y === 0 ? "v.cursor_span" : "v.cursor_stroke", "v.cursor_depth" ]
+            position: [ piece.X === 0 ? 0 : `${16 * piece.X} * v.${layer}_center`,
+                piece.Y === 0 ? 0 : `${16 * piece.Y} * v.${layer}_center`, 0 ],
+            scale: [ `v.${layer}_${piece.X === 0 ? "span" : "stroke"}`,
+                `v.${layer}_${piece.Y === 0 ? "span" : "stroke"}`, `v.${layer}_depth` ]
         };
         return SurfacesOf(piece).map((surface: Piece.Surface): [ string, Bone ] =>
-            [ BoneOf(piece, surface), bone ]);
-    }))
+            [ BoneOf(piece, surface, layer), bone ]);
+    })))
 };
 
 /**
@@ -481,8 +526,12 @@ export const Molang = Object.freeze({
         `v.cursor_press = v.cursor_wanted && q.property('${EntityProperty.BeamPressed}');`,
         "v.cursor_progress = math.clamp(v.cursor_progress + q.delta_time * (v.cursor_press ? " +
             `${1 / Raycasting.Press} : -${1 / Raycasting.Release}), 0, 1);`,
-        "v.cursor_alpha = v.pointer_owner ? math.clamp(v.cursor_alpha + q.delta_time * (v.cursor_wanted ? " +
-            `${Number6(1 / FadeSeconds)} : -${Number6(1 / FadeSeconds)}), 0, 1) : 0;`,
+        // The primary cursor uses the first interval and the decoration uses the second. Going
+        // backward unwinds the decoration before fading the primary cursor.
+        "v.cursor_visibility = v.pointer_owner ? math.clamp(v.cursor_visibility + " +
+            `q.delta_time / ${FadeSeconds} * (v.cursor_wanted ? 1 : -1), 0, 2) : 0;`,
+        "v.cursor_alpha = math.min(1, v.cursor_visibility);",
+        "v.decoration_alpha = math.max(0, v.cursor_visibility - 1);",
         // Reproject the last hit into the current camera frame while the cursor fades.
         "v.cursor_world_x = v.cursor_wanted ? v.beam_eye_x + v.beam_ring_depth * v.beam_aim_x : " +
             "v.cursor_world_x;",
@@ -505,13 +554,25 @@ export const Molang = Object.freeze({
         `v.cursor_level = math.round((1 - v.cursor_opacity) * ${OpacityLevels - 1});`,
         // Constant angular size, shrinking linearly toward the selected size as the press progresses.
         // The pieces' size, stroke and depth follow, so all of them animate together.
-        `v.cursor_scale = v.cursor_level < ${OpacityLevels - 1} ? math.max(0, v.cursor_z) / ` +
-            `${ReferenceDepth} * (1 - ${Number6(1 - Raycasting.SelectedRadius)} * v.cursor_progress) : 0;`,
+        `v.cursor_size = math.max(0, v.cursor_z) / ${ReferenceDepth} * ` +
+            `(1 - ${Number6(1 - Raycasting.SelectedRadius)} * v.cursor_progress);`,
+        `v.cursor_scale = v.cursor_level < ${OpacityLevels - 1} ? v.cursor_size : 0;`,
         `v.cursor_half = ${Number6(Cursor.HalfSide)} * v.cursor_scale;`,
         `v.cursor_stroke = ${Number6(Cursor.Stroke)} * v.cursor_scale;`,
         `v.cursor_depth = ${Number6(Cursor.Depth)} * v.cursor_scale;`,
         "v.cursor_center = v.cursor_half - v.cursor_stroke / 2;",
         "v.cursor_span = 2 * (v.cursor_half - v.cursor_stroke);",
+        "v.decoration_opacity = v.decoration_alpha * v.decoration_alpha * (3 - 2 * v.decoration_alpha);",
+        `v.decoration_level = math.round((1 - v.decoration_opacity) * ${OpacityLevels - 1});`,
+        `v.decoration_offset = ${Decoration.StartOffset} + ` +
+            `${Number6(Decoration.EndOffset - Decoration.StartOffset)} * v.decoration_opacity;`,
+        `v.decoration_scale = v.decoration_level < ${OpacityLevels - 1} ? v.cursor_size : 0;`,
+        `v.decoration_half = ${Cursor.HalfSide} * v.decoration_scale * ` +
+            `(1 + ${Number6((Decoration.SizeRatio - 1) / 2)} * (1 + v.decoration_opacity));`,
+        `v.decoration_stroke = ${Number6(Cursor.Stroke * Decoration.StrokeRatio)} * v.decoration_scale;`,
+        `v.decoration_depth = ${Cursor.Depth} * v.decoration_scale;`,
+        "v.decoration_center = v.decoration_half - v.decoration_stroke / 2;",
+        "v.decoration_span = 2 * (v.decoration_half - v.decoration_stroke);",
         // Keep the last hit's depth, so the beam can fade out along the aim once the ray leaves the
         // surface.
         `v.beam_wanted = v.pointer_owner && v.beam_hit && q.property('${EntityProperty.BeamLine}');`,
@@ -524,12 +585,19 @@ export const Molang = Object.freeze({
             `${BackExtension});`,
         "v.beam_reach = 1 + v.beam_extension / v.beam_span;",
         "v.beam_length = v.beam_span + v.beam_extension;",
-        "v.beam_alpha = v.pointer_owner ? math.clamp(v.beam_alpha + q.delta_time * (v.beam_wanted ? " +
-            `${Number6(1 / FadeSeconds)} : -${Number6(1 / FadeSeconds)}), 0, 1) : 0;`,
+        "v.beam_alpha = v.pointer_owner ? math.clamp(v.beam_alpha + " +
+            `q.delta_time / ${FadeSeconds} * (v.beam_wanted ? 1 : -1), 0, 1) : 0;`,
         "v.beam_opacity = v.beam_alpha * v.beam_alpha * (3 - 2 * v.beam_alpha) * " +
             `math.min(1, v.beam_length / ${Raycasting.BeamFadeLength});`,
         `v.beam_level = math.round((1 - v.beam_opacity) * ${OpacityLevels - 1});`,
-        // At the last level each is fully transparent, so its geometry collapses as well.
+        // The opaque end fades separately as a nearby hit brings it into view.
+        `v.beam_tip_proximity = math.clamp((v.beam_depth - ${TipFade.HiddenAt}) / ` +
+            `${Number6(TipFade.VisibleAt - TipFade.HiddenAt)}, 0, 1);`,
+        "v.beam_tip_opacity = v.beam_opacity * v.beam_tip_proximity * v.beam_tip_proximity * " +
+            "(3 - 2 * v.beam_tip_proximity);",
+        `v.beam_tip_level = math.round((1 - v.beam_tip_opacity) * ${OpacityLevels - 1});`,
+        // Collapse fully transparent geometry.
+        `v.beam_tip_scale = v.beam_tip_level < ${OpacityLevels - 1} ? 1 : 0;`,
         `v.beam_scale = v.beam_level < ${OpacityLevels - 1} ? 1 : 0;`
     ])
 });

@@ -98,6 +98,12 @@ async function WritePanelQuad(packs: Packs): Promise<void>
     const geometry = `geometry.widget_demo.${slug}`;
     const animation = `animation.widget_demo.${slug}`;
     const controller = `controller.render.widget_demo.${slug}`;
+    const beamPasses = [ { id: controller,
+        bone: "beam_shaft",
+        level: "v.beam_level" },
+    { id: `${controller}_tip`,
+        bone: "beam_tip",
+        level: "v.beam_tip_level" } ];
     const texture = `textures/entity/${slug}`;
     const dimension = { type: "float",
         range: [ 0.0001, 32.5 ],
@@ -233,12 +239,22 @@ const CursorAtlas: Readonly<Record<Beam.Piece.Surface, number>> = Object.freeze(
 const CursorTile = 16;
 
 /**
- * Stencil value that the cursor's fronts write and its other faces test against.
+ * Horizontal distance to the duplicate set of tiles for the decorative cursor.
  *
  * @category Constant
- * @since 1.0.35
+ * @since 1.0.40
  */
-const CursorStencil = 0x5a;
+const DecorationTileOffset = 3 * CursorTile;
+
+/**
+ * Separate stencil values let each cursor layer draw a single face per pixel and blend over the
+ * other layer where they overlap.
+ *
+ * @category Constant
+ * @since 1.0.40
+ */
+const CursorStencil = Object.freeze({ cursor: 0x5a,
+    decoration: 0x5b });
 
 const AtlasWidth = 256;
 const LevelHeight = 64;
@@ -262,14 +278,17 @@ async function WriteBeamTexture(packs: Packs, texture: string, color: string): P
         outer: Beam.Cursor.OuterShade };
     const opaque = (x: number, y: number): readonly [ number, number, number, number ] =>
     {
+        const decoration = x >= CursorAtlas.front + DecorationTileOffset;
+        const cursorX = decoration ? x - DecorationTileOffset : x;
         const within = (key: Beam.Piece.Surface): boolean =>
-            x >= CursorAtlas[key] && x < CursorAtlas[key] + CursorTile;
-        const surface = (Object.keys(shades) as Array<Beam.Piece.Surface>).find(within);
-        if (surface && y < CursorTile)
+            cursorX >= CursorAtlas[key] && cursorX < CursorAtlas[key] + CursorTile;
+        const surface = y < CursorTile ? Beam.Passes.find(within) : undefined;
+        if (surface)
         {
             const shade = shades[surface];
+            const opacity = Beam.Cursor.Opacity * (decoration ? Beam.Decoration.OpacityRatio : 1);
             return [ Math.round(rgb[0] * shade), Math.round(rgb[1] * shade), Math.round(rgb[2] * shade),
-                Math.round(255 * Beam.Cursor.Opacity) ];
+                255 * opacity ];
         }
 
         const along = (start: number): number => Math.min(1, Math.max(0,
@@ -318,9 +337,13 @@ async function WriteBeam(packs: Packs): Promise<void>
     const geometry = `geometry.widget_demo.${slug}`;
     const animation = `animation.widget_demo.${slug}`;
     const controller = `controller.render.widget_demo.${slug}`;
-    const passController = (surface: Beam.Piece.Surface): string => `${controller}_cursor_${surface}`;
+    const cursorPasses = Beam.CursorLayers.flatMap((layer: Beam.CursorLayer) => Beam.Passes
+        .map((surface: Beam.Piece.Surface) => ({ layer,
+            surface,
+            id: `${controller}_${layer}_${surface}` })));
     const material = "widget_demo_beam";
-    const cursorMaterial = "widget_demo_cursor";
+    const cursorMaterials = { cursor: "widget_demo_cursor",
+        decoration: "widget_demo_cursor_decoration" };
     const color = `query.property('${EntityProperty.BeamColor}')`;
     const angle = (limit: number): object => ({ type: "float",
         range: [ -limit - 0.5, limit + 0.5 ],
@@ -368,15 +391,15 @@ async function WriteBeam(packs: Packs): Promise<void>
     await Json(path.join(packs.Resource, "materials/entity.material"), { materials: { version: "1.0.0",
         [`${material}:slime_outer`]: { "+defines": [ "USE_UV_ANIM" ],
             "+states": [ "DisableCulling", "DisableDepthWrite" ] },
-        [`${cursorMaterial}:slime_outer`]: {
+        ...Object.fromEntries(Beam.CursorLayers.map((layer: Beam.CursorLayer) => [ `${cursorMaterials[layer]}:slime_outer`, {
             "+defines": [ "USE_UV_ANIM" ],
             "+states": [ "DisableDepthWrite", "EnableStencilTest", "StencilWrite" ],
             frontFace: stencil,
             backFace: stencil,
             stencilRefOverride: true,
-            stencilRef: CursorStencil,
+            stencilRef: CursorStencil[layer],
             stencilReadMask: 255,
-            stencilWriteMask: 255 } } });
+            stencilWriteMask: 255 } ])) } });
 
     const textures: Record<string, string> = {};
     for (const [ index, hex ] of Beam.Palette.entries())
@@ -388,12 +411,12 @@ async function WriteBeam(packs: Packs): Promise<void>
 
     await Json(path.join(packs.Resource, `entity/${slug}.entity.json`), { format_version: "1.10.0",
         "minecraft:client_entity": { description: { identifier: BeamEntity,
-            materials: { cursor: cursorMaterial,
+            materials: { ...cursorMaterials,
                 default: material },
             textures,
             geometry: { default: geometry },
             animations: { pose: animation },
-            scripts: { initialize: [ "v.cursor_progress = 0; v.cursor_alpha = 0;",
+            scripts: { initialize: [ "v.cursor_progress = 0; v.cursor_visibility = 0;",
                 "v.beam_alpha = 0; v.beam_depth = 0;",
                 "v.aim_ready = 0; v.aim_pitch = 0; v.aim_yaw = 0;",
                 "v.aim_velocity_pitch = 0; v.aim_velocity_yaw = 0;",
@@ -402,9 +425,8 @@ async function WriteBeam(packs: Packs): Promise<void>
             pre_animation: Beam.Molang.PreAnimation,
             animate: [ "pose" ] },
             // Listed in drawing order: the beam, then the cursor's passes in order.
-            render_controllers: [ { [controller]: `${color} >= 0` },
-                ...Beam.Passes.map((surface: Beam.Piece.Surface): object =>
-                    ({ [passController(surface)]: `${color} >= 0` })) ] } } });
+            render_controllers: [ ...beamPasses.map(({ id }): object => ({ [id]: `${color} >= 0` })),
+                ...cursorPasses.map(({ id }): object => ({ [id]: `${color} >= 0` })) ] } } });
 
     const half = 16 * Beam.Thickness / 2;
     const tip = 16 * Beam.TipShare;
@@ -440,21 +462,21 @@ async function WriteBeam(packs: Packs): Promise<void>
 
     // Each piece is a unit cube that the animation moves and scales, drawn by one bone per surface,
     // each with that surface's faces. Each face samples its surface's tile.
-    const pieces = Beam.Pieces.flatMap((piece: Beam.Piece): Array<object> =>
+    const pieces = Beam.CursorLayers.flatMap((layer: Beam.CursorLayer) => Beam.Pieces.flatMap((piece: Beam.Piece) =>
         Beam.SurfacesOf(piece).map((surface: Beam.Piece.Surface): object => ({
-            name: Beam.BoneOf(piece, surface),
-            parent: "cursor",
+            name: Beam.BoneOf(piece, surface, layer),
+            parent: layer,
             pivot: [ 0, 0, 0 ],
             cubes: [ { origin: [ -8, -8, 0 ],
                 size: [ 16, 16, 16 ],
                 uv: Object.fromEntries(Object.entries(piece.Faces)
                     .filter(([ , drawn ]: [ string, Beam.Piece.Surface ]): boolean => drawn === surface)
                     .map(([ face ]: [ string, Beam.Piece.Surface ]): [ string, object ] => [ face,
-                        { uv: [ CursorAtlas[surface] + 4, 4 ],
-                            uv_size: [ CursorTile / 2, CursorTile / 2 ] } ])) } ] })));
-    const bonesOf = (surface: Beam.Piece.Surface): Array<string> => Beam.Pieces
+                        { uv: [ CursorAtlas[surface] + (layer === "decoration" ? DecorationTileOffset : 0) + 4, 4 ],
+                            uv_size: [ CursorTile / 2, CursorTile / 2 ] } ])) } ] }))));
+    const bonesOf = ({ layer, surface }: (typeof cursorPasses)[number]): Array<string> => Beam.Pieces
         .filter((piece: Beam.Piece): boolean => Beam.SurfacesOf(piece).includes(surface))
-        .map((piece: Beam.Piece): string => Beam.BoneOf(piece, surface));
+        .map((piece: Beam.Piece): string => Beam.BoneOf(piece, surface, layer));
     const hidden = (bones: ReadonlyArray<string>): Array<object> =>
         bones.map((bone: string): object => ({ [bone]: "0" }));
     await Json(path.join(packs.Resource, `models/entity/${slug}.geo.json`), { format_version: "1.19.30",
@@ -476,11 +498,18 @@ async function WriteBeam(packs: Packs): Promise<void>
             // One block along -Z, which is forward; the animation scales it to the beam's length, so
             // the tip, clear center and fading far end stay the same shares of it. Both sides of the
             // clear center have a short translucent section. The far end is uncapped at the cursor.
+        },
+        { name: "beam_tip",
+            parent: "beam",
+            pivot: [ 0, 0, 0 ],
             cubes: [ { origin: [ -half, -half, -tip ],
                 size: [ 2 * half, 2 * half, tip ],
                 uv: { ...tipSides(true),
-                    south: cap } },
-            { origin: [ -half, -half, -gapStart ],
+                    south: cap } } ] },
+        { name: "beam_shaft",
+            parent: "beam",
+            pivot: [ 0, 0, 0 ],
+            cubes: [ { origin: [ -half, -half, -gapStart ],
                 size: [ 2 * half, 2 * half, gapStart - tip ],
                 uv: middleSides },
             { origin: [ -half, -half, -16 + fade ],
@@ -492,6 +521,9 @@ async function WriteBeam(packs: Packs): Promise<void>
         { name: "cursor",
             parent: "eye",
             pivot: [ 0, 0, 0 ] },
+        { name: "decoration",
+            parent: "cursor",
+            pivot: [ 0, 0, 0 ] },
         ...pieces ] } ] });
     await Json(path.join(packs.Resource, `animations/${slug}.animation.json`), { format_version: "1.8.0",
         animations: { [animation]: { loop: true,
@@ -499,23 +531,25 @@ async function WriteBeam(packs: Packs): Promise<void>
     const arrays = { textures: { "Array.colors": Beam.Palette.map((_: string, index: number): string =>
         `Texture.color${index}`) } };
     await Json(path.join(packs.Resource, `render_controllers/${slug}.json`), { format_version: "1.8.0",
-        render_controllers: { [controller]: {
-            arrays,
-            geometry: "Geometry.default",
-            materials: [ { "*": "Material.default" } ],
-            part_visibility: hidden([ "cursor", ...Beam.Passes.flatMap(bonesOf) ]),
-            uv_anim: { offset: [ 0, `v.beam_level / ${Beam.OpacityLevels}` ],
-                scale: [ 1, 1 ] },
-            textures: [ `Array.colors[math.max(0, ${color})]` ] },
-        // The cursor takes the beam's color, as Meta's cursor and beam share theirs in each state.
-        ...Object.fromEntries(Beam.Passes.map((surface: Beam.Piece.Surface): [ string, object ] =>
-            [ passController(surface), {
+        render_controllers: {
+            ...Object.fromEntries(beamPasses.map(({ id, level }): [ string, object ] => [ id, {
                 arrays,
                 geometry: "Geometry.default",
-                materials: [ { "*": "Material.cursor" } ],
-                part_visibility: hidden([ "beam", ...Beam.Passes
-                    .filter((other: Beam.Piece.Surface): boolean => other !== surface).flatMap(bonesOf) ]),
-                uv_anim: { offset: [ 0, `v.cursor_level / ${Beam.OpacityLevels}` ],
+                materials: [ { "*": "Material.default" } ],
+                part_visibility: hidden([ ...beamPasses.filter((pass): boolean => pass.id !== id)
+                    .map(({ bone }): string => bone), ...cursorPasses.flatMap(bonesOf) ]),
+                uv_anim: { offset: [ 0, `${level} / ${Beam.OpacityLevels}` ],
+                    scale: [ 1, 1 ] },
+                textures: [ `Array.colors[math.max(0, ${color})]` ] } ])),
+        // The cursor takes the beam's color, as Meta's cursor and beam share theirs in each state.
+        ...Object.fromEntries(cursorPasses.map(({ id, layer }): [ string, object ] =>
+            [ id, {
+                arrays,
+                geometry: "Geometry.default",
+                materials: [ { "*": `Material.${layer}` } ],
+                part_visibility: hidden([ ...beamPasses.map(({ bone }): string => bone), ...cursorPasses
+                    .filter((pass): boolean => pass.id !== id).flatMap(bonesOf) ]),
+                uv_anim: { offset: [ 0, `v.${layer}_level / ${Beam.OpacityLevels}` ],
                     scale: [ 1, 1 ] },
                 textures: [ `Array.colors[math.max(0, ${color})]` ] } ])) } });
 }

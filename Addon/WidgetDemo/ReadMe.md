@@ -121,12 +121,16 @@ When you aim at a control you can use, a translucent hollow square appears
 2 cm in front of the hit and replaces the native crosshair. It lies flat on the
 widget and is extruded out of it toward you, so at an angle you see the darker
 faces inside its hole and along its outside. Only faces turned toward you are
-drawn, and each pixel shows only the nearest of them, so the translucent faces
-never overlap. The square has the beam's color, and its angular size stays
+drawn, and each pixel shows only the nearest face of each square. The main
+square has the beam's color, and its angular size stays
 constant as you move. Its extrusion is 4 cm at the reference distance. Press
 shrinks its size, stroke, and depth together to 83% over 80 ms. Release
-reverses the change over 100 ms. The square fades in over 120 ms and fades out
-at its last hit over 120 ms when you aim away.
+reverses the change over 100 ms. The main square fades in over 120 ms. Then a
+second square of the same color fades in over another 120 ms while sliding
+from 10 cm to 12 cm toward you along the surface normal. It grows from 125%
+to 150% of the main square's size, with half its stroke width and one quarter
+of its opacity. When you aim away, the decoration retracts and fades out at
+the last hit, then the main square fades out there.
 
 The beam runs from the estimated hand, extended up to 40 cm back toward your
 eye, to the hit. The player-side tip fades from opaque to translucent. The
