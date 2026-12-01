@@ -38,9 +38,11 @@ const MolangMath = Object.freeze({
     atan2: (y: number, x: number): number => Math.atan2(y, x) * Degrees,
     clamp: (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value)),
     cos: (value: number): number => Math.cos(value * Radians),
+    exp: Math.exp,
     floor: Math.floor,
     max: Math.max,
     min: Math.min,
+    min_angle: (value: number): number => value - 360 * Math.floor((value + 180) / 360),
     round: Math.round,
     sin: (value: number): number => Math.sin(value * Radians),
     sqrt: Math.sqrt

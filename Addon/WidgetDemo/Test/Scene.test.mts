@@ -1216,7 +1216,7 @@ test("the built packs depend on BedformCanvas and the bundle imports only native
     assert.deepEqual(texture.subarray(18), Buffer.alloc(16 * 16 * 4, Buffer.from([ 0xC6, 0xC6, 0xC6, 3 ])));
     const beamModel = JSON.parse(await readFile(path.join(packs.Resource,
         "models/entity/pointer_beam.geo.json"), "utf8"));
-    const [ near, middle, far ] = beamModel["minecraft:geometry"][0].bones
+    const [ near, nearMiddle, farMiddle, far ] = beamModel["minecraft:geometry"][0].bones
         .find(({ name }: { name: string }) => name === "beam").cubes;
     const beamTexture = await readFile(path.join(packs.Resource,
         `textures/entity/pointer_beam_${Palette[0].slice(1).toLowerCase()}.tga`));
@@ -1239,7 +1239,7 @@ test("the built packs depend on BedformCanvas and the bundle imports only native
                     alpha(u + w / 2, v + along * h);
             };
 
-            const [ middleU, middleV ] = middle.uv[face].uv;
+            const [ middleU, middleV ] = (end === near ? nearMiddle : farMiddle).uv[face].uv;
             if (end === near)
             {
                 assert.equal(sample(0.4), 255, face);

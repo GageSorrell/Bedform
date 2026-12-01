@@ -123,15 +123,16 @@ widget and is extruded out of it toward you, so at an angle you see the darker
 faces inside its hole and along its outside. Only faces turned toward you are
 drawn, and each pixel shows only the nearest of them, so the translucent faces
 never overlap. The square has the beam's color, and its angular size stays
-constant as you move. Press
+constant as you move. Its extrusion is 4 cm at the reference distance. Press
 shrinks its size, stroke, and depth together to 83% over 80 ms. Release
-reverses the change over 100 ms. The square appears over 300 ms and fades at
-its last hit over 500 ms when you aim away.
+reverses the change over 100 ms. The square fades in over 120 ms and fades out
+at its last hit over 120 ms when you aim away.
 
-The beam retains its original colors, width, and tapered tip at the hand. It
-runs from the estimated hand, extended up to 40 cm back toward your eye, to the
-hit. Over its last fifth it fades to fully transparent, so it has no visible
-end at the cursor. It fades out over 250 ms when you lose the target. Use the square to locate the hit on
+The beam runs from the estimated hand, extended up to 40 cm back toward your
+eye, to the hit. The player-side tip fades from opaque to translucent. The
+middle 40% is clear, with a short translucent section on each side. Over its
+last fifth the beam fades to fully transparent at the cursor. The entire beam
+fades in and out over 120 ms. Use the square to locate the hit on
 the widget. Only your client draws your beam and cursor. Your client
 positions them every frame, using the hit plane and input state sent by the
 server. Ordinary Use supplies a short press pulse. Bow gestures supply a

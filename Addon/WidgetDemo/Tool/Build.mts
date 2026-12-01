@@ -366,8 +366,10 @@ async function WriteBeam(packs: Packs): Promise<void>
         stencilDepthFailOp: "Keep",
         stencilPassOp: "Replace" };
     await Json(path.join(packs.Resource, "materials/entity.material"), { materials: { version: "1.0.0",
-        [`${material}:slime_outer`]: { "+states": [ "DisableCulling", "DisableDepthWrite" ] },
+        [`${material}:slime_outer`]: { "+defines": [ "USE_UV_ANIM" ],
+            "+states": [ "DisableCulling", "DisableDepthWrite" ] },
         [`${cursorMaterial}:slime_outer`]: {
+            "+defines": [ "USE_UV_ANIM" ],
             "+states": [ "DisableDepthWrite", "EnableStencilTest", "StencilWrite" ],
             frontFace: stencil,
             backFace: stencil,
@@ -393,6 +395,8 @@ async function WriteBeam(packs: Packs): Promise<void>
             animations: { pose: animation },
             scripts: { initialize: [ "v.cursor_progress = 0; v.cursor_alpha = 0;",
                 "v.beam_alpha = 0; v.beam_depth = 0;",
+                "v.aim_ready = 0; v.aim_pitch = 0; v.aim_yaw = 0;",
+                "v.aim_velocity_pitch = 0; v.aim_velocity_yaw = 0;",
                 "v.cursor_world_x = 0; v.cursor_world_y = 0; v.cursor_world_z = 0;",
                 "v.cursor_pitch = 0; v.cursor_yaw = 0;" ],
             pre_animation: Beam.Molang.PreAnimation,
@@ -405,9 +409,15 @@ async function WriteBeam(packs: Packs): Promise<void>
     const half = 16 * Beam.Thickness / 2;
     const tip = 16 * Beam.TipShare;
     const fade = 16 * Beam.FadeShare;
+    const gapStart = 16 * (1 - Beam.GapShare) / 2;
+    const gapEnd = 16 - gapStart;
     const { Fade, Middle, Padding, Strip, Tip, VerticalTip } = BeamAtlas;
     const middle = { uv: [ Middle + Padding, Padding ],
         uv_size: [ Strip, Strip ] };
+    const middleSides = { down: middle,
+        east: middle,
+        up: middle,
+        west: middle };
     const cap = { uv: [ Tip + Padding, Padding ],
         uv_size: [ Strip / 4, Strip / 4 ] };
     // The sides of an end of the beam, sampling a strip so that its start lies at the beam's end.
@@ -464,18 +474,18 @@ async function WriteBeam(packs: Packs): Promise<void>
             parent: "eye",
             pivot: [ 0, 0, 0 ],
             // One block along -Z, which is forward; the animation scales it to the beam's length, so
-            // the tip at the hand and the fading far end stay the same shares of it. The far end has no
-            // cap, so it vanishes at the cursor.
+            // the tip, clear center and fading far end stay the same shares of it. Both sides of the
+            // clear center have a short translucent section. The far end is uncapped at the cursor.
             cubes: [ { origin: [ -half, -half, -tip ],
                 size: [ 2 * half, 2 * half, tip ],
                 uv: { ...tipSides(true),
                     south: cap } },
+            { origin: [ -half, -half, -gapStart ],
+                size: [ 2 * half, 2 * half, gapStart - tip ],
+                uv: middleSides },
             { origin: [ -half, -half, -16 + fade ],
-                size: [ 2 * half, 2 * half, 16 - tip - fade ],
-                uv: { down: middle,
-                    east: middle,
-                    up: middle,
-                    west: middle } },
+                size: [ 2 * half, 2 * half, 16 - fade - gapEnd ],
+                uv: middleSides },
             { origin: [ -half, -half, -16 ],
                 size: [ 2 * half, 2 * half, fade ],
                 uv: tipSides(false, Fade) } ] },

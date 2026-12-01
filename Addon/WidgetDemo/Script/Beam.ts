@@ -50,13 +50,21 @@ export const Hidden = -1;
 export const Thickness = Defaults.Thickness;
 
 /**
- * Share of the beam's length occupied by the tapered tip at the hand, including its fade into the
- * middle.
+ * Share of the beam's length occupied by the opaque tip at the hand and its fade to the
+ * translucent section.
  *
  * @category Constant
- * @since 1.0.22
+ * @since 1.0.39
  */
-export const TipShare = 0.05;
+export const TipShare = 0.2;
+
+/**
+ * Share of the beam's length left clear, centered between the hand and cursor.
+ *
+ * @category Constant
+ * @since 1.0.39
+ */
+export const GapShare = 0.4;
 
 /**
  * Share of the beam's length over which its far end fades from the middle's opacity to fully
@@ -76,6 +84,14 @@ export const FadeShare = 0.2;
  * @since 1.0.37
  */
 export const OpacityLevels = 16;
+
+/**
+ * Duration in seconds of a full fade for the beam or cursor.
+ *
+ * @category Constant
+ * @since 1.0.37
+ */
+const FadeSeconds = 0.12;
 
 /**
  * Opacity of the beam between its tip at the hand and its fading far end.
@@ -103,7 +119,7 @@ export const ReferenceDepth = InteractionDefaults.Reach;
  * @category Constant
  * @since 1.0.34
  */
-export const Cursor = Object.freeze({ Depth: 0.08,
+export const Cursor = Object.freeze({ Depth: 0.04,
     HalfSide: 0.11,
     InnerShade: 0.7,
     Opacity: 0.6,
@@ -286,6 +302,47 @@ const Pitch = `q.property('${EntityProperty.BeamPlanePitch}')`;
 const Yaw = `q.property('${EntityProperty.BeamPlaneYaw}')`;
 
 /**
+ * Angular spring tuning. The natural frequency and damping ratio give a quick return with a small
+ * overshoot. MaxOffset bounds how far each axis can trail the targeting ray, in degrees.
+ *
+ * @category Configuration
+ * @since 1.0.38
+ */
+const AimSpring = Object.freeze({ Frequency: 23,
+    DampingRatio: 0.78,
+    MaxOffset: 5 });
+
+const AimDecayRate = AimSpring.Frequency * AimSpring.DampingRatio;
+const AimDampedFrequency = AimSpring.Frequency * Math.sqrt(1 - AimSpring.DampingRatio ** 2);
+
+/**
+ * Advances one axis of the damped oscillator for this frame, retaining its angular velocity.
+ * Yaw uses the shortest arc so the spring crosses the camera's yaw seam continuously.
+ *
+ * @category Transforming
+ * @since 1.0.38
+ */
+function SpringAxis(axis: "pitch" | "yaw"): ReadonlyArray<string>
+{
+    const angle = `v.aim_${axis}`;
+    const target = `v.aim_target_${axis}`;
+    const velocity = `v.aim_velocity_${axis}`;
+    const difference = axis === "yaw" ? `math.min_angle(${angle} - ${target})` : `${angle} - ${target}`;
+    const next = `${target} + math.clamp(v.aim_next_offset, -${AimSpring.MaxOffset}, ${AimSpring.MaxOffset})`;
+    const bounded = axis === "yaw" ? `math.min_angle(${next})` : `math.clamp(${next}, -90, 90)`;
+    return [
+        `${target} = q.camera_rotation(${axis === "pitch" ? 0 : 1});`,
+        `v.aim_offset = math.clamp(${difference}, -${AimSpring.MaxOffset}, ${AimSpring.MaxOffset});`,
+        `v.aim_next_offset = v.aim_decay * (v.aim_offset * v.aim_cos + ` +
+            `(${velocity} + ${Number6(AimDecayRate)} * v.aim_offset) * v.aim_sin);`,
+        `v.aim_next_velocity = v.aim_decay * (${velocity} * v.aim_cos - ` +
+            `(${Number6(AimDecayRate)} * ${velocity} + ${AimSpring.Frequency ** 2} * v.aim_offset) * v.aim_sin);`,
+        `${angle} = v.aim_follow ? ${bounded} : ${target};`,
+        `${velocity} = v.aim_follow ? v.aim_next_velocity : 0;`
+    ];
+}
+
+/**
  * A bone channel value: a number or a MoLang expression.
  *
  * @category Model
@@ -326,7 +383,7 @@ export interface Bone
  *
  * The actor stays where it was spawned. Toward turns its -Z axis to the camera, using the same yaw
  * and pitch convention as a vanilla head, and Eye moves to the camera along that axis and takes the
- * camera's own rotation. In Eye's frame, -X is right, +Y is up and -Z is forward. Beam runs from the
+ * spring-smoothed view rotation. In Eye's frame, -X is right, +Y is up and -Z is forward. Beam runs from the
  * estimated hand, extended back toward the eye, to the hit. Cursor sits on a plane lifted from the
  * hit surface and takes that surface's orientation, with its +Z out of the surface toward the viewer.
  * Each piece is a unit cube, centred on its bone in X and Y and reaching one block along +Z, that
@@ -352,7 +409,7 @@ const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Recor
     eye: {
         position: [ 0, 0, "-16 * q.distance_from_camera" ],
         relative_to: { rotation: "entity" },
-        rotation: [ "q.camera_rotation(0)", "q.camera_rotation(1) - q.body_y_rotation", 0 ]
+        rotation: [ "v.aim_pitch", "v.aim_yaw - q.body_y_rotation", 0 ]
     },
     toward: {
         rotation: [ "q.rotation_to_camera(0)", "q.rotation_to_camera(1) - q.body_y_rotation", 0 ]
@@ -376,7 +433,7 @@ const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Recor
  *
  * The server only sends the hit's plane (its facing as a pitch and yaw, and its offset from the
  * actor along that facing) and whether to draw the line and the cursor. The camera, aim and depth
- * come from this frame's camera.
+ * come from the client's camera and angular spring.
  *
  * @category Constant
  * @since 1.0.21
@@ -384,16 +441,28 @@ const Bones: Readonly<Record<"beam" | "cursor" | "eye" | "toward", Bone> & Recor
 export const Molang = Object.freeze({
     Bones: Object.freeze(Bones),
     PreAnimation: Object.freeze([
-        // The camera relative to the actor, and the view direction, in world axes.
+        `v.pointer_owner = q.property('${EntityProperty.BeamColor}') >= 0;`,
+        // Solve the damped spring over the frame interval. Start at the live view when shown and
+        // discard stale momentum after a long frame.
+        "v.aim_follow = v.aim_ready && v.pointer_owner && q.delta_time <= 0.15;",
+        "v.aim_dt = math.clamp(q.delta_time, 0, 0.15);",
+        `v.aim_decay = math.exp(-${Number6(AimDecayRate)} * v.aim_dt);`,
+        `v.aim_phase = ${Number6(AimDampedFrequency * 180 / Math.PI)} * v.aim_dt;`,
+        "v.aim_cos = math.cos(v.aim_phase);",
+        `v.aim_sin = math.sin(v.aim_phase) / ${Number6(AimDampedFrequency)};`,
+        ...SpringAxis("pitch"),
+        ...SpringAxis("yaw"),
+        "v.aim_ready = v.pointer_owner;",
+        // The camera position is immediate. Both visuals use the same sprung direction in world axes.
         "v.beam_eye = q.distance_from_camera;",
         "v.beam_eye_h = v.beam_eye * math.cos(q.rotation_to_camera(0));",
         "v.beam_eye_x = -v.beam_eye_h * math.sin(q.rotation_to_camera(1));",
         "v.beam_eye_y = -v.beam_eye * math.sin(q.rotation_to_camera(0));",
         "v.beam_eye_z = v.beam_eye_h * math.cos(q.rotation_to_camera(1));",
-        "v.beam_aim_h = math.cos(q.camera_rotation(0));",
-        "v.beam_aim_x = -v.beam_aim_h * math.sin(q.camera_rotation(1));",
-        "v.beam_aim_y = -math.sin(q.camera_rotation(0));",
-        "v.beam_aim_z = v.beam_aim_h * math.cos(q.camera_rotation(1));",
+        "v.beam_aim_h = math.cos(v.aim_pitch);",
+        "v.beam_aim_x = -v.beam_aim_h * math.sin(v.aim_yaw);",
+        "v.beam_aim_y = -math.sin(v.aim_pitch);",
+        "v.beam_aim_z = v.beam_aim_h * math.cos(v.aim_yaw);",
         // The plane's facing, toward the viewer.
         `v.beam_normal_h = math.cos(${Pitch});`,
         `v.beam_normal_x = -v.beam_normal_h * math.sin(${Yaw});`,
@@ -407,14 +476,13 @@ export const Molang = Object.freeze({
         "v.beam_surface_depth = v.beam_gap / v.beam_divisor;",
         `v.beam_ring_depth = (v.beam_gap + ${Number6(Lift)}) / v.beam_divisor;`,
         "v.beam_hit = v.beam_facing < -0.000001 && v.beam_ring_depth > 0;",
-        `v.pointer_owner = q.property('${EntityProperty.BeamColor}') >= 0;`,
         `v.cursor_wanted = v.pointer_owner && v.beam_hit && q.property('${EntityProperty.BeamRing}') && ` +
             `v.beam_surface_depth <= ${Raycasting.Range};`,
         `v.cursor_press = v.cursor_wanted && q.property('${EntityProperty.BeamPressed}');`,
         "v.cursor_progress = math.clamp(v.cursor_progress + q.delta_time * (v.cursor_press ? " +
             `${1 / Raycasting.Press} : -${1 / Raycasting.Release}), 0, 1);`,
         "v.cursor_alpha = v.pointer_owner ? math.clamp(v.cursor_alpha + q.delta_time * (v.cursor_wanted ? " +
-            `${1 / Raycasting.Hover} : -${1 / Raycasting.Removal}), 0, 1) : 0;`,
+            `${Number6(1 / FadeSeconds)} : -${Number6(1 / FadeSeconds)}), 0, 1) : 0;`,
         // Reproject the last hit into the current camera frame while the cursor fades.
         "v.cursor_world_x = v.cursor_wanted ? v.beam_eye_x + v.beam_ring_depth * v.beam_aim_x : " +
             "v.cursor_world_x;",
@@ -427,11 +495,10 @@ export const Molang = Object.freeze({
         "v.cursor_dx = v.cursor_world_x - v.beam_eye_x;",
         "v.cursor_dy = v.cursor_world_y - v.beam_eye_y;",
         "v.cursor_dz = v.cursor_world_z - v.beam_eye_z;",
-        "v.cursor_x = v.cursor_dx * math.cos(q.camera_rotation(1)) + " +
-            "v.cursor_dz * math.sin(q.camera_rotation(1));",
+        "v.cursor_x = v.cursor_dx * math.cos(v.aim_yaw) + v.cursor_dz * math.sin(v.aim_yaw);",
         "v.cursor_z = v.cursor_dx * v.beam_aim_x + v.cursor_dy * v.beam_aim_y + v.cursor_dz * v.beam_aim_z;",
-        "v.cursor_y = v.cursor_dy * v.beam_aim_h + math.sin(q.camera_rotation(0)) * " +
-            "(-v.cursor_dx * math.sin(q.camera_rotation(1)) + v.cursor_dz * math.cos(q.camera_rotation(1)));",
+        "v.cursor_y = v.cursor_dy * v.beam_aim_h + math.sin(v.aim_pitch) * " +
+            "(-v.cursor_dx * math.sin(v.aim_yaw) + v.cursor_dz * math.cos(v.aim_yaw));",
         // The displayed opacity eases the fade and is quantized to a level of the textures. At the
         // last level the cursor is fully transparent, so its geometry collapses as well.
         "v.cursor_opacity = v.cursor_alpha * v.cursor_alpha * (3 - 2 * v.cursor_alpha);",
@@ -447,7 +514,8 @@ export const Molang = Object.freeze({
         "v.cursor_span = 2 * (v.cursor_half - v.cursor_stroke);",
         // Keep the last hit's depth, so the beam can fade out along the aim once the ray leaves the
         // surface.
-        "v.beam_depth = v.beam_hit ? v.beam_ring_depth : v.beam_depth;",
+        `v.beam_wanted = v.pointer_owner && v.beam_hit && q.property('${EntityProperty.BeamLine}');`,
+        "v.beam_depth = v.beam_wanted ? v.beam_ring_depth : v.beam_depth;",
         `v.beam_back = ${Forward} - v.beam_depth;`,
         `v.beam_span = math.sqrt(${Lateral} + v.beam_back * v.beam_back);`,
         // Like the Pointer's default line: from the hand, extended back toward the eye no further
@@ -456,9 +524,8 @@ export const Molang = Object.freeze({
             `${BackExtension});`,
         "v.beam_reach = 1 + v.beam_extension / v.beam_span;",
         "v.beam_length = v.beam_span + v.beam_extension;",
-        `v.beam_wanted = v.pointer_owner && v.beam_hit && q.property('${EntityProperty.BeamLine}');`,
         "v.beam_alpha = v.pointer_owner ? math.clamp(v.beam_alpha + q.delta_time * (v.beam_wanted ? " +
-            `${1 / Raycasting.BeamFade} : -${1 / Raycasting.BeamFade}), 0, 1) : 0;`,
+            `${Number6(1 / FadeSeconds)} : -${Number6(1 / FadeSeconds)}), 0, 1) : 0;`,
         "v.beam_opacity = v.beam_alpha * v.beam_alpha * (3 - 2 * v.beam_alpha) * " +
             `math.min(1, v.beam_length / ${Raycasting.BeamFadeLength});`,
         `v.beam_level = math.round((1 - v.beam_opacity) * ${OpacityLevels - 1});`,
@@ -642,18 +709,14 @@ export function Create(shown: (player: Player) => boolean, report: (error: unkno
                 {
                     const state = states.get(player.id);
                     let placement = placements.get(player.id);
-                    const visible = shown(player);
-                    if (!visible || !state?.Eligible || !router.IsActionable(player.id))
+                    if (!shown(player) || !state?.Eligible || !router.IsActionable(player.id))
                     {
                         if (placement?.Actor.isValid && placement.Actor.dimension.id === player.dimension.id)
                         {
                             send(placement, EntityProperty.BeamRing, false, player);
                             send(placement, EntityProperty.BeamLine, false, player);
                             send(placement, EntityProperty.BeamPressed, false, player);
-                            if (!visible)
-                            {
-                                send(placement, EntityProperty.BeamColor, Hidden, player);
-                            }
+                            // Keep the private palette override so the client can finish fading out.
                         }
 
                         continue;
