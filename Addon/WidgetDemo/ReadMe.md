@@ -36,7 +36,7 @@ creative mode and receive a bow, arrows, and the **Widget Key**.
 2. Equip the bow, hold Use while aimed at the same button, then release while
    still aiming. The action bar shows the routed gesture and the counter
    increments on activation. In the back row, draw the bow on the slider or
-   scrollbar track and sweep your aim while holding Use.
+   scrollbar thumb and sweep your aim while holding Use.
 3. Join with a second player to see the same counter and compare the **Only …
    sees this** panels. The title and pointer readout belong to each player.
 
@@ -83,16 +83,22 @@ Status panel on the right. Between them are these panels:
    otherwise), and **Disabled** is disabled.
 4. **Scrolling.** A clipped list with a `"hover"` scrollbar. Aim at the list's
    right edge to reveal the scrollbar, privately for you. Use on a row picks it;
-   Use on the scrollbar track selects an offset. **Up** and **Down** scroll by one
-   row. **Track** cycles through hover, always, and hidden. The stone pillar in front of the
-   list blocks the pointer, which shows world occlusion.
+   Use on the rail centers the thumb at your aim. Use on the square arrows steps
+   the offset by 16 layout pixels. **Up** and **Down** scroll by one row.
+   **Track** cycles through hover, always, and hidden. The stone pillar in front
+   of the list blocks the pointer, which shows world occlusion.
 5. **Status.** A private panel that only you see. It follows your pointer
    through `useSyncExternalStore`: target, distance, and either "ready" or the
    reason you are denied.
 
-Use `/widget cursor false` to hide your pointer line, or `/widget cursor true`
-to restore normal drawing. Your preference is saved per player. Targeting,
-hover, and Use continue to work when your line is hidden.
+The cursor is a fixed-length diagonal line beside the crosshair. The client
+draws it in the HUD, so sweeping the camera or switching between near and far
+widgets keeps the line in the same place and at the same length. The server
+still updates visibility and color from each player's pointer state.
+
+Use `/widget cursor false` to hide your cursor, or `/widget cursor true` to
+restore it. Your preference is saved per player. Targeting, hover, and Use
+continue to work with the cursor hidden.
 
 Pointer line colors:
 
@@ -129,8 +135,10 @@ each player has their own pointer, hover and status panel.
   to compare blended alpha with the default depth-writing material. Look for
   seams and flicker in both modes while moving and watching the marquee.
 - **Input and audience.** Try ordinary Use and bow gestures with both a
-  controller and touch. Check where the pointer begins relative to the hand
-  and how it changes as you aim. On two clients, check that both see the same
+  controller and touch. Sweep between near and far controls and check that the
+  HUD line stays fixed beside the crosshair, including while turning quickly.
+  Check that the line disappears when aiming at **No line** and reappears on
+  another eligible surface. On two clients, check that both see the same
   Use counter and each sees their own Status title, pointer and hover. Record
   ordinary Use separately from the direct activation command.
 - **Frame layout.** Use **R** to change the recipe state and **±** to resize the

@@ -304,6 +304,10 @@
     "./Spatial/Text": {
       "types": "./Distribution/Spatial/Text.d.ts",
       "import": "./Distribution/Spatial/Text.js"
+    },
+    "./Spatial/ThemeMode": {
+      "types": "./Distribution/Spatial/ThemeMode.d.ts",
+      "import": "./Distribution/Spatial/ThemeMode.js"
     }
   },
   "scripts": {

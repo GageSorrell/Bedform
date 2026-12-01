@@ -18,7 +18,14 @@
         "SliderThumb": "textures/bedform_canvas/widget/widget_visual_skin_SliderThumb",
         "SliderThumbHover": "textures/bedform_canvas/widget/widget_visual_skin_SliderThumbHover",
         "ScrollGutter": "textures/bedform_canvas/widget/widget_visual_skin_ScrollGutter",
-        "ScrollThumb": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumb"
+        "ScrollThumb": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumb",
+        "ScrollThumbHover": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHover",
+        "ScrollArrowUp": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowUp",
+        "ScrollArrowDown": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowDown",
+        "ScrollArrowLeft": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowLeft",
+        "ScrollArrowRight": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowRight",
+        "ScrollThumbHorizontal": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHorizontal",
+        "ScrollThumbHorizontalHover": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHorizontalHover"
       },
       "geometry": {
         "default": "geometry.bedform_canvas.widget_visual_skin"

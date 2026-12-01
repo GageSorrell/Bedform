@@ -1496,6 +1496,48 @@ export const WidgetImages = Object.freeze({
             "FrameCount": 1,
             "FrameTicks": 1
         }
+    },
+    "ScrollThumbHover": {
+        "Source": "Derived from ScrollThumb",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_scroll_thumb_hover",
+            "Particle": "bedform_canvas:widget_scroll_thumb_hover",
+            "Width": 3,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "ScrollThumbHorizontal": {
+        "Source": "Derived from ScrollThumb",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_scroll_thumb_horizontal",
+            "Particle": "bedform_canvas:widget_scroll_thumb_horizontal",
+            "Width": 5,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "ScrollThumbHorizontalHover": {
+        "Source": "Derived from ScrollThumb",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_scroll_thumb_horizontal_hover",
+            "Particle": "bedform_canvas:widget_scroll_thumb_horizontal_hover",
+            "Width": 5,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
     }
 } as const);
 

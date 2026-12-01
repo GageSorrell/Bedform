@@ -16,7 +16,14 @@
             "Texture.SliderThumb",
             "Texture.SliderThumbHover",
             "Texture.ScrollGutter",
-            "Texture.ScrollThumb"
+            "Texture.ScrollThumb",
+            "Texture.ScrollThumbHover",
+            "Texture.ScrollArrowUp",
+            "Texture.ScrollArrowDown",
+            "Texture.ScrollArrowLeft",
+            "Texture.ScrollArrowRight",
+            "Texture.ScrollThumbHorizontal",
+            "Texture.ScrollThumbHorizontalHover"
           ]
         }
       },

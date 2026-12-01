@@ -232,6 +232,66 @@ test("viewport offsets clamp and rendering/hit-testing use identical rectangular
         "Hidden pointer lines do not remove hit targets."
     );
 });
+test("scrollbar geometry follows orientation, arrows, offset, resizing and visibility", () =>
+{
+    const first = N(Kind.Panel, { Width: 80, Height: 50 });
+    const second = N(Kind.Panel, { Width: 80, Height: 50 });
+    const scroll = N(Kind.ScrollView, { Width: 40, Height: 24 }, [ first, second ]);
+    const root = V([ scroll ]);
+    const commit = (props: Record<string, unknown>, children = [ first, second ]) =>
+        Layout.Compute([ { ...root, Children: [ { ...scroll, Props: { ...scroll.Props, ...props },
+            Children: children } ] } ]);
+    const defaults = commit({});
+    const vertical = Item(defaults, scroll).Scrollbar!;
+    assert.equal(vertical.Start, undefined);
+    assert.equal(vertical.End, undefined);
+    assert.equal(vertical.Rail.Height, 24);
+    assert.ok(vertical.Depth > Item(defaults, first).Depth, "the scrollbar is in front of overlapping rows");
+
+    const horizontal = { Arrows: true, Orientation: "horizontal", ScrollX: 999 };
+    const result = commit(horizontal);
+    const item = Item(result, scroll);
+    const bar = item.Scrollbar!;
+    assert.equal(item.Scroll?.X, 120);
+    assert.deepEqual(Item(result, second).Bounds.X, -40, "horizontal flow follows the orientation by default");
+    assert.deepEqual(bar.Start, { X: 0, Y: 20, Width: 4, Height: 4 });
+    assert.deepEqual(bar.End, { X: 36, Y: 20, Width: 4, Height: 4 });
+    assert.deepEqual(bar.Rail, { X: 4, Y: 20, Width: 32, Height: 4 });
+    assert.deepEqual(bar.Thumb, { X: 28, Y: 20, Width: 8, Height: 4 });
+    const hidden = Item(commit({ ...horizontal, scrollbarVisibility: "hidden" }), scroll);
+    assert.equal(hidden.Scrollbar, undefined);
+    assert.deepEqual(hidden.Scroll, item.Scroll);
+    const hover = Item(commit({ ...horizontal, scrollbarVisibility: "hover" }), scroll);
+    assert.deepEqual(hover.Track, item.Track);
+    const resized = Item(commit(horizontal, [ first ]), scroll);
+    assert.equal(resized.Scroll?.X, 40);
+    assert.equal(resized.Scrollbar?.Thumb.Width, 16);
+    const fits = Item(commit({ ...horizontal, Width: 80 }, [ first ]), scroll);
+    assert.equal(fits.Track, undefined);
+    assert.equal(fits.Scroll?.X, 0);
+    const short = Item(commit({ ...horizontal, Width: 8 }), scroll).Scrollbar!;
+    assert.equal(short.Start, undefined);
+    assert.deepEqual(short.Thumb, short.Rail);
+    assert.equal(Item(commit({ ...horizontal, Width: 0 }), scroll).Track, undefined);
+
+    const upDown = Item(commit({ Arrows: true }), scroll).Scrollbar!;
+    assert.deepEqual(upDown.Start, { X: 36, Y: 0, Width: 4, Height: 4 });
+    assert.deepEqual(upDown.End, { X: 36, Y: 20, Width: 4, Height: 4 });
+    assert.equal(upDown.Thumb.Width, upDown.Start?.Width);
+});
+
+test("ScrollView rejects native actors through resolved children and transparent scopes", () =>
+{
+    for (const actor of [ N(Kind.ItemStack, { Item: "minecraft:stick" }),
+        N(Kind.Mob, { Type: "minecraft:pig" }) ])
+    {
+        assert.doesNotThrow(() => Layout.Compute([ V([ actor ]) ]));
+        const wrapped = N(Kind.InputScope, {}, [ N(Kind.Panel, {}, [ actor ]) ]);
+        const scroll = N(Kind.ScrollView, { Width: 20, Height: 10 }, [ wrapped ]);
+        assert.throws(() => Layout.Compute([ V([ scroll ]) ]), /ScrollView cannot clip native ItemStack or Mob/);
+    }
+});
+
 test("nonvisual scopes inherit item and access requirements without flow boxes or arbitrary clipping", () =>
 {
     const access = { MaxPlayers: 2 };
@@ -785,6 +845,50 @@ test("frames allow transparent wrappers and reject hidden visual ancestry", asyn
         }
     }
 });
+test("Button appearance changes native default sizing and keeps mounted Button and Text identity", async () =>
+{
+    const tree = (appearance?: C.ButtonProps["appearance"], size?: Pick<C.ButtonProps, "Width" | "Height">) =>
+        React.createElement(C.View, { Align: "stretch",
+            Dimension: "test:world",
+            Width: 200 }, React.createElement(C.Button, { appearance,
+            ...size }, React.createElement(C.Text, null, "Continue")));
+    const fixture = await Fixture(tree());
+    try
+    {
+        const button = () => fixture.Root.Layout!.Items.find((entry) => entry.Type === Kind.Button)!;
+        const label = () => fixture.Root.Layout!.Items.find((entry) => entry.Type === Kind.Text)!;
+        const id = button().Id;
+        const labelId = label().Id;
+        for (const [ appearance, size, width, height ] of [
+            [ undefined, undefined, 200, 28 ],
+            [ "raised", undefined, 128, 26 ],
+            [ "raised", { Width: 80,
+                Height: 24 }, 80, 24 ],
+            [ "pause", undefined, 200, 28 ]
+        ] as const)
+        {
+            if (appearance !== undefined)
+            {
+                const revision = fixture.Root.Layout!.Revision;
+                fixture.Root.Render(tree(appearance, size));
+                await fixture.Scene.System.Until(() => fixture.Root.Layout!.Revision > revision);
+            }
+
+            assert.equal(button().Id, id);
+            assert.equal(button().Props.appearance, appearance ?? "pause");
+            assert.equal(button().Bounds.Width, width);
+            assert.equal(button().Bounds.Height, height);
+            assert.equal(label().Id, labelId);
+            assert.equal(label().ParentId, id);
+            assert.equal(label().Text?.Lines[0]?.Value, "Continue");
+        }
+    }
+    finally
+    {
+        await fixture.Runtime.Dispose();
+    }
+});
+
 test("theme changes, titled content insets and controlled tab metadata remain reactive", async () =>
 {
     const action = (): void => undefined;

@@ -511,7 +511,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
 
     if (
         type === Kind.Button &&
-        ![ "pause", "raised" ].includes((props.appearance ?? "pause") as string)
+        props.appearance !== undefined && props.appearance !== "pause" && props.appearance !== "raised"
     )
     {
         throw new Error("Invalid Button appearance.");

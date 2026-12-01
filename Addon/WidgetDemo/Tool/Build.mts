@@ -12,11 +12,16 @@
 /* Pack content retains authored Bedrock key ordering. */
 /* eslint-disable sort-keys */
 
-import { DepthSuffix, OrientedSuffix, Rectangle } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { DepthSuffix, OrientedSuffix, Rectangle,
+    Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
+import { TitleOf, TitlePrefix } from "../Script/Cursor.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Build as BuildCanvas } from "../../BedformCanvas/Tool/Build.mts";
+import { DefaultColors } from "../../../Package/Bedform/Source/Spatial/Pointer.js";
+import { DeniedColors } from "../Script/App.ts";
+import { PNG } from "pngjs";
 import { PanelColor } from "../Script/Scene.ts";
 import { build } from "esbuild";
 import path from "node:path";
@@ -166,6 +171,69 @@ async function WritePanelQuad(packs: Packs): Promise<void>
 }
 
 /**
+ * Builds a center-anchored HUD line for each pointer color and routes private cursor titles to it.
+ *
+ * @category Serialization
+ * @since 1.0.20
+ */
+async function WriteCursor(packs: Packs): Promise<void>
+{
+    const size = 24;
+    const textureDirectory = "textures/ui/widget_demo";
+    await mkdir(path.join(packs.Resource, textureDirectory), { recursive: true });
+    const title = "#widget_demo_cursor_title";
+    const titleBinding = { binding_type: "global",
+        binding_condition: "always",
+        binding_name: "#hud_title_text_string",
+        binding_name_override: title };
+    const colors = new Set([ ...Object.values(DefaultColors), ...Object.values(DeniedColors) ]);
+    const controls = [];
+    for (const color of colors)
+    {
+        const name = `cursor_${color.slice(1).toLowerCase()}`;
+        const texture = `${textureDirectory}/${name}`;
+        const image = new PNG({ width: size,
+            height: size });
+        const rgb = Buffer.from(color.slice(1), "hex");
+        for (let y = 2; y < size - 2; y++)
+        {
+            for (let x = 2; x < size - 2; x++)
+            {
+                if (Math.abs(x - y) <= 1)
+                {
+                    const index = (y * size + x) * 4;
+                    image.data[index] = rgb[0];
+                    image.data[index + 1] = rgb[1];
+                    image.data[index + 2] = rgb[2];
+                    image.data[index + 3] = 255;
+                }
+            }
+        }
+        await writeFile(path.join(packs.Resource, `${texture}.png`), PNG.sync.write(image));
+
+        controls.push({ [name]: { type: "image",
+            anchor_from: "center",
+            anchor_to: "center",
+            offset: [ 13, 13 ],
+            size: [ size, size ],
+            texture,
+            layer: 31,
+            visible: false,
+            bindings: [ titleBinding, { binding_type: "view",
+                source_property_name: `(${title} = '${TitleOf(Tint(color))}')`,
+                target_property_name: "#visible" } ] } });
+    }
+
+    await Json(path.join(packs.Resource, "ui/hud_screen.json"), { namespace: "hud",
+        hud_content: { modifications: [ { array_name: "controls",
+            operation: "insert_back",
+            value: controls } ] },
+        "hud_title_text/title_frame": { bindings: [ titleBinding, { binding_type: "view",
+            source_property_name: `(${title} = (${title} - '${TitlePrefix}'))`,
+            target_property_name: "#visible" } ] } });
+}
+
+/**
  * Builds fresh pack directories under dist and returns their paths.
  *
  * @category Serialization
@@ -269,6 +337,7 @@ export async function Build(): Promise<Packs>
     await writeFile(path.join(packs.Resource, "texts/en_US.lang"), lang.join("\n") + "\n");
     await Json(path.join(packs.Resource, "texts/languages.json"), [ "en_US" ]);
     await WritePanelQuad(packs);
+    await WriteCursor(packs);
     await Json(path.join(packs.Resource, "animations/item_use_probe.animation.json"), {
         format_version: "1.8.0",
         animations: {

@@ -367,6 +367,25 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
         descriptors[name] = descriptors.ScrollArrowUp;
     }
 
+    const thumb = images.get("ScrollThumb")!;
+    const hover = new PNG({ width: thumb.width, height: thumb.height });
+    hover.data.set(thumb.data);
+    for (let i = 0; i < hover.data.length; i += 4)
+    {
+        for (let channel = i; channel < i + 3; channel++)
+        {
+            hover.data[channel] = Math.round(hover.data[channel]! * 0.65 + 255 * 0.35);
+        }
+    }
+
+    images.set("ScrollThumbHover", hover);
+    images.set("ScrollThumbHorizontal", Turn(thumb));
+    images.set("ScrollThumbHorizontalHover", Turn(hover));
+    for (const name of [ "ScrollThumbHover", "ScrollThumbHorizontal", "ScrollThumbHorizontalHover" ])
+    {
+        descriptors[name] = { Source: "Derived from ScrollThumb", Metadata: null };
+    }
+
     const preview = new PNG({ width: 512,
         height: Math.ceil(images.size / 8) * 48 });
     let index = 0;

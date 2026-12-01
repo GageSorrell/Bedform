@@ -42,9 +42,14 @@ unaffected. Sprite alpha multiplies the supplied tint alpha.
 
 The two requested button appearances share an actual native reference in this client:
 `pause.pause_button_template` and `disconnect.menu_button_template` both inherit
-`common_buttons.light_text_button`. The generator records that equivalence instead
-of fabricating different artwork. Both retain independent appearance names for the
-component owner. Dark-theme variants use the corresponding native dark button assets.
+`common_buttons.light_text_button`. The captured pause template uses
+`["100%", 28]`, and the captured disconnect template uses `[128, 26]` and
+anchors at the top center of its screen. Spatial Button exposes these size defaults
+as `pause` and `raised`, with positioning supplied by the parent layout. Both share the light
+normal, hover, pressed and disabled artwork and its source slicing. WidgetDemo
+passes each committed rectangle to the same nine-slice visual actor for local
+camera hover, with per-viewer particle rendering where the actor cannot be used.
+Dark-theme variants use the corresponding native dark button assets.
 Disabled and normal states can legitimately share individual icons; disabled alpha,
 selected borders and control event semantics belong to the rendering component.
 

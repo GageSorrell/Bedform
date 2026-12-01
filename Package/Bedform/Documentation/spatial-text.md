@@ -84,11 +84,17 @@ shared Canvas packs. `ToLegacyGlyphs` from `bedform/Spatial/Text` opts into
 Canvas stand-ins for Symbols for Legacy Computing. PUA font ink is baked dark
 gray. Canvas's white glyph particle textures accept arbitrary RGB/RGBA tints.
 
-The outer Text's native color can be arbitrary RGB/RGBA. Both default theme
-foregrounds are #4D4D4D, including `§r` resets, and custom ThemeProvider foreground
-tokens and explicit Color values override them reactively. Nested colors use
-the nearest Bedrock § palette color; nested alpha must equal the outer alpha.
-Nested providers and separate React roots keep their own defaults and overrides.
+The outer Text's native color can be arbitrary RGB/RGBA. Each React root starts
+with the dark theme. `ThemeProvider` accepts `"light"`, `"dark"` or the corresponding
+resolved value from `bedform/Spatial/ThemeMode`. An explicit selection starts
+from that palette. Omit `theme` to inherit the enclosing tokens, and pass
+`Tokens` to override specific colors or spacing for that subtree. These updates
+preserve descendant state. Both stock foregrounds use `#4D4D4D`, including
+`§r` resets. An explicit Text `Color` takes precedence over the foreground token.
+Nested Text colors use the nearest Bedrock § palette color and must share the
+outer alpha. Canvas font glyphs retain their baked `#4D4D4D` ink under all
+provider palettes and Text `Color` values. Use Canvas glyph particles for
+arbitrary RGB/RGBA glyph tint, including partial opacity.
 `CreateSurface` can resolve an outer color per viewer on each update. Returning
 `undefined` restores the committed color and retains the native line handle.
 Default Callout headings, ItemStack quantities above one, and Canvas PUA

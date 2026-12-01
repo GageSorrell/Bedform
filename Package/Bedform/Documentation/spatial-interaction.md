@@ -97,7 +97,8 @@ A native Use of a managed target works as follows:
 4. A valid Use calls `OnActivate`, then the control's change callback:
    - `Toggle`: `OnChange` with the inverted `Checked`;
    - `Slider`: `OnChange` with the value at the hit point (click-to-set);
-   - ScrollView track: `OnScroll` with the offset at the hit point.
+   - ScrollView: `OnScroll` with a 16-pixel arrow step, a rail click that centers
+     the thumb on the hit, or the current offset when clicking the thumb.
 5. The router reports the activated control as pressed for `PressTicks` updates
    (default 4). The pointer line shows an observed Use while aiming at that control.
 
@@ -121,8 +122,10 @@ control, a gesture begins:
 
 - **Start.** `OnUseStart` is called. Reach does not apply.
 - **Drag.** A `Slider` sets its value at the start, then follows the ray across
-  the control's plane on every update. A ScrollView track does the same through
-  `OnScroll`, and keeps a `"hover"` scrollbar shown until the gesture ends.
+  the control's plane on every update. A ScrollView rail or thumb reports through
+  `OnScroll`, preserving the point on the thumb where it was grabbed. An arrow
+  performs one step at the start. A `"hover"` scrollbar stays shown to the
+  gesture's player until the gesture ends.
   During a drag, the change callback receives the gesture's `useStart` event with
   the current `Point`. Unchanged values are not repeated.
 - **Release.** The native release calls `OnUseRelease`. Press-style controls
@@ -179,6 +182,3 @@ update cancels every newly unauthorized gesture.
 - Whether the native Use of a proxy reaches `playerInteractWithEntity`, and the
   ordering of item stop and release events, are qualified by the native fixture
   (`ty2k.17`). The stop grace period tolerates either order.
-- ScrollView arrows and thumb geometry belong to the ScrollView delivery
-  (`ty2k.21`). Track activation currently maps the aimed position along the track
-  onto the scrollable range (`Layout.Item.ScrollRange`).

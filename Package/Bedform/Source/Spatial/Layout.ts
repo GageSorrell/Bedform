@@ -104,6 +104,22 @@ export interface TextLayout {
 export const ScrollbarThickness = 6 as const;
 
 /**
+ * Committed scrollbar artwork in View pixels. Start and End are the optional square arrow buttons.
+ * The rail and thumb share their cross-axis thickness. Track on the owning item includes the arrows
+ * and the full pointer strip. Depth is the rail's paint plane.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Scrollbar {
+    readonly Rail: Box;
+    readonly Thumb: Box;
+    readonly Start?: Box;
+    readonly End?: Box;
+    readonly Depth: number;
+}
+
+/**
  * One committed visual box, shared by surface rendering and analytic targeting.
  * Clip is absent outside ScrollView; an empty clip is explicitly zero-sized. Track is present only on a
  * ScrollView whose content overflows its scroll axis and whose scrollbar is not "hidden": it is the
@@ -132,6 +148,7 @@ export interface Item extends Policy {
     readonly Scroll?: Point;
     readonly ScrollRange?: Point;
     readonly Track?: Box;
+    readonly Scrollbar?: Scrollbar;
 }
 
 /**
@@ -305,6 +322,11 @@ function Validate(
 
         const childContext = ChildContext(context, node.Type);
         CheckProps(node.Type, node.Props);
+        if ((node.Type === Kind.ItemStack || node.Type === Kind.Mob) && context.Ancestors.includes(Kind.ScrollView))
+        {
+            throw new Error("ScrollView cannot clip native ItemStack or Mob children.");
+        }
+
         const children = VisibleChildren(node.Children);
         if (
             node.Type === Kind.Slot &&
@@ -362,6 +384,31 @@ function Validate(
 
         throw new LayoutError(node.Id, (error as Error).message, { cause: error });
     }
+}
+
+/**
+ * Fits the artwork into its pointer strip, keeping square arrows and a nonnegative thumb travel.
+ * When there is no room for both arrows and a rail, the rail uses the full length.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+function ScrollbarOf(track: Box, vertical: boolean, arrows: boolean, range: number, offset: number): Scrollbar
+{
+    const length = vertical ? track.Height : track.Width;
+    const width = Math.min(4, vertical ? track.Width : track.Height);
+    const square = arrows && length > 2 * width ? width : 0;
+    const railLength = length - 2 * square;
+    const thumbLength = Math.min(railLength, Math.max(8, railLength * length / (length + range)));
+    const thumbStart = square + (railLength - thumbLength) * offset / range;
+    const box = (start: number, size: number): Box => vertical
+        ? Rect(track.X + track.Width - width, track.Y + start, width, size)
+        : Rect(track.X + start, track.Y + track.Height - width, size, width);
+    return Object.freeze({ Depth: 0,
+        Rail: box(square, railLength),
+        Thumb: box(thumbStart, thumbLength),
+        ...(square ? { Start: box(0, square),
+            End: box(length - square, square) } : {}) });
 }
 
 /**
@@ -429,7 +476,9 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy): ReadonlyArray<Plan>
                 Padding: padding,
                 Policy: policy,
                 Props: props,
-                Row: node.Type === Kind.Row || node.Type === Kind.Tabs || props.Direction === "row",
+                Row: node.Type === Kind.Row || node.Type === Kind.Tabs || props.Direction === "row" ||
+                    (node.Type === Kind.ScrollView && props.Direction === undefined &&
+                        props.Orientation === "horizontal"),
                 Text: text ? Content(node) : undefined
             }
         ];
@@ -692,13 +741,23 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         const mainSpace = plan.Row ? content.Width : content.Height;
         const growth = flow.reduce((total: number, child: Plan) => total + (child.Props.Grow ?? 0), 0);
         const free = Math.max(0, mainSpace - base);
-        const extentWidth = plan.Row
+        let extentWidth = plan.Row
             ? Math.max(content.Width, base)
             : Math.max(content.Width, ...sizes.map((size: Size) => size.Width));
-        const extentHeight = plan.Row
+        let extentHeight = plan.Row
             ? Math.max(content.Height, ...sizes.map((size: Size) => size.Height))
             : Math.max(content.Height, base);
         const viewport = plan.Node.Type === Kind.ScrollView;
+        if (viewport)
+        {
+            for (const child of plan.Children.filter((entry: Plan) => entry.Props.Position === "absolute"))
+            {
+                const size = Measure(child);
+                extentWidth = Math.max(extentWidth, (child.Props.X ?? 0) + size.Width);
+                extentHeight = Math.max(extentHeight, (child.Props.Y ?? 0) + size.Height);
+            }
+        }
+
         const scroll = viewport
             ? Object.freeze({
                 X: Math.min((props.ScrollX as number) ?? 0, extentWidth - content.Width),
@@ -715,6 +774,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
         const track =
             viewport &&
             props.scrollbarVisibility !== "hidden" &&
+            content.Width > 0 && content.Height > 0 &&
             (vertical ? extentHeight > content.Height : extentWidth > content.Width)
                 ? vertical
                     ? Rect(
@@ -746,7 +806,9 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             ...plan.Policy,
             Scroll: scroll,
             ...(scrollRange ? { ScrollRange: scrollRange } : {}),
-            ...(track ? { Track: track } : {}),
+            ...(track ? { Track: track,
+                Scrollbar: ScrollbarOf(track, vertical, props.Arrows === true,
+                    vertical ? scrollRange!.Y : scrollRange!.X, vertical ? scroll!.Y : scroll!.X) } : {}),
             Text:
                 plan.Text
                     ? Object.freeze({
@@ -846,7 +908,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                     plan.Node.Id,
                     tabSize.Width,
                     tabSize.Height,
-                    clip,
+                    childClip,
                     nodeHidden || tabSize.Width > Math.max(0, currentFrame.Width - inset),
                     nodeLayer + 1,
                     currentFrame
@@ -904,14 +966,30 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                 const dimension = node.Props.Dimension as string | Types.Dimension;
                 const layerDepth = (node.Props.LayerDepth as number) ?? SurfaceDefaults.LayerDepth;
                 const painted = items.slice(before).filter((item: Item) => !item.Hidden);
-                const depths = Depths(painted.map((item: Item) => ({
-                    Bounds: item.Clip ? Intersect(item.Bounds, item.Clip) : item.Bounds,
+                const last = new Map<number, number>();
+                for (const item of items.slice(before).reverse())
+                {
+                    if (item.ParentId !== undefined && !last.has(item.ParentId))
+                    {
+                        last.set(item.ParentId, last.get(item.Id) ?? item.Order);
+                    }
+                }
+
+                const entries = painted.flatMap((item: Item) => [
+                    { Box: item.Bounds, Item: item, Order: item.Order, Track: false },
+                    ...(item.Track ? [ { Box: item.Track, Item: item,
+                        Order: (last.get(item.Id) ?? item.Order) + 0.5, Track: true } ] : [])
+                ]).sort((a, b) => a.Order - b.Order || b.Item.Order - a.Item.Order);
+                const depths = Depths(entries.map(({ Box: box, Item: item }) => ({
+                    Bounds: item.Clip ? Intersect(box, item.Clip) : box,
                     Layer: item.Layer
                 })), layerDepth);
-                painted.forEach((item: Item, index: number): void =>
+                entries.forEach(({ Item: { Order }, Track }, index: number): void =>
                 {
-                    items[item.Order] = Object.freeze({ ...item,
-                        Depth: depths[index]! });
+                    const item = items[Order]!;
+                    items[Order] = Object.freeze(Track
+                        ? { ...item, Scrollbar: Object.freeze({ ...item.Scrollbar!, Depth: depths[index]! }) }
+                        : { ...item, Depth: depths[index]! });
                 });
                 views.push(
                     Object.freeze({
@@ -963,7 +1041,7 @@ export function HitTest(layout: Result, viewId: number, point: Point): ReadonlyA
                 (!item.Clip || contains(item.Clip)) &&
                 (!item.Text || item.Text.Lines.some((line: PreparedLine) =>
                     TextLineVisible(item, line) && contains({
-                        Height: item.Text!.Font === "Legacy" ? 12 : 10,
+                        Height: line.Height,
                         Width: line.Width,
                         X: item.Content.X + line.X,
                         Y: item.Content.Y + line.Y

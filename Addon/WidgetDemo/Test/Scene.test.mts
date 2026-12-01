@@ -139,6 +139,9 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         assert.equal(quit.X - pause.X - pause.Width, Metric.RowGap);
         assert.equal(practice.Bounds.Width - quit.X - quit.Width, Metric.Inset);
         assert.equal(practice.Bounds.Height - pause.Y - pause.Height, Metric.Inset);
+        assert.equal(pause.Height, 28);
+        assert.equal(quit.Height, 26);
+        assert.equal(pause.Y + pause.Height / 2, quit.Y + quit.Height / 2);
         const eye = { x: 0.5,
             y: EyeLevel,
             z: 0.5 };
@@ -149,7 +152,6 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             assert.ok(label);
             const { Bounds } = label;
             const { Content } = button;
-            assert.equal(button.Bounds.Height, Metric.Button);
             assert.equal(label.Text?.Lines[0].Font, "Legacy");
             assert.equal(Bounds.X + Bounds.Width / 2, Content.X + Content.Width / 2);
             assert.equal(Bounds.Y + Bounds.Height / 2, Content.Y + Content.Height / 2);
@@ -283,12 +285,36 @@ test("widget actors reconcile by committed item and restore particle fallback on
         near(face.properties.get(SkinProperty.BorderX), 1 / ppb);
         near(face.properties.get(FocusProperty.OffsetX), 0);
         assert.equal(face.properties.get(SkinProperty.Pressed), WidgetSkin.ButtonLightPressed.Index);
+        const appearanceChange = { ...layout,
+            Items: layout.Items.map((item) => item.Id === pause.Id ? { ...item,
+                Bounds: { ...item.Bounds,
+                    Height: 26 },
+                Props: { ...item.Props,
+                    appearance: "raised" } } : item) };
+        const beforeAppearance = actors.length;
+        visual.Sync(appearanceChange, { Pressed: (item) => item === pause.Id });
+        assert.equal(actors.length, beforeAppearance);
+        assert.ok(face.isValid);
+        near(face.properties.get(VisualProperty.Height), 26 / ppb);
+        near(face.properties.get(FocusProperty.Height), 26 / ppb);
+        assert.equal(face.properties.get(VisualProperty.Pressed), true);
+        visual.Sync(layout, pressed);
         const gutter = skins.find((actor) => actor.properties.get(SkinProperty.Hover) ===
             WidgetSkin.ScrollGutter.Index)!;
         assert.equal(gutter.properties.get(SkinProperty.Normal),
             scroll.Props.scrollbarVisibility === "hover" ? HiddenSkin : WidgetSkin.ScrollGutter.Index);
         near(gutter.properties.get(FocusProperty.Width), scroll.Track!.Width / ppb);
         near(gutter.properties.get(VisualProperty.Width), 4 / ppb);
+        const scrollSkins = [ WidgetSkin.ScrollGutter, WidgetSkin.ScrollThumbHover,
+            WidgetSkin.ScrollArrowUp, WidgetSkin.ScrollArrowDown ];
+        visual.Sync(layout, { Pressed: (id) => id === scroll.Id });
+        for (const skin of scrollSkins)
+        {
+            const actor = skins.find((entry) => entry.properties.get(SkinProperty.Hover) === skin.Index)!;
+            assert.equal(actor.properties.get(SkinProperty.Normal), HiddenSkin);
+            assert.equal(actor.properties.get(VisualProperty.Pressed), false,
+                "one viewer's press must not reveal the hover scrollbar to all viewers");
+        }
 
         const toggle = actors.find((actor) => actor.isValid && actor.typeId === WidgetVisualEntity.Toggle)!;
         assert.equal(toggle.properties.get(VisualProperty.Checked), false);
@@ -344,6 +370,48 @@ test("widget actors reconcile by committed item and restore particle fallback on
     }
 });
 
+test("both Button appearances select the same native art in all states on actors and particles", async () =>
+{
+    const { Layout: layout, Stop } = await Commit();
+    try
+    {
+        const buttons = layout.Items.filter((item) => item.Type === Kind.Button &&
+            layout.Views.find((view) => view.Id === item.ViewId)?.Transform.position.z === Practice.Z);
+        assert.equal(buttons.length, 2);
+        for (const button of buttons)
+        {
+            for (const [ state, art ] of [
+                [ "Normal", "ButtonLightNormal" ],
+                [ "Hover", "ButtonLightHover" ],
+                [ "Pressed", "ButtonLightPressed" ],
+                [ "Disabled", "ButtonDisabled" ]
+            ] as const)
+            {
+                const disabled = state === "Disabled";
+                const item = { ...button,
+                    Props: { ...button.Props,
+                        Disabled: disabled } };
+                const [ part ] = SkinParts(item)!;
+                assert.equal(part[state], art);
+                assert.deepEqual(part.Box, button.Bounds);
+                const sprites = Paint({ ...layout,
+                    Items: [ item ] }, {
+                    Active: () => state === "Pressed" || disabled,
+                    Control: state === "Hover" || disabled ? item.Id : undefined,
+                    Pressed: false
+                }, () => false).flatMap((group) => group.Sprites);
+                const particle = WidgetImages[art].Image.Particle;
+                assert.equal(sprites.length, disabled ? 1 : 9);
+                assert.ok(sprites.every((sprite) => sprite.Particle.startsWith(particle)));
+            }
+        }
+    }
+    finally
+    {
+        await Stop();
+    }
+});
+
 test("actor skin layers cover exactly the boxes and borders that particle painting draws", async () =>
 {
     const { Layout: layout, Stop } = await Commit();
@@ -352,7 +420,7 @@ test("actor skin layers cover exactly the boxes and borders that particle painti
         let checked = 0;
         for (const item of layout.Items)
         {
-            const parts = SkinParts(layout, item);
+            const parts = SkinParts(item);
             if (!parts || item.Clip)
             {
                 continue;
@@ -585,8 +653,16 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
                 Pressed: false }).includes("bedform_canvas:widget_button_light_hover"));
             assert.ok(particles({ Control: button.Id,
                 Pressed: true }).includes("bedform_canvas:widget_button_light_pressed"));
-            assert.ok(particles({ Pressed: false }, true).includes("bedform_canvas:widget_scroll_thumb"));
+            assert.ok(particles({ Pressed: false }, true).includes("bedform_canvas:widget_scroll_thumb_hover"));
             const scroll = layout.Items.find((item) => item.Type === Kind.ScrollView)!;
+            const shared = (shown: boolean, track?: number) => Paint(layout, { Active: () => true, Pressed: false,
+                Track: track }, () => shown, undefined, (id) => id === scroll.Id)
+                .flatMap((group) => group.Sprites)
+                .map((sprite) => sprite.Particle);
+            const thumb = WidgetImages.ScrollThumbHover.Image.Particle;
+            assert.ok(!shared(true, scroll.Id).includes(thumb), "the aimed viewer already sees the actors");
+            assert.ok(shared(true).includes(thumb), "only the off-track gesture owner receives retention paint");
+            assert.ok(!shared(false).includes(thumb), "another viewer receives no retention paint");
             const clipped = Paint(layout, { Pressed: false }, () => false)
                 .find((group) => group.View.Id === scroll.ViewId)!.Sprites;
             const viewport = scroll.Content;
@@ -605,6 +681,22 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
             await fixture.Stop();
         }
     });
+
+test("scrolling clips image geometry, frame UVs and pointer admission to the same rectangle", () =>
+{
+    const source = { ...WidgetImages.ButtonDisabled.Image, FrameCount: 2, FrameTicks: 1 };
+    const image = { Children: [], Hidden: false, Id: 3,
+        Props: { Height: 20, OnActivate: () => undefined, Source: source, Width: 16 }, Type: Kind.Image };
+    const viewport = { Children: [ image ], Hidden: false, Id: 2,
+        Props: { Height: 10, ScrollY: 5, Width: 20, scrollbarVisibility: "hidden" }, Type: Kind.ScrollView };
+    const layout = Layout.Compute([ { Children: [ viewport ], Hidden: false, Id: 1,
+        Props: { Dimension: "minecraft:overworld" }, Type: Kind.View } ]);
+    const [ sprite ] = Paint(layout, { Pressed: false }, () => false, undefined, undefined, 1)[0]!.Sprites;
+    assert.deepEqual(sprite.Bounds, { Height: 10, Width: 16, X: 0, Y: 0 });
+    assert.deepEqual(sprite.UV, { Height: source.Height / 2, Width: source.Width, X: 0, Y: source.Height * 1.25 });
+    assert.equal(Pointer.Regions(layout, 1, { X: 4, Y: 4 })[0]?.Item.Id, image.Id);
+    assert.ok(!Pointer.Regions(layout, 1, { X: 4, Y: 11 }).some((region) => region.Item.Id === image.Id));
+});
 
 test("hover and press recolor only the enabled toggle thumb, which rests flush with the back", async () =>
 {

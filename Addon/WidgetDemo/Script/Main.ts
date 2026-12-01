@@ -16,6 +16,7 @@ import * as AnchoredTargets from "./AnchoredTargets.js";
 import * as App from "./App.js";
 import * as Backend from "./Backend.js";
 import * as CameraFocus from "./CameraFocus.js";
+import * as Cursor from "./Cursor.js";
 import * as Focus from "../../../Package/Bedform/Source/Spatial/Focus.js";
 import * as Gallery from "./Gallery.js";
 import * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
@@ -61,6 +62,7 @@ const SceneVersion = 2;
 const Sources: Map<number, Renderer.Root> = new Map();
 const Statuses: Map<string, Renderer.Root> = new Map();
 const TargetViewers = new Set<string>();
+const CursorTitles = new Map<string, readonly [ title: string, refreshAt: number ]>();
 const TargetTypes: ReadonlyArray<string> = [ WidgetTarget.Cell.Type, WidgetTarget.Panel.Type ];
 let Visuals: WidgetActors.Visuals | undefined;
 let VisualMode: "particles" | "entities" = "entities";
@@ -75,7 +77,7 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }: StartupEvent) 
 {
     customCommandRegistry.registerEnum(CommandId.WidgetAction, [ "cursor" ]);
     customCommandRegistry.registerCommand({ cheatsRequired: false,
-        description: "Show or hide your widget cursor line.",
+        description: "Show or hide your widget cursor.",
         mandatoryParameters: [ { name: CommandId.WidgetAction,
             type: CustomCommandParamType.Enum }, { name: "enabled",
             type: CustomCommandParamType.Boolean } ],
@@ -239,7 +241,8 @@ Shared.Render(React.createElement(App.Scene, {
 }));
 
 const Tracker = Pointer.Start({
-    CreateVariables: Variables,
+    // The HUD uses the resolved state below and draws its own fixed-length line.
+    Draw: (): void => undefined,
     OnError: (error: Error): void => Report("pointer", error),
     ShowLine: (player: Pointer.Player): boolean =>
         !(player instanceof Player) || player.getDynamicProperty(DynamicProperty.CursorVisible) !== false,
@@ -357,6 +360,37 @@ const Router = Interaction.Start({
 });
 Tracker.Subscribe((states: ReadonlyMap<string, Pointer.State>) =>
 {
+    const tick = system.currentTick;
+    for (const player of world.getAllPlayers())
+    {
+        const title = Cursor.TitleOf(states.get(player.id)?.Line?.Color);
+        const current = CursorTitles.get(player.id);
+        if ((title === Cursor.HiddenTitle && current === undefined) ||
+            (current?.[0] === title && current[1] > tick))
+        {
+            continue;
+        }
+
+        try
+        {
+            player.onScreenDisplay.setTitle(title, { fadeInDuration: 0,
+                fadeOutDuration: 0,
+                stayDuration: 40 });
+            if (title === Cursor.HiddenTitle)
+            {
+                CursorTitles.delete(player.id);
+            }
+            else
+            {
+                CursorTitles.set(player.id, [ title, tick + 20 ]);
+            }
+        }
+        catch (error)
+        {
+            Report("cursor", error);
+        }
+    }
+
     for (const viewer of Latency.Viewers())
     {
         Latency.Sample(viewer, states.get(viewer), Router.Proxy(viewer)?.id ?? null);
@@ -672,6 +706,7 @@ world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAf
 });
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
 {
+    CursorTitles.delete(playerId);
     TargetViewers.delete(playerId);
     Latency.End(playerId, "disconnect");
     const root = Statuses.get(playerId);

@@ -101,7 +101,7 @@ export function Candidates(layout: Layout.Result, dimension: string): ReadonlyAr
     for (const item of layout.Items)
     {
         const view = views.get(item.ViewId);
-        const drawn = item.Type === Kind.Toggle || SkinParts(layout, item) !== undefined;
+        const drawn = item.Type === Kind.Toggle || SkinParts(item) !== undefined;
         if (!view || view.Dimension !== dimension || !drawn || !Focus.NorthFacing(view))
         {
             continue;
@@ -137,11 +137,11 @@ function Blocks(view: Layout.View, length: number): number | undefined
  * @category Converting
  * @since 1.0.15
  */
-function PlanOf(layout: Layout.Result, candidate: Candidate, input: Input): ReadonlyArray<Plan> | undefined
+function PlanOf(candidate: Candidate, input: Input): ReadonlyArray<Plan> | undefined
 {
     const { Box: box, Item: item, View: view } = candidate;
     const disabled = item.Props.Disabled === true;
-    const pressed = !disabled && input.Pressed(item.Id);
+    const pressed = !disabled && item.Props.scrollbarVisibility !== "hover" && input.Pressed(item.Id);
     const reach = Focus.ReachOf(item, input.Range);
     const focus = (position: Vector): ReadonlyArray<readonly [ string, boolean | number ]> | undefined =>
     {
@@ -171,12 +171,12 @@ function PlanOf(layout: Layout.Result, candidate: Candidate, input: Input): Read
     }
 
     const plans: Array<Plan> = [];
-    for (const [ index, part ] of (SkinParts(layout, item) ?? []).entries())
+    for (const [ index, part ] of (SkinParts(item) ?? []).entries())
     {
         const width = Blocks(view, part.Box.Width);
         const height = Blocks(view, part.Box.Height);
         const position = Layout.Project(view, { X: part.Box.X + part.Box.Width / 2,
-            Y: part.Box.Y + part.Box.Height / 2 }, item.Depth + LayerStep * (index + 1));
+            Y: part.Box.Y + part.Box.Height / 2 }, (item.Scrollbar?.Depth ?? item.Depth) + LayerStep * (index + 1));
         const local = focus(position);
         if (width === undefined || height === undefined || !local)
         {
@@ -191,7 +191,7 @@ function PlanOf(layout: Layout.Result, candidate: Candidate, input: Input): Read
                 [ SkinProperty.Normal, part.Normal ? WidgetSkin[part.Normal].Index : HiddenSkin ],
                 [ SkinProperty.Hover, WidgetSkin[part.Hover].Index ],
                 [ SkinProperty.Pressed, WidgetSkin[part.Pressed].Index ],
-                [ SkinProperty.Disabled, WidgetSkin[part.Disabled].Index ],
+                [ SkinProperty.Disabled, part.Disabled ? WidgetSkin[part.Disabled].Index : HiddenSkin ],
                 [ EntityProperty.Disabled, disabled ], [ EntityProperty.Hovered, false ],
                 [ EntityProperty.Pressed, pressed ], ...local ],
             Type: WidgetVisualEntity.Skin });
@@ -232,7 +232,7 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
                 continue;
             }
 
-            const plans = PlanOf(layout!, candidate, input!);
+            const plans = PlanOf(candidate, input!);
             for (const plan of plans ?? [])
             {
                 let placement = placements.get(plan.Key);

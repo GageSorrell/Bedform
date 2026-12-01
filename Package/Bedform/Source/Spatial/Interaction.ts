@@ -383,6 +383,8 @@ interface Active {
     readonly Part: "content" | "track";
     readonly Item: string;
     readonly Start: Types.Activation;
+    readonly ScrollGrab?: number;
+    readonly ScrollHorizontal?: boolean;
     Props: Readonly<Record<string, unknown>>;
     Point: Types.LocalPoint | undefined;
     Last: number | Types.LocalPoint | undefined;
@@ -462,42 +464,75 @@ export function SliderValue(item: Layout.Item, point: Types.LocalPoint): number 
 }
 
 /**
- * The scroll offset a ScrollView's track requests at a local point: the position along the track
- * mapped onto the scrollable range of its axis, keeping the other axis's offset. Returns undefined
- * without a track, scrollable range or track length.
+ * Returns the scroll offset requested by a click. An arrow moves 16 pixels, a rail click centers the
+ * thumb on the point, and a thumb click keeps the committed offset. A held gesture instead supplies
+ * its grab point on the thumb so movement preserves where it was grabbed.
  *
  * @category Getter
  * @since 1.0.0
  */
-export function ScrollOffset(item: Layout.Item, point: Types.LocalPoint): Types.LocalPoint | undefined
+export function ScrollOffset(item: Layout.Item, point: Types.LocalPoint, grab?: number): Types.LocalPoint | undefined
 {
-    const track = item.Track;
+    const bar = item.Scrollbar;
     const range = item.ScrollRange;
-    const scroll = item.Scroll ?? {
-        X: 0,
-        Y: 0
-    };
-    if (!track || !range)
+    const scroll = item.Scroll;
+    if (!bar || !range || !scroll)
     {
         return undefined;
     }
 
-    if (item.Props.Orientation === "horizontal")
+    const horizontal = item.Props.Orientation === "horizontal";
+    const axis = horizontal ? "X" : "Y";
+    const size = horizontal ? "Width" : "Height";
+    const relative = point[axis] - bar.Rail[axis];
+    const length = bar.Thumb[size];
+    const travel = bar.Rail[size] - length;
+    let next: number;
+    if (grab === undefined && bar.Start && (relative < 0 || relative >= bar.Rail[size]))
     {
-        return track.Width > 0
-            ? PointOf({
-                X: range.X * Unit((point.X - track.X) / track.Width),
-                Y: scroll.Y
-            })
-            : undefined;
+        next = scroll[axis] + (relative < 0 ? -16 : 16);
+    }
+    else if (travel <= 0)
+    {
+        next = range[axis] * Unit(relative / bar.Rail[size]);
+    }
+    else if (grab === undefined && point[axis] >= bar.Thumb[axis] && point[axis] < bar.Thumb[axis] + length)
+    {
+        next = scroll[axis];
+    }
+    else
+    {
+        next = range[axis] * Unit((relative - Math.min(length, grab ?? length / 2)) / travel);
     }
 
-    return track.Height > 0
-        ? PointOf({
-            X: scroll.X,
-            Y: range.Y * Unit((point.Y - track.Y) / track.Height)
-        })
-        : undefined;
+    return PointOf({ ...scroll, [axis]: Math.min(range[axis], Math.max(0, next)) });
+}
+
+/**
+ * Captures the cursor's thumb-relative grab point. A rail press grabs the center after moving there;
+ * arrow presses apply a single step and never turn into drags.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+function ScrollGrab(item: Layout.Item, point: Types.LocalPoint): number | undefined
+{
+    const bar = item.Scrollbar;
+    if (!bar)
+    {
+        return undefined;
+    }
+
+    const horizontal = item.Props.Orientation === "horizontal";
+    const axis = horizontal ? "X" : "Y";
+    const size = horizontal ? "Width" : "Height";
+    if (point[axis] < bar.Rail[axis] || point[axis] >= bar.Rail[axis] + bar.Rail[size])
+    {
+        return undefined;
+    }
+
+    const grab = point[axis] - bar.Thumb[axis];
+    return grab >= 0 && grab < bar.Thumb[size] ? grab : bar.Thumb[size] / 2;
 }
 
 /**
@@ -963,7 +998,8 @@ export function Start(configuration: Configuration): Router
             !item ||
             item.Hidden ||
             item.Type !== gesture.Type ||
-            (gesture.Part === "track" && !item.Track) ||
+            (gesture.Part === "track" && (!item.Track ||
+                (item.Props.Orientation === "horizontal") !== gesture.ScrollHorizontal)) ||
             Clipped(item, gesture.Part)
         )
         {
@@ -1043,14 +1079,14 @@ export function Start(configuration: Configuration): Router
         }
 
         gesture.Point = PointOf(intersection.Point);
-        if (!Drags(gesture.Type, gesture.Part))
+        if (!Drags(gesture.Type, gesture.Part) || (gesture.Part === "track" && gesture.ScrollGrab === undefined))
         {
             return;
         }
 
         const value =
             gesture.Part === "track"
-                ? ScrollOffset(item, gesture.Point)
+                ? ScrollOffset(item, gesture.Point, gesture.ScrollGrab)
                 : SliderValue(item, gesture.Point);
         if (value === undefined || Same(value, gesture.Last))
         {
@@ -1297,6 +1333,8 @@ export function Start(configuration: Configuration): Router
             Point: PointOf(state.Hit.Point),
             Props: control.Props,
             Release: undefined,
+            ...(part === "track" ? { ScrollGrab: ScrollGrab(control, state.Hit.Point),
+                ScrollHorizontal: control.Props.Orientation === "horizontal" } : {}),
             Source: state.Hit.Source,
             Start: activationOf(start),
             Stopping: undefined,

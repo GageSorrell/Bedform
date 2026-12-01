@@ -830,17 +830,64 @@ test("controls need no item by default; control and ancestor RequiredItem restri
     run.Tracker.Dispose();
 });
 
-test("toggles, sliders, ScrollView tracks and both Button appearances respond to activation", () =>
+test("both Button appearances honor ancestor access and keep active gestures across styling changes", () =>
 {
     const spy = Spy();
-    const pause = N(Kind.Button, { Width: 32,
+    const controller = Access.CreateController({ MaxPlayers: 1 });
+    const button = N(Kind.Button, { Width: 32,
         Height: 16,
         appearance: "pause",
-        ...spy.Props }, [ T("Pause") ]);
-    const raised = N(Kind.Button, { Width: 32,
-        Height: 16,
-        appearance: "raised",
-        ...spy.Props }, [ T("Leave") ]);
+        ...spy.Props }, [ T("Continue") ]);
+    const scope = N(Kind.InputScope, { Access: controller }, [ button ]);
+    const source = new Source([ V([ scope ]) ], [ "p", "q" ]);
+    const run = Setup([ source ]);
+    const p = run.Native.Join("p", source.At(button));
+    const q = run.Native.Join("q", source.At(button));
+    const change = (appearance: "pause" | "raised", Disabled: boolean = false) =>
+    {
+        Mutable(button).Props = { ...button.Props,
+            appearance,
+            Disabled };
+        source.Recompute();
+        run.Step();
+    };
+
+    run.Step();
+    assert.equal(run.Router.Activate(q), false);
+    assert.equal(run.Router.Activate(p), true);
+    assert.deepEqual(run.Router.Pressed(source, button.Id), [ "p" ]);
+    change("raised");
+    assert.deepEqual(run.Router.Pressed(source, button.Id), [ "p" ]);
+    assert.equal(run.Tracker.Get("p")?.Hit.Control?.Id, button.Id);
+    assert.equal(run.Router.Activate(q), false);
+    assert.equal(run.Router.Activate(p), true);
+    assert.deepEqual(spy.Names(), [ "activate", "activate" ]);
+    assert.deepEqual(spy.Calls[0]!.Event, spy.Calls[1]!.Event);
+
+    p.Held = Wand;
+    run.Step();
+    run.Native.Start(p);
+    const gesture = run.Router.Gesture("p");
+    assert.ok(gesture);
+    change("pause");
+    assert.deepEqual(run.Router.Gesture("p"), gesture);
+    run.Native.Release(p);
+    assert.deepEqual(spy.Names().slice(-3), [ "useStart", "useRelease", "activate" ]);
+    for (const appearance of [ "pause", "raised" ] as const)
+    {
+        change(appearance, true);
+        assert.equal(run.Tracker.Get("p")?.Denial, "disabled");
+        assert.equal(run.Router.Proxy("p"), undefined);
+        assert.equal(run.Router.Activate(p), false);
+    }
+
+    run.Router.Dispose();
+    run.Tracker.Dispose();
+});
+
+test("toggles, sliders and ScrollView tracks respond to activation", () =>
+{
+    const spy = Spy();
     const toggle = N(Kind.Toggle, { Width: 32,
         Height: 16,
         Checked: false,
@@ -856,10 +903,10 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
         ...spy.Props }, [ N(Kind.Panel, { Width: 30,
         Height: 60,
         BackgroundColor: "#303030" }) ]);
-    const source = new Source([ V([ N(Kind.Column, {}, [ pause, raised, toggle, slider, scroll ]) ]) ],
+    const source = new Source([ V([ N(Kind.Column, {}, [ toggle, slider, scroll ]) ]) ],
         [ "p" ]);
     const run = Setup([ source ]);
-    const p = run.Native.Join("p", source.At(pause));
+    const p = run.Native.Join("p", source.At(toggle));
     const activate = (ray: Pointer.Ray) =>
     {
         p.Ray = ray;
@@ -868,16 +915,6 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
         assert.equal(run.Router.Activate(p), true);
         return spy.Calls.map((call) => ({ ...call }));
     };
-
-    const first = activate(source.At(pause));
-    const second = activate(source.At(raised));
-    assert.deepEqual(first.map((call) => call.Name), [ "activate" ]);
-    assert.deepEqual(second.map((call) => call.Name), [ "activate" ],
-        "both appearances activate identically");
-    const shape = (event: Activation) => ({ ...event,
-        TargetId: 0,
-        Point: undefined });
-    assert.deepEqual(shape(first[0]!.Event), shape(second[0]!.Event));
 
     const toggled = activate(source.At(toggle));
     assert.deepEqual(toggled.map((call) => call.Name), [ "activate", "change" ]);
@@ -900,7 +937,7 @@ test("toggles, sliders, ScrollView tracks and both Button appearances respond to
     assert.equal(range.Y, 40);
     const offset = scrolled[1]!.Value as LocalPoint;
     assert.equal(offset.X, 0);
-    Near(offset.Y, 40 * 0.75);
+    Near(offset.Y, 40 * (15 - 4) / (20 - 8));
     assert.equal(scrolled[0]!.Event.Part, "track");
     run.Router.Dispose();
     run.Tracker.Dispose();
@@ -1217,6 +1254,49 @@ test("track gestures keep the hover scrollbar, follow the drag and cancel when t
     run.Step();
     assert.equal(spy.Calls.at(-1)!.Event.Reason, "removed", "losing the track cancels its gesture");
     assert.equal(run.Tracker.ScrollbarVisible("p", source, item()), false);
+    run.Router.Dispose();
+    run.Tracker.Dispose();
+});
+
+test("horizontal arrows activate once and thumb dragging preserves an off-center grab", () =>
+{
+    const spy = Spy();
+    const scroll = N(Kind.ScrollView, { Arrows: true, Height: 20, Orientation: "horizontal",
+        ScrollX: 20, Width: 48, ...spy.Props }, [ N(Kind.Panel, { Width: 128, Height: 15 }) ]);
+    const source = new Source([ V([ scroll ]) ], [ "p" ]);
+    const run = Setup([ source ]);
+    const at = (x: number) => source.At(scroll, "track", x - 24);
+    const p = run.Native.Join("p", at(2));
+    const last = () => (spy.Calls.filter((call) => call.Name === "scroll").at(-1)!.Value as LocalPoint).X;
+    run.Step();
+    assert.equal(run.Router.Activate(p), true);
+    assert.equal(last(), 4);
+    assert.ok(!spy.Names().includes("useRelease"));
+
+    p.Ray = at(46);
+    p.Held = Wand;
+    run.Step();
+    run.Native.Start(p);
+    assert.equal(last(), 36);
+    const afterArrow = spy.Names().length;
+    p.Ray = at(20);
+    run.Step();
+    assert.equal(spy.Names().length, afterArrow);
+    run.Native.Release(p);
+
+    const bar = source.Item(scroll).Scrollbar!;
+    const x = bar.Thumb.X + 2;
+    p.Ray = at(x);
+    run.Step();
+    run.Native.Start(p);
+    assert.equal(last(), 20, "grabbing near the edge keeps the committed offset");
+    p.Ray = at(x + 5);
+    run.Step();
+    Near(last(), 20 + 80 * 5 / (bar.Rail.Width - bar.Thumb.Width));
+    p.Ray = at(60);
+    run.Step();
+    assert.equal(last(), 80);
+    run.Native.Release(p);
     run.Router.Dispose();
     run.Tracker.Dispose();
 });

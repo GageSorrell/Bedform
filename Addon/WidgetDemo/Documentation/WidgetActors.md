@@ -36,11 +36,11 @@ These controls stay on per-viewer particles with server-resolved hover:
   control returns to actors once its lines are clear.
 - Private panels, and Views that do not face north.
 
-Hover is visual only. Use, access, callbacks and the pointer line still follow
-the server Pointer. Accepted press, disabled and checked states still wait for
-the server, and shared actors show a press by any viewer. Button labels keep
-their resting color on locally focused controls, so they do not change a tick
-after the face.
+Hover is visual only. Use, access, callbacks and the HUD cursor's visibility
+and color still follow the server Pointer. Accepted press, disabled and checked
+states still wait for the server, and shared actors show a press by any
+viewer. Button labels keep their resting color on locally focused controls,
+so they do not change a tick after the face.
 
 ## Model and motion
 
@@ -51,8 +51,12 @@ every frame. A root bone scales a unit square to the committed size. Each of
 the nine slice bones then rescales about its outer edge. Corners and edges
 therefore keep the same border thickness as the particle art at any size.
 A negative skin hides the actor, as a hover-only scrollbar is at rest. A slider
-uses three actors (track, progress and thumb) and a scrollbar uses two (gutter
-and thumb). They are stacked 0.002 blocks apart and share one hit rectangle.
+uses three actors (track, progress and thumb). A scrollbar uses a rail and thumb,
+plus one actor per arrow when enabled. All scrollbar parts use the committed
+track as their client-local hover rectangle, and the thumb changes art on hover.
+If the gesture owner aims off the track, private particles keep the hover bar
+visible for that viewer until the gesture ends. Other viewers keep their own
+camera-based reveal. The scrollbar offset follows accepted server-tick input.
 The Lamp Toggle keeps its dedicated actor. All of them prioritize disabled,
 then accepted press, then hover, then normal. The models use
 `entity_emissive_alpha` with the same emissive mask as the demo's panel plates.

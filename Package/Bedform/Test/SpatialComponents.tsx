@@ -10,7 +10,9 @@
  */
 
 import * as C from "bedform/Spatial/Components";
+import { Inherit, Light, Resolve } from "bedform/Spatial/ThemeMode";
 import type { ReactElement } from "bedform/Spatial/React";
+import type { ThemeMode } from "bedform/Spatial/ThemeMode";
 import { useState } from "bedform/Spatial/React";
 
 /**
@@ -27,7 +29,7 @@ export function Sample(): ReactElement
         <C.View Dimension="test:packed"
             Width={ 220 }
             Height={ 180 }>
-            <C.ThemeProvider theme="light">
+            <C.ThemeProvider theme={ Resolve(Inherit, Light) }>
                 <C.TitledPanel Width={ 200 }
                     Height={ 160 }
                     Title={ <C.Text>Inventory</C.Text> }>
@@ -95,6 +97,15 @@ export function InvalidFrame(): ReactElement
 
 // @ts-expect-error Bare strings are not container children.
 const Bare = <C.Panel>bare</C.Panel>;
+// @ts-expect-error Omitting theme is how a provider inherits its enclosing theme.
+const Inherited = <C.ThemeProvider theme="inherit" />;
+// @ts-expect-error The inherited sentinel is not an explicit theme selection.
+const ExplicitTheme: ThemeMode.Resolved = Inherit;
+// @ts-expect-error An inherited mode cannot serve as the resolved fallback.
+const UnresolvedFallback = () => Resolve(Light, Inherit);
+void Inherited;
+void ExplicitTheme;
+void UnresolvedFallback;
 // @ts-expect-error Numbers must be Text children.
 const NumberChild = <C.View Dimension="test:world">{42}</C.View>;
 // @ts-expect-error Conditional arrays cannot admit strings.

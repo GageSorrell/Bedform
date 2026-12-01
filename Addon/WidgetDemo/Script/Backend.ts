@@ -18,13 +18,15 @@ import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { FrameAt } from "../../../Package/Bedform/Source/Canvas/Image.js";
+import type { ImageDescriptor } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import { Metric, PanelColor } from "./Scene.js";
 import type { Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { ToggleFill } from "./Keys.js";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
-import type { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
+import { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
 
 /**
  * Layout pixels per widget-art texel. Vanilla JSON UI draws its art at one GUI pixel per texel, and
@@ -78,6 +80,7 @@ export interface Hover {
     readonly Active?: (control: number) => boolean;
     readonly Control?: number;
     readonly Pressed: boolean;
+    readonly Track?: number;
 }
 
 /**
@@ -90,7 +93,8 @@ export function HoverOf(state: Pointer.State | undefined, source: Pointer.Source
 {
     return state && source && state.Hit.Source === source
         ? { Control: state.Eligible ? state.Hit.Control?.Id : undefined,
-            Pressed: state.Input.Use }
+            Pressed: state.Input.Use,
+            Track: state.Eligible && state.Hit.Part === "track" ? state.Hit.Control?.Id : undefined }
         : { Pressed: false };
 }
 
@@ -448,62 +452,14 @@ function Slider(item: Layout.Item, hovered: boolean, layer: number): Array<Sprit
  * @category Constructor
  * @since 1.0.0
  */
-function Scrollbar(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>, item: Layout.Item,
-    layer: number): Array<Sprite>
+function Scrollbar(item: Layout.Item, layer: number, hovered: boolean): Array<Sprite>
 {
-    return [
-        ...NineSlice("ScrollGutter", ScrollRail(item.Track!), 1, layer),
-        ...NineSlice("ScrollThumb", ScrollThumbBox(layout, byId, item), [ 1, 2, 1, 2 ], layer + 1)
-    ];
-}
-
-/**
- * Places a ScrollView's scrollbar thumb, sized by its viewport-to-content ratio.
- *
- * @category Converting
- * @since 1.0.15
- */
-function ScrollThumbBox(layout: Layout.Result, byId: ReadonlyMap<number, Layout.Item>,
-    item: Layout.Item): Layout.Box
-{
-    const track = ScrollRail(item.Track!);
-    let bottom = item.Content.Y;
-    for (const other of layout.Items)
+    return (SkinParts(item) ?? []).flatMap((part: SkinPart, index: number) =>
     {
-        for (let parent = other.ParentId; parent !== undefined; parent = byId.get(parent)?.ParentId)
-        {
-            if (parent === item.Id)
-            {
-                bottom = Math.max(bottom, other.Bounds.Y + other.Bounds.Height);
-                break;
-            }
-        }
-    }
-
-    const scroll = item.Scroll?.Y ?? 0;
-    const extent = Math.max(item.Content.Height, bottom - item.Content.Y + scroll);
-    const height = Math.max(8, track.Height * item.Content.Height / extent);
-    const travel = Math.max(0, extent - item.Content.Height);
-    return {
-        Height: height,
-        Width: track.Width,
-        X: track.X,
-        Y: track.Y + (travel ? (track.Height - height) * scroll / travel : 0)
-    };
-}
-
-/**
- * Fits the vanilla rail against the right edge of the wider interactive scroll track.
- *
- * @category Transforming
- * @since 1.0.17
- */
-function ScrollRail(track: Layout.Box): Layout.Box
-{
-    const width = Math.min(track.Width, Metric.ScrollbarWidth);
-    return { ...track,
-        Width: width,
-        X: track.X + track.Width - width };
+        const art = hovered ? part.Hover : part.Normal ?? part.Hover;
+        const [ x, y ] = WidgetSkin[art].Border;
+        return NineSlice(art, part.Box, [ x, y, x, y ], layer + index);
+    });
 }
 
 /**
@@ -519,7 +475,7 @@ export interface SkinPart {
     readonly Normal?: SkinArt;
     readonly Hover: SkinArt;
     readonly Pressed: SkinArt;
-    readonly Disabled: SkinArt;
+    readonly Disabled?: SkinArt;
 }
 
 /**
@@ -552,7 +508,7 @@ readonly [ number, number ]
  * @category Converting
  * @since 1.0.15
  */
-export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArray<SkinPart> | undefined
+export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefined
 {
     switch (item.Type)
     {
@@ -588,23 +544,26 @@ export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArr
 
         case Kind.ScrollView:
         {
-            if (!item.Track || item.Hidden || item.Props.scrollbarVisibility === "hidden")
+            const bar = item.Scrollbar;
+            if (!bar || item.Hidden)
             {
                 return undefined;
             }
 
-            const byId = new Map(layout.Items.map((other: Layout.Item) => [ other.Id, other ] as const));
-            const thumb = ScrollThumbBox(layout, byId, item);
             const rest = item.Props.scrollbarVisibility === "hover";
-            const part = (box: Layout.Box, border: readonly [ number, number ], art: SkinArt): SkinPart => ({
-                Border: BorderOf(box, border),
+            const horizontal = item.Props.Orientation === "horizontal";
+            const part = (box: Layout.Box, art: SkinArt, hover: SkinArt = art): SkinPart => ({
+                Border: BorderOf(box, WidgetSkin[art].Border),
                 Box: box,
-                Disabled: art,
-                Hover: art,
+                Disabled: rest ? undefined : art,
+                Hover: hover,
                 ...rest ? {} : { Normal: art },
-                Pressed: art });
-            return [ part(ScrollRail(item.Track), [ 1, 1 ], "ScrollGutter"),
-                part(thumb, [ 1, 2 ], "ScrollThumb") ];
+                Pressed: hover });
+            return [ part(bar.Rail, "ScrollGutter"),
+                horizontal ? part(bar.Thumb, "ScrollThumbHorizontal", "ScrollThumbHorizontalHover")
+                    : part(bar.Thumb, "ScrollThumb", "ScrollThumbHover"),
+                ...(bar.Start && bar.End ? [ part(bar.Start, horizontal ? "ScrollArrowLeft" : "ScrollArrowUp"),
+                    part(bar.End, horizontal ? "ScrollArrowRight" : "ScrollArrowDown") ] : []) ];
         }
 
         default:
@@ -621,15 +580,16 @@ export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArr
  * @since 1.0.0
  */
 export function Paint(layout: Layout.Result, hover: Hover, scrollbar: (item: Layout.Item) => boolean,
-    togglePose?: (item: Layout.Item) => TogglePose | undefined, hasVisual?: (item: number) => boolean):
+    togglePose?: (item: Layout.Item) => TogglePose | undefined, hasVisual?: (item: number) => boolean,
+    elapsedTicks = 0):
 ReadonlyArray<Group>
 {
-    const byId = new Map(layout.Items.map((item: Layout.Item) => [ item.Id, item ] as const));
     const views = new Map(layout.Views.map((view: Layout.View) => [ view.Id, view ] as const));
     const groups = new Map<number, Array<Placed>>();
     for (const item of layout.Items)
     {
-        if (item.Hidden || hasVisual?.(item.Id))
+        const actor = hasVisual?.(item.Id);
+        if (item.Hidden || (actor && item.Type !== Kind.ScrollView))
         {
             continue;
         }
@@ -648,8 +608,9 @@ ReadonlyArray<Group>
                 }
                 else
                 {
-                    const art = hovered ? hover.Pressed ? "ButtonLightPressed" : "ButtonLightHover"
-                        : "ButtonLightNormal";
+                    const pressed = hover.Active?.(item.Id) ?? (hovered && hover.Pressed);
+                    const art = pressed ? "ButtonLightPressed"
+                        : hovered ? "ButtonLightHover" : "ButtonLightNormal";
                     sprites.push(...ButtonFace(art, item.Bounds, layer));
                 }
 
@@ -662,10 +623,30 @@ ReadonlyArray<Group>
             case Kind.Slider:
                 sprites.push(...Slider(item, hovered, layer));
                 break;
+            case Kind.Image:
+            {
+                const image = item.Props.Source as ImageDescriptor;
+                const { U, V, Width, Height } = FrameAt(image, elapsedTicks);
+                sprites.push({ Bounds: item.Bounds,
+                    Kind: "sprite",
+                    Layer: layer,
+                    Particle: image.Particle,
+                    UV: { Height, Width, X: U, Y: V } });
+                break;
+            }
+
             case Kind.ScrollView:
-                if (item.Track && scrollbar(item))
+                if (item.Props.BackgroundColor !== undefined)
                 {
-                    sprites.push(...Scrollbar(layout, byId, item, layer));
+                    sprites.push(Fill(item.Bounds, item.Props.BackgroundColor as TintInput, { Layer: layer }));
+                }
+
+                if (item.Scrollbar && scrollbar(item) &&
+                    (!actor || (item.Props.scrollbarVisibility === "hover" && hover.Track !== item.Id)))
+                {
+                    const scale = views.get(item.ViewId)!.LayerDepth / PaintLayersPerItem;
+                    sprites.push(...Scrollbar(item, item.Scrollbar.Depth / scale,
+                        hover.Track === item.Id || hover.Active?.(item.Id) === true));
                 }
 
                 break;
@@ -799,10 +780,10 @@ export function Create(options: Options): Renderer.SurfaceFactory
                     };
                     const shown = (item: Layout.Item): boolean => tracker && source
                         ? tracker.ScrollbarVisible(viewer.id, source, item)
-                        : item.Props.scrollbarVisibility !== "hidden";
+                        : item.Props.scrollbarVisibility !== "hidden" && item.Props.scrollbarVisibility !== "hover";
                     const tick = options.Tick();
                     const pose = (item: Layout.Item): TogglePose => ToggleAt(toggles.get(item.Id)!, tick);
-                    for (const group of Paint(frame.Layout, hover, shown, pose, options.HasVisual))
+                    for (const group of Paint(frame.Layout, hover, shown, pose, options.HasVisual, tick))
                     {
                         const report = Emit({
                             Content: group.Sprites,

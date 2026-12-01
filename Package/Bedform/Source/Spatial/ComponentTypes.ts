@@ -11,6 +11,7 @@
 
 import type { ImageDescriptor } from "../Canvas/Image.js";
 import type { ReactElement } from "./React/index.js";
+import type { ThemeMode } from "./ThemeMode.js";
 import type { TintInput } from "../Canvas/Color.js";
 
 /**
@@ -409,9 +410,10 @@ export interface SlotProps extends BoxProps {
 }
 
 /**
- * Viewport offset and clipping foundations; scrollbar visuals remain a separate delivery. The offset is
- * controlled: OnScroll receives the offset requested by activating the scrollbar track (click-to-set)
- * or by dragging along it with a registered gesture item, clamped to the scrollable range.
+ * A clipped viewport with controlled offsets. The scrollbar defaults to always visible on overflow.
+ * Hover mode reveals it over the track and retains it during an active gesture. Arrows default off.
+ * OnScroll receives a clamped offset from a rail click, arrow step or registered thumb drag.
+ * ItemStack and Mob descendants are unsupported because their actors cannot be clipped.
  *
  * @category Model
  * @since 1.0.0
@@ -426,7 +428,9 @@ export interface ScrollViewProps extends ContainerProps {
 }
 
 /**
- * Typed button content and appearance; display labels are Text children.
+ * Reactive pause or raised appearance with Text children for labels. Pause defaults to
+ * 28 layout pixels high and uses container or content width. Raised follows the disconnect
+ * screen's 128-by-26 template. Explicit dimensions override the corresponding defaults.
  *
  * @category Model
  * @since 1.0.0
@@ -608,7 +612,7 @@ export interface ThemeTokens {
  * @since 1.0.0
  */
 export interface ThemeProviderProps {
-    readonly theme?: "light" | "dark";
+    readonly theme?: ThemeMode.Resolved.Literal | ThemeMode.Resolved;
     readonly Tokens?: Partial<ThemeTokens>;
     readonly children?: Child;
 }

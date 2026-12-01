@@ -14,6 +14,7 @@
 
 import * as C from "../Source/Spatial/Components.js";
 import * as Layout from "../Source/Spatial/Layout.js";
+import * as Mode from "../Source/Spatial/ThemeMode.js";
 import * as React from "../Source/Spatial/React/index.js";
 import * as Renderer from "../Source/Spatial/Renderer.js";
 import * as Text from "../Source/Spatial/Text.js";
@@ -547,6 +548,23 @@ test("nested text merges; ScrollView partial and hidden lines never allocate", (
     assert.equal(fixture.records.length, 1);
 });
 
+test("ScrollView clips Canvas private-use glyphs with their native text line", () =>
+{
+    const fixture = Fixture();
+    const glyph = String.fromCodePoint(Canvas.First);
+    const line = N(Kind.Text, { Font: "Legacy" }, [ N("#text", {}, [], glyph) ]);
+    const scroll = N(Kind.ScrollView, { Height: 32, Width: 32 }, [ line ]);
+    const full = fixture.commit([ scroll ]);
+    const [ primitive ] = fixture.records;
+    assert.ok(primitive.Value.includes(glyph));
+
+    const height = full.Items.find((item) => item.Id === line.Id)!.Text!.Lines[0]!.Height;
+    const layout = fixture.commit([ { ...scroll, Props: { ...scroll.Props, Height: height - 1 } } ]);
+    assert.equal(fixture.records.length, 1);
+    assert.equal(primitive.Removed, 1);
+    assert.ok(!Layout.HitTest(layout, layout.Views[0]!.Id, { X: 1, Y: 1 }).some((item) => item.Id === line.Id));
+});
+
 test("native tick deadlines exclude the placement tick from the five-tick resend delay", () =>
 {
     let tick = 100;
@@ -701,29 +719,70 @@ test("reactive themes, explicit colors, nested contexts and roots update the nat
     const runtime = scene.Start(Renderer, { Surface: fixture.factory });
     const root = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
     const isolated = Renderer.CreateRoot(runtime, { Player: fixture.viewer });
-    const tree = (color: string): React.ReactNode => React.createElement(C.ThemeProvider,
-        { theme: "dark",
-            Tokens: { Foreground: color } },
+    let mounts = 0;
+    let cleanups = 0;
+
+    /**
+     * Observes the themed child's React lifetime.
+     *
+     * @category Testing
+     * @since 1.0.0
+     */
+    function Label(): React.ReactElement
+    {
+        React.useEffect(() =>
+        {
+            mounts++;
+            return () =>
+            {
+                cleanups++;
+            };
+        }, []);
+        return React.createElement(C.Text, null, "theme");
+    }
+
+    const tree = (theme: C.ThemeProviderProps["theme"], color: string): React.ReactNode =>
+        React.createElement(C.ThemeProvider, { theme,
+            Tokens: { Foreground: color,
+                ControlPadding: 6 } },
         React.createElement(C.View, { Dimension: "test:world" },
-            React.createElement(C.Text, null, "theme"),
-            React.createElement(C.Text, { Color: "#19A7D3" }, "explicit"),
-            React.createElement(C.ThemeProvider, { Tokens: { Foreground: "#123456" } },
-                React.createElement(C.Text, null, "nested"))));
+            React.createElement(C.Panel, null,
+                React.createElement(Label),
+                React.createElement(C.Button, { BackgroundColor: "#123456",
+                    Padding: 2 }, React.createElement(C.Text, { Color: "#19A7D3" }, "explicit")),
+                React.createElement(C.ThemeProvider, { Tokens: { Foreground: "#123456" } },
+                    React.createElement(C.Button, null, React.createElement(C.Text, null, "nested"))),
+                React.createElement(C.ThemeProvider, { theme: "dark" },
+                    React.createElement(C.Panel, null, React.createElement(C.Text, null, "fixed"))))));
     try
     {
-        root.Render(tree("#ABCDEF"));
+        root.Render(tree("dark", "#ABCDEF"));
         isolated.Render(React.createElement(C.View, { Dimension: "test:world" },
-            React.createElement(C.Text, null, "isolated")));
-        await scene.System.Until(() => fixture.records.length === 4);
+            React.createElement(C.Panel, null, React.createElement(C.Text, null, "isolated"))));
+        await scene.System.Until(() => fixture.records.length === 5 && mounts === 1);
         const initial = root.Layout!.Items.find((item) => item.Text?.Value === "theme")!;
-        root.Render(tree("#654321"));
+        assert.equal(initial.Props.Color, "#ABCDEF");
+        assert.equal(root.Layout!.Items.find((item) => item.Type === Kind.Panel)!.Props.BackgroundColor,
+            C.Theme.Dark.Background);
+        root.Render(tree(Mode.Light, "#654321"));
         await scene.System.Until(() => fixture.records.some((entry) => entry.Removed === 0 &&
             entry.Value.includes("theme") && entry.color.red === 0x65 / 255));
         assert.equal(root.Layout!.Items.find((item) => item.Text?.Value === "theme")!.Id, initial.Id);
+        const panels = root.Layout!.Items.filter((item) => item.Type === Kind.Panel);
+        assert.deepEqual(panels.map((item) => item.Props.BackgroundColor),
+            [ C.Theme.Light.Background, C.Theme.Dark.Background ]);
+        const buttons = root.Layout!.Items.filter((item) => item.Type === Kind.Button);
+        assert.deepEqual(buttons.map((item) => [ item.Props.BackgroundColor, item.Props.Padding ]),
+            [ [ "#123456", 2 ], [ C.Theme.Light.Control, 6 ] ]);
+        assert.equal(isolated.Layout!.Items.find((item) => item.Type === Kind.Panel)!.Props.BackgroundColor,
+            C.Theme.Dark.Background);
+        assert.equal(mounts, 1);
+        assert.equal(cleanups, 0);
         const colorOf = (value: string) => fixture.records.find((entry) =>
             entry.Removed === 0 && entry.Value.includes(value))!.color;
         assert.equal(colorOf("explicit").red, 0x19 / 255);
         assert.equal(colorOf("nested").red, 0x12 / 255);
+        assert.equal(colorOf("fixed").red, 0x4D / 255);
         assert.equal(colorOf("isolated").red, 0x4D / 255);
         assert.deepEqual(scene.Errors, []);
     }
@@ -733,5 +792,6 @@ test("reactive themes, explicit colors, nested contexts and roots update the nat
     }
 
     assert.ok(fixture.records.every((entry) => entry.Removed === 1));
+    assert.equal(cleanups, 1);
     assert.equal(scene.System.Timers.size, 0);
 });

@@ -74,7 +74,7 @@ The following extends the epic's implementation scope. All listed visual and beh
 ### Button
 
 - `Button` defaults to the appearance of vanilla pause-screen buttons.
-- The reactive prop is named exactly `appearance`, with `"pause"` (default) and `"raised"`. `"raised"` matches the buttons on the screen shown after the client loses its server connection. Capture both references from the target client during implementation, and record asset provenance.
+- The reactive prop is named exactly `appearance`, with `"pause"` (default) and `"raised"`. The target client gives the pause template a container-relative width and a 28-pixel height. Raised uses the disconnect template, which defaults to 128 by 26 pixels. Both inherit the same light button assets. See [the captured references](../Addon/BedformCanvas/Documentation/Widgets.md#reference-and-state-inventory).
 - Both appearances support normal, hovered, pressed and disabled states, the same activation/access contract, and `Text` children. Switching appearance changes styling without losing component identity or active control state. Derive the geometry/texture treatment from the corresponding reference rather than treating the styles as a single color change.
 
 ### Mob
@@ -279,7 +279,7 @@ All identifiers below use the `MineCraft-ty2k` prefix. Existing foundational iss
 | `.19` | Expand this plan and implementation tracking | Planning only |
 | `.20` | Slot and ItemStack, inventory pose and quantity | First component delivery |
 | `.21` | ScrollView, dynamic visibility, clipping and square arrows | First component delivery |
-| `.22` | Button pause/default and disconnect appearances | First component delivery |
+| `.22` | Button pause/default and raised appearances | First component delivery |
 | `.23` | Mob surface placement and imperative cosmetic refs | First component delivery |
 | `.24` | ThemeProvider and reactive light/dark defaults | First component delivery |
 | `.25` | GFM Callout and Divider | First component delivery |

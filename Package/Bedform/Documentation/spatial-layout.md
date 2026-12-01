@@ -38,7 +38,7 @@ All names below are available as named imports from `bedform/Spatial/Components`
 | `Text`, `Image` | Measured text lines and a leaf that accepts a generated Canvas image descriptor. Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
 | `Slot`, `ItemStack` | An empty slot or one resolved stack. A stack is a leaf with an item ID and optional quantity. Quantities above one generate a bottom-right text count. |
 | `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
-| `Button`, `Toggle`, `Slider` | Button uses the exact prop `appearance="pause"` (default) or `appearance="raised"`. Toggle and slider values are controlled. Use `Text` for labels. |
+| `Button`, `Toggle`, `Slider` | Button accepts reactive `appearance="pause"` (default) or `appearance="raised"`. Pause is 28 layout pixels high with container or content width. Raised follows the disconnect screen's 128 × 26 template. Explicit dimensions take precedence. Toggle and slider values are controlled. Use `Text` for labels. |
 | `Mob` | A leaf with a mob type ID and presentation bounds. The component exposes no imperative ref. An injected backend that spawns world entities must account for their world visibility. Renderer audience leases alone cannot make a native actor private. |
 | `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. A custom `Heading` is a Text element. A divider is a leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. |
 | `Bar` | Controlled `Value` and `Maximum`. Supported `Kind` values are `health`, `hunger`, `experience`, `armor`, `air` and `boss`. The injected surface draws the HUD-style presentation. |
@@ -81,10 +81,23 @@ rectangles and their intersected clips for both presentation and hit testing.
 For overflowing content, `scrollbarVisibility="always"` (default) supplies a track,
 `"hidden"` omits it, and `"hover"` lets the pointer tracker report visibility on
 hover or while a gesture holds the bar. An invisible hover track remains targetable.
-`Item.Track` describes its rectangle and `Item.ScrollRange` caps the offset on
-each axis. `OnScroll` reports clamped offset requests from track activation and
-dragging. The surface owns drawing. Square arrows and their interaction remain
-pending in `ty2k.21`. Text lines intersecting a clip edge are omitted as a whole.
+`Item.Track` describes the pointer strip. `Item.Scrollbar` supplies the rail,
+thumb, optional arrow boxes and scrollbar paint depth. Horizontal orientation
+flows children in a row by default. `Direction` can override the flow.
+`Item.ScrollRange` caps controlled `ScrollX` and `ScrollY` independently.
+
+Set `Arrows` to reserve a square at each end of the strip. The squares match the
+thumb's cross-axis thickness. Arrows are omitted when the viewport cannot fit
+both squares and a positive rail. The thumb uses the viewport-to-content ratio
+and a minimum of eight layout pixels, capped at the rail length. A rail with no
+thumb travel still maps an aimed position directly to the scrollable range.
+A viewport with no overflow on its selected axis has no track.
+
+Pass `Item.Clip` to `Canvas.Surface.Flatten` to crop particle fills, images and
+glyph sprites, including their UVs. Native text lines and their private-use
+glyphs are omitted when a clip edge cuts through the line. `ScrollView` rejects
+`ItemStack` and `Mob` descendants because those native actors cannot be cropped
+to the viewport.
 
 See [pointer targeting](spatial-pointer.md) and [interaction routing](spatial-interaction.md).
 

@@ -92,6 +92,10 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
             assert.ok(root.Layout!.Items.some((item) => item.Text?.Value === "Action now"));
             assert.ok(root.Layout!.Items.some((item) => item.RequiredItems.includes("minecraft:stick")));
             const initial = root.Layout!;
+            const button = initial.Items.find((item) => item.Type === Kind.Button)!;
+            assert.equal(button.Props.appearance, "raised");
+            assert.equal(button.Bounds.Width, 128);
+            assert.equal(button.Bounds.Height, 26);
             const panel = initial.Items.find((item) => item.Type === Kind.TitledPanel)!;
             const title = initial.Items.find((item) => item.Text?.Value === "Inventory")!;
             const content = initial.Items.find((item) => item.Type === Kind.Content)!;

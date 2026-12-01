@@ -10,6 +10,7 @@
  */
 
 import type * as Props from "./ComponentTypes.js";
+import * as Mode from "./ThemeMode.js";
 import { CheckProps, NumberOf, PoseOf, TextStyleOf } from "./Internal/ComponentRules.js";
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
 import { Core } from "./Internal/React/Core.js";
@@ -161,7 +162,10 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
     {
         props.BackgroundColor ??= theme.Control;
         props.Padding ??= theme.ControlPadding;
-        props.Height ??= 20;
+        if (type !== Kind.Button)
+        {
+            props.Height ??= 20;
+        }
     }
 
     if (type === Kind.Slot)
@@ -212,6 +216,7 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
                     Width: input.Width ?? 16
                 }
         );
+        props.BackgroundColor ??= theme.Foreground;
     }
 
     if (type === Kind.Bar)
@@ -236,6 +241,13 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
     if (type === Kind.Button)
     {
         props.appearance ??= "pause";
+        // Minecraft for Windows 1.26.6501.0 uses a container-width pause button and a 128 × 26
+        // disconnect button. An unsized spatial pause button can also measure to its content.
+        props.Height ??= props.appearance === "raised" ? 26 : 28;
+        if (props.appearance === "raised")
+        {
+            props.Width ??= 128;
+        }
     }
 
     if (type === Kind.Tabs)
@@ -567,15 +579,18 @@ export function ThemeProvider(props: Props.ThemeProviderProps): ReactElement
 {
     const parent = Core.useContext(ThemeContext);
     CheckChildren(props.children, false);
+    const selection = props.theme;
     const value = Core.useMemo((): Props.ThemeTokens =>
     {
-        if (props.theme !== undefined && props.theme !== "light" && props.theme !== "dark")
+        const mode = typeof selection === "string"
+            ? Mode.ThemeMode.Resolved.FromLiteral(selection)
+            : selection;
+        if (mode !== undefined && !Mode.ThemeMode.Resolved.Is(mode))
         {
             throw new Error("ThemeProvider theme must be light or dark.");
         }
 
-        const base =
-            props.theme === "light" ? Theme.Light : props.theme === "dark" ? Theme.Dark : parent;
+        const base = mode === undefined ? parent : mode.Value === "light" ? Theme.Light : Theme.Dark;
         const resolved = { ...base,
             ...props.Tokens };
         for (const key of [ "Foreground", "Background", "Control", "Content" ] as const)
@@ -597,6 +612,6 @@ export function ThemeProvider(props: Props.ThemeProviderProps): ReactElement
         }
 
         return Object.freeze(resolved);
-    }, [ parent, props.theme, props.Tokens ]);
+    }, [ parent, selection, props.Tokens ]);
     return Core.createElement(ThemeContext.Provider, { value }, props.children);
 }

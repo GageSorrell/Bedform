@@ -82,14 +82,20 @@ test("every captured state preserves target-client pixels, alpha and original sl
     assert.deepEqual(WidgetImages.ScrollThumb.Metadata,
         { nineslice_size: [ 1, 2, 1, 2 ],
             base_size: [ 3, 5 ] });
-    assert.ok("pause_button_template@common_buttons.light_text_button" in
-        (Input.References["pause_screen.json"] as object));
-    assert.ok("menu_button_template@common_buttons.light_text_button" in
-        (Input.References["disconnect_screen.json"] as object));
+    const pause = Input.References["pause_screen.json"] as Record<string, Record<string, unknown>>;
+    const disconnect = Input.References["disconnect_screen.json"] as Record<string, Record<string, unknown>>;
+    assert.deepEqual(pause["pause_button_template@common_buttons.light_text_button"].size, [ "100%", 28 ]);
+    assert.deepEqual(disconnect["menu_button_template@common_buttons.light_text_button"].size, [ 128, 26 ]);
     assert.equal(WidgetStyle.ButtonReference.SameNativeAssets, true);
     const buttons = Input.References["ui_template_buttons.json"] as Record<string, Record<string, unknown>>;
     assert.equal(buttons["light_button_assets@common.button"]["$default_button_texture|default"],
         "textures/ui/button_borderless_light");
+    assert.equal(buttons["light_button_assets@common.button"]["$hover_button_texture|default"],
+        "textures/ui/button_borderless_lighthover");
+    assert.equal(buttons["light_button_assets@common.button"]["$pressed_button_texture|default"],
+        "textures/ui/button_borderless_lightpressed");
+    assert.equal(buttons["light_button_assets@common.button"]["$locked_button_texture|default"],
+        "textures/ui/disabledButtonNoBorder");
 });
 
 test("all sprite particles use shared UV, orientation and tint serialization without glyph allocation", () =>

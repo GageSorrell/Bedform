@@ -898,7 +898,8 @@ test("hover tracks are targetable before they are drawn and show per eligible po
 
     const always = make("always");
     const shown = always.Items.find((item) => item.Type === Kind.ScrollView)!;
-    assert.equal(run.Tracker.ScrollbarVisible("q", S(always), shown), true);
+    assert.equal(run.Tracker.ScrollbarVisible("q", S(always, [ "p", "q" ]), shown), true);
+    assert.equal(run.Tracker.ScrollbarVisible("q", S(always), shown), false, "outside the View's audience");
     const hidden = make("hidden");
     const none = hidden.Items.find((item) => item.Type === Kind.ScrollView)!;
     assert.equal(none.Track, undefined);

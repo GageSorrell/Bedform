@@ -105,3 +105,11 @@ export * as Interaction from "./Interaction.js";
  * @since 1.0.0
  */
 export * as Text from "./Text.js";
+
+/**
+ * Immutable light, dark and inherited theme selections.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export * as ThemeMode from "./ThemeMode.js";

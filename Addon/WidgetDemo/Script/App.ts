@@ -91,7 +91,7 @@ function Card(props: { readonly Height?: number;
 }
 
 /**
- * A vanilla pause-menu-sized button with a large-font label.
+ * A vanilla-styled button with a large-font label.
  *
  * @category Constructor
  * @since 1.0.0
@@ -99,7 +99,6 @@ function Card(props: { readonly Height?: number;
 function Labeled(label: string, props: C.ButtonProps = {}): ReactElement
 {
     return h(C.Button, { Align: "center",
-        Height: Metric.Button,
         Justify: "center",
         ...props }, Caption(label, { TextAlign: "center" }));
 }
@@ -132,10 +131,10 @@ function PracticeControls(): ReactElement
         Width: width },
     Caption(`Use test: ${count}`, { TextAlign: "center",
         Width: contentWidth }),
-    h(C.Row, { Gap: Metric.RowGap }, Labeled("Pause", {
+    h(C.Row, { Align: "center",
+        Gap: Metric.RowGap }, Labeled("Pause", {
         OnActivate: (event: C.Activation) => activate("Pause", event),
-        Width: buttonWidth,
-        appearance: "pause" }), Labeled("Quit", {
+        Width: buttonWidth }), Labeled("Quit", {
         OnActivate: (event: C.Activation) => activate("Quit", event),
         Width: buttonWidth,
         appearance: "raised" }))));
@@ -243,7 +242,8 @@ function List(): ReactElement
     return h(Card, { Title: "Scrolling",
         Top: Top.Scroll,
         X: Center.Scroll },
-    h(C.ScrollView, { Height: viewport,
+    h(C.ScrollView, { Arrows: true,
+        Height: viewport,
         OnScroll: (point: C.LocalPoint): void => setOffset(point.Y),
         Padding: { Right: Metric.ScrollbarInset },
         ScrollY: offset,

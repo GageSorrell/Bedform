@@ -1793,7 +1793,7 @@ export function Start(configuration: Configuration): Tracker
         },
         ScrollbarVisible: (viewerId: string, source: Source, item: Layout.Item): boolean =>
         {
-            if (closed || !item.Track || item.Hidden)
+            if (closed || !item.Track || item.Hidden || !source.Audience.includes(viewerId))
             {
                 return false;
             }
