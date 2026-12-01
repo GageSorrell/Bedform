@@ -27,12 +27,26 @@ import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 import type { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
 
 /**
- * Default layout pixels per widget-art texel for the slider and scrollbar skins.
+ * Layout pixels per widget-art texel. Vanilla JSON UI draws its art at one GUI pixel per texel, and
+ * one layout pixel is one GUI pixel (one large-font pixel), so every skin uses one.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const TexelPixels = 2 as const;
+export const TexelPixels = 1 as const;
+
+/**
+ * Vanilla slider metrics in GUI pixels: `common.slider` uses a 10-pixel bar and a 10 × 16
+ * `$slider_box_size` thumb.
+ *
+ * @category Constant
+ * @since 1.0.17
+ */
+export const SliderMetrics = Object.freeze({
+    ThumbHeight: 16,
+    ThumbWidth: 10,
+    TrackHeight: 10
+} as const);
 
 // White preserves the widget texture's baked RGB and alpha under Canvas particle tinting.
 const WidgetTint = "#FFFFFF" as const;
@@ -203,14 +217,14 @@ export function NineSlice(art: Art, bounds: Layout.Box, border: Border, layer: n
 }
 
 /**
- * Draws a button face with a half-layout-pixel bevel, matching one fine-font pixel.
+ * Draws a button face with a one-layout-pixel bevel, the vanilla one-texel border at GUI scale.
  *
  * @category Constructor
  * @since 1.0.5
  */
 export function ButtonFace(art: Art, bounds: Layout.Box, layer: number): Array<Sprite>
 {
-    return NineSlice(art, bounds, 1, layer, 0.5);
+    return NineSlice(art, bounds, 1, layer);
 }
 
 /**
@@ -394,20 +408,20 @@ function SliderBoxes(item: Layout.Item): SliderLayout
         ? Math.min(1, Math.max(0, (value - minimum) / (maximum - minimum)))
         : 0;
     const box = item.Content;
+    const { ThumbHeight, ThumbWidth, TrackHeight } = SliderMetrics;
     const track = {
-        Height: 6,
+        Height: TrackHeight,
         Width: box.Width,
         X: box.X,
-        Y: box.Y + box.Height / 2 - 3
+        Y: box.Y + (box.Height - TrackHeight) / 2
     };
-    const thumb = 12;
     return { Progress: { ...track,
         Width: Math.max(2, track.Width * fraction) },
     Thumb: {
-        Height: thumb,
-        Width: thumb,
-        X: box.X + (box.Width - thumb) * fraction,
-        Y: box.Y + box.Height / 2 - thumb / 2
+        Height: ThumbHeight,
+        Width: ThumbWidth,
+        X: box.X + (box.Width - ThumbWidth) * fraction,
+        Y: box.Y + (box.Height - ThumbHeight) / 2
     },
     Track: track };
 }
@@ -537,7 +551,7 @@ export function SkinParts(layout: Layout.Result, item: Layout.Item): ReadonlyArr
                     Hover: "ButtonDisabled",
                     Normal: "ButtonDisabled",
                     Pressed: "ButtonDisabled" }
-                : { Border: BorderOf(item.Bounds, [ 1, 1 ], 0.5),
+                : { Border: BorderOf(item.Bounds, [ 1, 1 ]),
                     Box: item.Bounds,
                     Disabled: "ButtonDisabled",
                     Hover: "ButtonLightHover",

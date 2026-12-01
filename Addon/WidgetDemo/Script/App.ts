@@ -15,7 +15,8 @@ import * as C from "../../../Package/Bedform/Source/Spatial/Components.js";
 import * as Latency from "./Latency.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
-import { Center, Panel, PixelsPerBlock, Practice, StatusPlate, Top } from "./Scene.js";
+import { CardContentWidth, CardWidth, Center, Metric, Panel, PixelsPerBlock, Practice, StatusPlate, Top }
+    from "./Scene.js";
 import { Catalogue } from "../../BedformCanvas/Public/Glyph.js";
 import { Item } from "./Keys.js";
 import { LineWidth } from "../../../Package/Bedform/Source/Spatial/Measurement.js";
@@ -50,6 +51,18 @@ function ColorByDenial(context: Pointer.ColorContext): string | undefined
 }
 
 /**
+ * Text in the large font, which vanilla JSON UI's default font uses for these labels.
+ *
+ * @category Constructor
+ * @since 1.0.17
+ */
+function Caption(text: string, props: C.TextProps = {}): ReactElement
+{
+    return h(C.Text, { Font: C.TextFont.Legacy,
+        ...props }, text);
+}
+
+/**
  * A titled light panel filling one View.
  *
  * @category Constructor
@@ -64,18 +77,18 @@ function Card(props: { readonly Height?: number;
     return h(C.View, {
         Dimension,
         PixelsPerBlock,
-        Transform: Panel(props.X, Width, props.Top),
-        Width
+        Transform: Panel(props.X, CardWidth, props.Top),
+        Width: CardWidth
     }, h(C.Panel, {
-        Gap: 4,
+        Gap: Metric.StackGap,
         Height: props.Height,
-        Padding: 6,
-        Width
-    }, h(C.Text, { Color: "#202020" }, props.Title), props.children));
+        Padding: Metric.Inset,
+        Width: CardWidth
+    }, Caption(props.Title, { Color: "#202020" }), props.children));
 }
 
 /**
- * A button with a Text label.
+ * A vanilla pause-menu-sized button with a large-font label.
  *
  * @category Constructor
  * @since 1.0.0
@@ -83,8 +96,9 @@ function Card(props: { readonly Height?: number;
 function Labeled(label: string, props: C.ButtonProps = {}): ReactElement
 {
     return h(C.Button, { Align: "center",
+        Height: Metric.Button,
         Justify: "center",
-        ...props }, h(C.Text, { TextAlign: "center" }, label));
+        ...props }, Caption(label, { TextAlign: "center" }));
 }
 
 /**
@@ -95,7 +109,7 @@ function Labeled(label: string, props: C.ButtonProps = {}): ReactElement
  */
 function PracticeControls(): ReactElement
 {
-    const width = 80;
+    const width = Practice.Width;
     const [ count, setCount ] = React.useState(0);
 
     const activate = (label: string, event: C.Activation): void =>
@@ -108,11 +122,11 @@ function PracticeControls(): ReactElement
     return h(C.View, { Dimension,
         PixelsPerBlock,
         Transform: Panel(Practice.X, width, Practice.Top, Practice.Z),
-        Width: width }, h(C.Panel, { Gap: 2,
-        Padding: 4,
+        Width: width }, h(C.Panel, { Gap: Metric.StackGap,
+        Padding: Metric.Inset,
         Width: width },
-    h(C.Text, { TextAlign: "center" }, `Use test: ${count}`),
-    h(C.Row, { Gap: 2 }, Labeled("Pause", { Grow: 1,
+    Caption(`Use test: ${count}`, { TextAlign: "center" }),
+    h(C.Row, { Gap: Metric.RowGap }, Labeled("Pause", { Grow: 1,
         OnActivate: (event: C.Activation) => activate("Pause", event),
         appearance: "pause" }), Labeled("Quit", { Grow: 1,
         OnActivate: (event: C.Activation) => activate("Quit", event),
@@ -134,13 +148,15 @@ function Controls(): ReactElement
         Top: Top.Controls,
         X: Center.Controls },
     h(C.Row, { Align: "center",
-        Gap: 4 },
-    Labeled("-", { OnActivate: () => setCount((value: number) => value - 1),
-        Width: 20 }),
-    h(C.Text, { TextAlign: "center",
-        Width: 64 }, `Count ${count}`),
-    Labeled("+", { OnActivate: () => setCount((value: number) => value + 1),
-        Width: 20 })),
+        Gap: Metric.RowGap },
+    Labeled("-", { Height: Metric.CompactButton,
+        OnActivate: () => setCount((value: number) => value - 1),
+        Width: Metric.CompactButton }),
+    Caption(`Count ${count}`, { TextAlign: "center",
+        Width: CardContentWidth - 2 * (Metric.CompactButton + Metric.RowGap) }),
+    Labeled("+", { Height: Metric.CompactButton,
+        OnActivate: () => setCount((value: number) => value + 1),
+        Width: Metric.CompactButton })),
     h(C.Toggle, { Checked: lamp,
         OnChange: (checked: boolean, event: C.Activation) =>
         {
@@ -149,14 +165,18 @@ function Controls(): ReactElement
                 label: "Lamp" });
             setLamp(checked);
         },
-        Padding: { Bottom: 4,
+        Height: Metric.CompactButton,
+        Padding: { Bottom: 5,
             Left: 38,
             Right: 4,
-            Top: 6 } }, h(C.Text, null, lamp ? "Lamp on" : "Lamp off")),
-    h(C.Slider, { OnChange: (value: number) => setLevel(value),
-        Value: level }),
-    h(C.Text, null, `Level ${Math.round(level * 100)}%`),
-    h(C.Row, { Gap: 4 },
+            Top: 5 } }, Caption(lamp ? "Lamp on" : "Lamp off")),
+    h(C.Slider, { Height: SliderMetrics.ThumbHeight,
+        OnChange: (value: number) => setLevel(value),
+        Padding: 0,
+        Value: level,
+        Width: CardContentWidth }),
+    Caption(`Level ${Math.round(level * 100)}%`),
+    h(C.Row, { Gap: Metric.RowGap },
         Labeled("No line", { Grow: 1,
             Pointer: { Visible: false } }),
         Labeled("Near only", { Grow: 1,
@@ -179,8 +199,8 @@ function Seats(props: { readonly Seat: Access.Controller;
     h(C.InputScope, { Access: props.Seat },
         Labeled("Take a turn", { OnActivate: () => setTurns((value: number) => value + 1),
             Pointer: { Color: ColorByDenial } })),
-    h(C.Text, null, `Turns taken: ${turns}`),
-    h(C.Row, { Gap: 4 },
+    Caption(`Turns taken: ${turns}`),
+    h(C.Row, { Gap: Metric.RowGap },
         Labeled("Lock to me", { Grow: 1,
             OnActivate: (event: C.Activation) => props.OnLock(event.ViewerId) }),
         Labeled("Unlock", { Grow: 1,
@@ -201,8 +221,8 @@ function Seats(props: { readonly Seat: Access.Controller;
 function List(): ReactElement
 {
     const rows = 12;
-    const rowHeight = 18;
-    const viewport = 54;
+    const rowHeight = Metric.CompactButton;
+    const viewport = 3 * rowHeight;
     const limit = rows * rowHeight - viewport;
     const [ offset, setOffset ] = React.useState(0);
     const [ picked, setPicked ] = React.useState("none");
@@ -215,21 +235,21 @@ function List(): ReactElement
     h(C.ScrollView, { Height: viewport,
         OnScroll: (point: C.LocalPoint): void => setOffset(point.Y),
         ScrollY: offset,
-        Width: 116,
+        Width: CardContentWidth,
         scrollbarVisibility: mode },
     ...Array.from({ length: rows }, (_: unknown, index: number) =>
         Labeled(`Item ${index + 1}`, { Height: rowHeight,
             OnActivate: () => setPicked(`Item ${index + 1}`),
-            Width: 108,
+            Width: CardContentWidth - ScrollbarThickness - Metric.RowGap,
             key: index } as C.ButtonProps))),
-    h(C.Row, { Gap: 4 },
+    h(C.Row, { Gap: Metric.RowGap },
         Labeled("Up", { Grow: 1,
             OnActivate: () => page(-rowHeight) }),
         Labeled("Down", { Grow: 1,
             OnActivate: () => page(rowHeight) })),
     Labeled(`Track: ${mode}`, { OnActivate: () => setMode(mode === "hover" ? "always" :
         mode === "always" ? "hidden" : "hover") }),
-    h(C.Text, null, `Picked: ${picked}`));
+    Caption(`Picked: ${picked}`));
 }
 
 /**
@@ -262,11 +282,11 @@ function TextSpecimens(): ReactElement
         h(C.Text, { Font: C.TextFont.Ten }, "AXE Ω\nAXE Ω")),
     h(C.Column, null,
         h(C.Text, { TextAlign: "start",
-            Width: 116 }, "Start"),
+            Width: CardContentWidth }, "Start"),
         h(C.Text, { TextAlign: "center",
-            Width: 116 }, "Center"),
+            Width: CardContentWidth }, "Center"),
         h(C.Text, { TextAlign: "end",
-            Width: 116 }, "End")));
+            Width: CardContentWidth }, "End")));
 }
 
 /**
@@ -365,8 +385,7 @@ export function Status(props: { readonly Name: string;
             Title: `Only ${props.Name} sees this`,
             Top: Top.Status,
             X: Center.Status },
-        h(C.Text, null, "You are aiming at:"),
-        h(C.Text, { Color: "#1F5FBF" }, aim),
-        h(C.Text, { Color: "#555555" }, "Use up close, or draw and"),
-        h(C.Text, { Color: "#555555" }, "release your bow.")));
+        Caption("You are aiming at:"),
+        Caption(aim, { Color: "#1F5FBF" }),
+        Caption("Use up close, or draw and release your bow.", { Color: "#555555" })));
 }

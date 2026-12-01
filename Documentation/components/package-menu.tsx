@@ -22,29 +22,78 @@ interface MenuColumn {
   packages: MenuPackage[];
 }
 
-// Each column gets its own hue for the accent rule, heading and card hover, in both themes.
-const columnColors: Record<MenuColor, { column: string; heading: string; card: string }> = {
+interface ColumnStyle {
+  column: string;
+  heading: string;
+  card: string;
+  texture: string;
+}
+
+const textureDirectory = "/textures/pixel-perfection";
+
+// Each column gets its own hue for the accent rule, heading and card hover, in both themes,
+// and a matching Pixel Perfection block texture behind its cards.
+const columnColors: Record<MenuColor, ColumnStyle> = {
   green: {
     column: "border-t-emerald-500 bg-emerald-500/5",
     heading: "text-emerald-700 dark:text-emerald-400",
     card: "hover:border-emerald-500/60 focus-visible:outline-emerald-500",
+    texture: `${textureDirectory}/emerald_block.png`,
   },
   purple: {
     column: "border-t-violet-500 bg-violet-500/5",
     heading: "text-violet-700 dark:text-violet-400",
     card: "hover:border-violet-500/60 focus-visible:outline-violet-500",
+    texture: `${textureDirectory}/purpur_block.png`,
   },
   blue: {
     column: "border-t-sky-500 bg-sky-500/5",
     heading: "text-sky-700 dark:text-sky-400",
     card: "hover:border-sky-500/60 focus-visible:outline-sky-500",
+    texture: `${textureDirectory}/lapis_block.png`,
   },
   orange: {
     column: "border-t-amber-500 bg-amber-500/5",
     heading: "text-amber-700 dark:text-amber-400",
     card: "hover:border-amber-500/60 focus-visible:outline-amber-500",
+    texture: `${textureDirectory}/honeycomb_block.png`,
   },
 };
+
+// Nearly opaque across the bottom third of the column, fading to fully transparent at the top.
+const textureFade = "linear-gradient(to top, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.9) 33.333%, transparent 100%)";
+
+/**
+ * A tiled block texture, turned 30° anticlockwise. The tiled layer is three times the column's
+ * size in each direction so that the turned tiles still cover every corner of the column.
+ */
+function ColumnTexture({ texture }: { texture: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+      style={{ maskImage: textureFade, WebkitMaskImage: textureFade }}
+    >
+      <div
+        className="absolute -inset-full -rotate-30"
+        style={{
+          backgroundImage: `url("${texture}")`,
+          backgroundSize: "32px 32px",
+          backgroundRepeat: "repeat",
+          imageRendering: "pixelated",
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Shows a manifest description verbatim, except that text between single asterisks is
+ * italicized and the asterisks themselves are not shown.
+ */
+function Description({ text }: { text: string }) {
+  return text.split(/\*([^*]+)\*/).map((part, index) => (index % 2 === 1 ? <em key={index}>{part}</em> : part));
+}
 
 const columns = packageMenu as MenuColumn[];
 
@@ -81,12 +130,13 @@ export function PackageMenu() {
               <section
                 key={column.title}
                 aria-labelledby={headingId}
-                className={`rounded-xl border border-t-4 p-3 ${colors.column}`}
+                className={`relative isolate overflow-hidden rounded-xl border border-t-4 p-3 ${colors.column}`}
               >
-                <h2 id={headingId} className={`mb-3 text-xs font-semibold uppercase tracking-wider ${colors.heading}`}>
+                <ColumnTexture texture={colors.texture} />
+                <h2 id={headingId} className={`relative mb-3 text-xs font-semibold uppercase tracking-wider ${colors.heading}`}>
                   {column.title}
                 </h2>
-                <ul className="flex flex-col gap-2">
+                <ul className="relative flex flex-col gap-2">
                   {column.packages.map((item) => (
                     <li key={item.name}>
                       {item.card === "large" ? (
@@ -97,7 +147,7 @@ export function PackageMenu() {
                         >
                           <span className="block font-mono text-sm font-semibold text-fd-foreground">{item.name}</span>
                           <span className="mt-1.5 block text-sm leading-relaxed text-fd-muted-foreground">
-                            {item.description}
+                            {item.description && <Description text={item.description} />}
                           </span>
                         </Link>
                       ) : (
@@ -116,6 +166,17 @@ export function PackageMenu() {
             );
           })}
         </div>
+        <p className="mt-3 text-xs text-fd-muted-foreground">
+          Block textures from{" "}
+          <a className="underline underline-offset-2" href="https://github.com/Athemis/PixelPerfectionCE">
+            Pixel Perfection
+          </a>{" "}
+          by XSSheep and contributors, licensed under{" "}
+          <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by-sa/4.0/">
+            CC BY-SA 4.0
+          </a>
+          .
+        </p>
       </PopoverContent>
     </Popover>
   );

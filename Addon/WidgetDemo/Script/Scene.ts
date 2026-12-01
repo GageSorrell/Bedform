@@ -37,6 +37,40 @@ export const RowZ = 8 as const;
 export const PixelsPerBlock = 64 as const;
 
 /**
+ * Vanilla JSON UI sizes and spacing (client 1.26.65) in GUI pixels. A layout pixel is one GUI pixel:
+ * one large-font pixel and one widget-art texel. Buttons follow `pause.pause_button_template` (28
+ * tall) and the compact `common_buttons.light_text_form_fitting_button` (at least 22 tall). Panels
+ * use the pause menu's 4-pixel background inset, its 3-pixel gap between stacked buttons and its
+ * 2-pixel `horizontal_padding` between buttons in a row.
+ *
+ * @category Constant
+ * @since 1.0.17
+ */
+export const Metric = Object.freeze({
+    Button: 28,
+    CompactButton: 22,
+    Inset: 4,
+    RowGap: 2,
+    StackGap: 3
+} as const);
+
+/**
+ * Layout width of each titled card in the panel row.
+ *
+ * @category Constant
+ * @since 1.0.17
+ */
+export const CardWidth = 160 as const;
+
+/**
+ * Layout width available to a card's content inside its inset.
+ *
+ * @category Constant
+ * @since 1.0.17
+ */
+export const CardContentWidth = CardWidth - 2 * Metric.Inset;
+
+/**
  * World Y of a standing player's eye on the flat world: 1.62 blocks above the floor.
  *
  * @category Constant
@@ -84,14 +118,14 @@ export function TopFor(height: number): number
 }
 
 /**
- * Near-spawn practice panel placement, within the native proxy reach from the start of the lane. It
- * stands on the ground: centered at eye level it would sit in front of the Access panel and block
- * the pointer from spawn to its buttons.
+ * Near-spawn practice panel placement, within the native proxy reach from the start of the lane and
+ * centered at a standing player's eye level. From spawn it covers the Access panel behind it.
  *
  * @category Constant
  * @since 1.0.2
  */
-export const Practice = Object.freeze({ Top: Floor + Height.Practice / PixelsPerBlock,
+export const Practice = Object.freeze({ Top: EyeLevel + Height.Practice / PixelsPerBlock / 2,
+    Width: 96,
     X: 0.5,
     Z: 2.5 } as const);
 
@@ -110,7 +144,7 @@ export const PanelColor = "#C6C6C6" as const;
  * @since 1.0.4
  */
 export const StatusPlate = Object.freeze({ Height: 92,
-    Width: 128 } as const);
+    Width: CardWidth } as const);
 
 /**
  * Half a turn about +Y: a View's +Z front then faces north and its local +X runs west, which is the
