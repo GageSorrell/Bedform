@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const siteRoot = fileURLToPath(new URL("../", import.meta.url));
-const repository = path.resolve(siteRoot, "../..");
+const repository = path.resolve(siteRoot, "..");
 const content = path.join(siteRoot, "content/docs");
 const readme = "Package/Bedform/ReadMe.md";
 const guideDirectory = "Package/Bedform/Documentation";
