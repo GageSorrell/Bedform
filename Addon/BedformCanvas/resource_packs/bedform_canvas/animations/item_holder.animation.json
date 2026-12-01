@@ -1,0 +1,30 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.bedform_canvas.item_holder.inventory": {
+      "loop": true,
+      "bones": {
+        "baseplate": {
+          "rotation": [
+            "q.property('bedform_canvas:inventory_pitch')",
+            "q.property('bedform_canvas:inventory_yaw')",
+            "q.property('bedform_canvas:inventory_roll')"
+          ],
+          "scale": "q.property('bedform_canvas:inventory_visible') ? 1.0 : 0.0"
+        },
+        "rightitem": {
+          "position": [
+            "q.property('bedform_canvas:inventory_block') ? 6.0 : 4.926032",
+            "q.property('bedform_canvas:inventory_block') ? -16.901859 : -20.766036",
+            "q.property('bedform_canvas:inventory_block') ? 4.512071 : 0.455419"
+          ],
+          "rotation": [
+            "q.property('bedform_canvas:inventory_block') ? -50.0 : -74.500750",
+            "q.property('bedform_canvas:inventory_block') ? 0.0 : -11.346811",
+            "q.property('bedform_canvas:inventory_block') ? 0.0 : -14.955137"
+          ]
+        }
+      }
+    }
+  }
+}

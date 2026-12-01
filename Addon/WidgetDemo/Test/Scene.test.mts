@@ -21,10 +21,12 @@ import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
+import * as Showcase from "../Script/Showcase.ts";
 import * as WidgetActors from "../Script/WidgetActors.ts";
-import { Build, Identity } from "../Tool/Build.mts";
-import { CardWidth, Center, EyeLevel, Floor, Height, Metric, Midpoint, PixelsPerBlock, Practice, RowZ, Top }
+import { BarsWidth, CardWidth, Center, EyeLevel, Floor, Height, Metric, Midpoint, NearOriginal,
+    OriginalStrip, PixelsPerBlock, Practice, RowZ, Strip, Top }
     from "../Script/Scene.ts";
+import { Build, Identity } from "../Tool/Build.mts";
 import { Content, GalleryPlate, GalleryPose } from "../Script/Gallery.ts";
 import { Create, LabelColor, Paint, Picture, PoseOf, SkinParts } from "../Script/Backend.ts";
 import { DefaultTint, DepthSuffix, Flatten, OrientedSuffix, Project, Tint }
@@ -34,6 +36,7 @@ import { EntityProperty, PanelEntity, ToggleFill } from "../Script/Keys.ts";
 import { FocusProperty, HiddenSkin, SkinProperty, EntityProperty as VisualProperty, WidgetSkin,
     WidgetVisualEntity }
     from "../../BedformCanvas/Public/WidgetVisual.js";
+import { MiddleAlpha, Palette } from "../Script/Beam.ts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "../../../Package/Bedform/Test/SpatialRuntimeHarness.mts";
 import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
@@ -70,13 +73,70 @@ async function Commit(): Promise<{ Layout: Layout.Result;
         Stop: () => runtime.Dispose() };
 }
 
-test("the shared scene commits seven north-facing views, with practice buttons in proxy reach", async () =>
+test("each spatial component has a titled framed station with examples above the old strip", async () =>
+{
+    const scene = new Scene();
+    const runtime = scene.Start(Renderer, { Surface: { ...scene.Factory,
+        CustomHost: false } });
+    try
+    {
+        const roots = Showcase.Stations.map((Name) =>
+        {
+            const root = Renderer.CreateRoot(runtime, { Audience: () => [],
+                Shared: true });
+            root.Render(React.createElement(Showcase.Exhibit, { Name }));
+            return root;
+        });
+        await scene.System.Until(() => roots.every((root) => root.Layout) || scene.Errors.length > 0);
+        assert.deepEqual(scene.Errors, []);
+        assert.equal(new Set(Showcase.Stations).size, 24);
+        let eastLimit = Strip.To.x + 1;
+        for (const [ index, name ] of Showcase.Stations.entries())
+        {
+            const { Views, Items } = roots[index].Layout!;
+            const view = Views[0];
+            const frame = Items.find((item) => item.Type === Kind.FramedPanel)!;
+            const title = Items.find((item) => item.ParentId === frame.Id && item.Type === Kind.Text);
+            assert.equal(title?.Text?.Lines[0]?.Value, name);
+            assert.ok(Items.some((item) => item.Type === Kind.Text && item.ParentId !== frame.Id));
+            assert.ok(view.Transform.position.y - view.Bounds.Height / PixelsPerBlock >= Floor);
+            assert.equal(view.Transform.position.z, Strip.To.z + 1);
+            assert.ok(view.Transform.position.x <= eastLimit);
+            eastLimit = view.Transform.position.x - view.Bounds.Width / PixelsPerBlock;
+            assert.ok(eastLimit >= Strip.From.x);
+            if (name === "TitledPanel")
+            {
+                assert.equal(Views.length, 2);
+                assert.ok(Items.some((item) => item.Type === Kind.TitledPanel));
+                assert.ok(view.Transform.position.y - view.Bounds.Height / PixelsPerBlock >
+                    Views[1].Transform.position.y);
+            }
+        }
+    }
+    finally
+    {
+        await runtime.Dispose();
+    }
+});
+
+test("the shared scene retains its layout at the mirrored Z coordinates", async () =>
 {
     const fixture = await Commit();
     try
     {
         const layout = fixture.Layout;
-        assert.equal(layout.Views.length, 7);
+        assert.equal(RowZ, -108);
+        assert.equal(Practice.Z, -102.5);
+        assert.equal(Strip.From.z, 3);
+        assert.equal(Strip.To.z, 7);
+        assert.equal(OriginalStrip.From.z, -107);
+        assert.equal(OriginalStrip.To.z, -103);
+        assert.equal(NearOriginal("minecraft:overworld", Strip.To.z), false);
+        assert.equal(NearOriginal("minecraft:overworld", Practice.Z), true);
+        assert.equal(NearOriginal("minecraft:nether", RowZ), false);
+        assert.equal(layout.Views.length, 9);
+        assert.equal(layout.Items.filter((item) => item.Type === Kind.Slot).length, 4);
+        assert.equal(layout.Items.filter((item) => item.Type === Kind.ItemStack).length, 3);
         for (const view of layout.Views)
         {
             const origin = Layout.Project(view, { X: 0,
@@ -90,8 +150,8 @@ test("the shared scene commits seven north-facing views, with practice buttons i
             const centerX = origin.x - view.Bounds.Width / (2 * PixelsPerBlock);
             const nameInRow = (Object.keys(Center) as Array<keyof typeof Center>)
                 .find((key) => Math.abs(centerX - Center[key]) < 1e-9)!;
-            const name = origin.z === Practice.Z ? "Practice" : nameInRow;
-            const expectedWidth = (name === "Practice" ? Practice.Width :
+            const name: keyof typeof Center | "Practice" = origin.z === Practice.Z ? "Practice" : nameInRow;
+            const expectedWidth = (name === "Practice" ? Practice.Width : name === "Bars" ? BarsWidth :
                 name === "Gallery" || name === "Frame" ? 128 : CardWidth) / PixelsPerBlock;
             assert.ok(Math.abs(origin.x - right.x - expectedWidth) < 1e-9);
             assert.ok(name, `panel at x ${origin.x} has a known center`);
@@ -144,7 +204,7 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         assert.equal(pause.Y + pause.Height / 2, quit.Y + quit.Height / 2);
         const eye = { x: 0.5,
             y: EyeLevel,
-            z: 0.5 };
+            z: Practice.Z - 2 };
         for (const button of practiceButtons)
         {
             const label = layout.Items.find(({ ParentId, Type }) =>
@@ -168,11 +228,14 @@ test("the shared scene commits seven north-facing views, with practice buttons i
         const view = layout.Views.find((entry) => entry.Id === take.ViewId)!;
         const target = Layout.Project(view, { X: take.Bounds.X + take.Bounds.Width / 2,
             Y: take.Bounds.Y + take.Bounds.Height / 2 });
-        const hit = Pointer.Cast([ fixture.Root ], { Direction: { x: target.x - eye.x,
-            y: target.y - eye.y,
-            z: target.z - eye.z },
-        Origin: eye }, { Dimension: "minecraft:overworld" })!;
-        assert.equal(hit.Control?.Id, take.Id, "a player at spawn height can aim at the seat button");
+        const accessEye = { x: 0.5,
+            y: EyeLevel,
+            z: RowZ - 3 };
+        const hit = Pointer.Cast([ fixture.Root ], { Direction: { x: target.x - accessEye.x,
+            y: target.y - accessEye.y,
+            z: target.z - accessEye.z },
+        Origin: accessEye }, { Dimension: "minecraft:overworld" })!;
+        assert.equal(hit.Control?.Id, take.Id, "a player in front of Access can aim at the seat button");
         const accessX = Center.Access + CardWidth / (2 * PixelsPerBlock);
         assert.ok(Math.abs(view.Transform.position.x - accessX) < 1e-9);
     }
@@ -224,20 +287,39 @@ test("widget actors reconcile by committed item and restore particle fallback on
                 return actor;
             } };
         const visual = WidgetActors.Create(dimension as unknown as Dimension);
+        const Root = 7;
+        const sync = (target?: Layout.Result, input?: WidgetActors.Input) =>
+            visual.Sync(target && [ { Id: Root,
+                Layout: target } ], (id) => (id === Root ? input : undefined));
         assert.equal(stale.isValid, false);
         const layout = fixture.Layout;
+        const frame = layout.Items.find((item) => item.Type === Kind.TitledPanel)!;
+        const frameRoot = { Id: 101,
+            Layout: layout };
+        visual.SyncFrames([ frameRoot ]);
+        assert.equal(visual.Frame(frameRoot.Id, frame.Id), true);
+        assert.equal(visual.Frame(frameRoot.Id + 1, frame.Id), false);
+        assert.ok(actors.some((actor) =>
+            actor.properties.get(SkinProperty.Normal) === WidgetSkin.FrameOpaque.Index));
+        const frames = Paint(layout, { Pressed: false }, () => true,
+            undefined, (item) => visual.Frame(frameRoot.Id, item));
+        assert.ok(!frames.some((group) => group.Sprites.some((sprite) =>
+            sprite.Particle === WidgetImages.FrameOpaque.Image.Particle)));
+        visual.SyncFrames([]);
+        assert.equal(visual.Frame(frameRoot.Id, frame.Id), false);
         const lamp = layout.Items.find((item) => item.Type === Kind.Toggle)!;
         const disabled = layout.Items.find((item) =>
             item.Type === Kind.Button && item.Props.Disabled === true)!;
         const pressed = { Pressed: () => false };
-        visual.Sync(layout, pressed);
+        sync(layout, pressed);
         const view = (item: Layout.Item) => layout.Views.find((candidate) => candidate.Id === item.ViewId)!;
         for (const item of layout.Items)
         {
             const policy = item.Access.length > 0 || item.RequiredItems.length > 0;
             if (policy)
             {
-                assert.equal(visual.Has(item.Id), false, `policy-controlled ${item.Id} keeps server hover`);
+                assert.equal(visual.Has(Root, item.Id), false,
+                    `policy-controlled ${item.Id} keeps server hover`);
             }
         }
 
@@ -247,8 +329,15 @@ test("widget actors reconcile by committed item and restore particle fallback on
             view(item).Transform.position.z === Practice.Z)!;
         for (const item of [ lamp, disabled, slider, pause, scroll ])
         {
-            assert.ok(visual.Has(item.Id) && visual.Local(item.Id), `${item.Type} ${item.Id}`);
+            assert.ok(visual.Has(Root, item.Id) && visual.Local(Root, item.Id), `${item.Type} ${item.Id}`);
         }
+
+        const blue = layout.Items.find((item) => item.Type === Kind.Button &&
+            item.Props.hoverColor === "light-blue")!;
+        assert.ok(visual.Has(Root, blue.Id), "a light-blue face switches on each client's camera too");
+        const tabs = layout.Items.filter((item) => item.Type === Kind.TabButton);
+        assert.ok(tabs.length >= 3 && tabs.every((tab) => visual.Has(Root, tab.Id)),
+            "tab faces, including icon tabs, switch on each client's camera");
 
         const skins = actors.filter((actor) => actor.isValid && actor.typeId === WidgetVisualEntity.Skin);
         assert.ok(skins.every((actor) => actor.properties.get(FocusProperty.Local) === true &&
@@ -292,22 +381,22 @@ test("widget actors reconcile by committed item and restore particle fallback on
                 Props: { ...item.Props,
                     appearance: "raised" } } : item) };
         const beforeAppearance = actors.length;
-        visual.Sync(appearanceChange, { Pressed: (item) => item === pause.Id });
+        sync(appearanceChange, { Pressed: (item) => item === pause.Id });
         assert.equal(actors.length, beforeAppearance);
         assert.ok(face.isValid);
         near(face.properties.get(VisualProperty.Height), 26 / ppb);
         near(face.properties.get(FocusProperty.Height), 26 / ppb);
         assert.equal(face.properties.get(VisualProperty.Pressed), true);
-        visual.Sync(layout, pressed);
+        sync(layout, pressed);
         const gutter = skins.find((actor) => actor.properties.get(SkinProperty.Hover) ===
             WidgetSkin.ScrollGutter.Index)!;
         assert.equal(gutter.properties.get(SkinProperty.Normal),
             scroll.Props.scrollbarVisibility === "hover" ? HiddenSkin : WidgetSkin.ScrollGutter.Index);
         near(gutter.properties.get(FocusProperty.Width), scroll.Track!.Width / ppb);
-        near(gutter.properties.get(VisualProperty.Width), 4 / ppb);
+        near(gutter.properties.get(VisualProperty.Width), scroll.Scrollbar!.Rail.Width / ppb);
         const scrollSkins = [ WidgetSkin.ScrollGutter, WidgetSkin.ScrollThumbHover,
             WidgetSkin.ScrollArrowUp, WidgetSkin.ScrollArrowDown ];
-        visual.Sync(layout, { Pressed: (id) => id === scroll.Id });
+        sync(layout, { Pressed: (id) => id === scroll.Id });
         for (const skin of scrollSkins)
         {
             const actor = skins.find((entry) => entry.properties.get(SkinProperty.Hover) === skin.Index)!;
@@ -321,7 +410,7 @@ test("widget actors reconcile by committed item and restore particle fallback on
         assert.equal(toggle.writes.at(-1), VisualProperty.Ready);
         const originalWrites = toggle.writes.length;
         const count = actors.length;
-        visual.Sync(layout, pressed);
+        sync(layout, pressed);
         assert.equal(toggle.writes.length, originalWrites);
         assert.equal(actors.length, count);
         const changed = { ...layout,
@@ -329,7 +418,7 @@ test("widget actors reconcile by committed item and restore particle fallback on
                 ? { ...item,
                     Props: { ...item.Props,
                         Checked: true } } : item) };
-        visual.Sync(changed, { Pressed: (item) => item === lamp.Id });
+        sync(changed, { Pressed: (item) => item === lamp.Id });
         assert.deepEqual(toggle.writes.slice(originalWrites),
             [ VisualProperty.Pressed, VisualProperty.Checked ]);
         assert.equal(toggle.moves, 0);
@@ -342,12 +431,13 @@ test("widget actors reconcile by committed item and restore particle fallback on
         near(toggle.properties.get(FocusProperty.Depth), lampCenter.z - toggle.location.z);
         assert.ok(Math.abs(Number(toggle.properties.get(FocusProperty.OffsetX))) > 0.1);
 
-        const paint = () => Paint(layout, { Pressed: false }, () => false, undefined, visual.Has)
+        const paint = () => Paint(layout, { Pressed: false }, () => false, undefined,
+            (item) => visual.Has(Root, item))
             .flatMap((group) => group.Sprites).some((sprite) => sprite.Particle === ToggleFill);
         assert.equal(paint(), false);
-        visual.Sync(layout, { ...pressed,
+        sync(layout, { ...pressed,
             Eligible: (_view, item) => item.Id !== lamp.Id });
-        assert.equal(visual.Has(lamp.Id), false, "a host-blocked control returns to particles");
+        assert.equal(visual.Has(Root, lamp.Id), false, "a host-blocked control returns to particles");
         assert.equal(toggle.isValid, false);
         assert.equal(paint(), true);
         const crowded = { ...layout,
@@ -356,12 +446,23 @@ test("widget actors reconcile by committed item and restore particle fallback on
                 Order: pause.Order + 1,
                 ParentId: undefined,
                 Type: Kind.Text } ] };
-        visual.Sync(crowded, pressed);
-        assert.equal(visual.Has(pause.Id), false, "an overlapping painted item keeps server hover");
-        assert.ok(visual.Has(lamp.Id));
-        visual.Sync();
+        sync(crowded, pressed);
+        assert.equal(visual.Has(Root, pause.Id), false, "an overlapping painted item keeps server hover");
+        assert.ok(visual.Has(Root, lamp.Id));
+        sync(layout, pressed);
+        const live = () => actors.filter((actor) => actor.isValid).length;
+        const single = live();
+        visual.Sync([ { Id: Root,
+            Layout: layout }, { Id: Root + 1,
+            Layout: layout } ], () => pressed);
+        assert.equal(live(), 2 * single, "each shared root draws its own controls");
+        assert.ok(visual.Has(Root + 1, lamp.Id) && visual.Local(Root + 1, lamp.Id));
+        sync(layout, pressed);
+        assert.equal(visual.Has(Root + 1, lamp.Id), false, "a root left out of Sync retires its actors");
+        assert.equal(live(), single);
+        sync();
         assert.equal(actors.some((actor) => actor.isValid), false);
-        assert.equal(visual.Has(lamp.Id), false);
+        assert.equal(visual.Has(Root, lamp.Id), false);
         assert.equal(paint(), true);
     }
     finally
@@ -412,6 +513,47 @@ test("both Button appearances select the same native art in all states on actors
     }
 });
 
+test("blue and purple buttons select matching per-viewer faces and label colors", async () =>
+{
+    const { Layout: layout, Stop } = await Commit();
+    try
+    {
+        for (const [ prop, value, normal, hovered, pressed ] of [
+            [ "hoverColor", "light-blue", "ButtonLightNormal", "ButtonBlueHover", "ButtonBluePressed" ],
+            [ "variant", "purple", "ButtonPurpleNormal", "ButtonPurpleHover", "ButtonPurplePressed" ]
+        ] as const)
+        {
+            const button = layout.Items.find((item) =>
+                item.Type === Kind.Button && item.Props[prop] === value)!;
+            const label = layout.Items.find((item) =>
+                item.ParentId === button.Id && item.Type === Kind.Text)!;
+            for (const [ state, art ] of [ [ "Normal", normal ], [ "Hover", hovered ],
+                [ "Pressed", pressed ], [ "Disabled", "ButtonDisabled" ] ] as const)
+            {
+                const disabled = state === "Disabled";
+                const item = { ...button,
+                    Props: { ...button.Props,
+                        Disabled: disabled } };
+                const frame = { ...layout,
+                    Items: [ item, label ] };
+                const hover = { Active: () => state === "Pressed",
+                    Control: state === "Hover" || disabled ? item.Id : undefined,
+                    Pressed: false };
+                const sprites = Paint(frame, hover, () => false).flatMap((group) => group.Sprites);
+                assert.equal(SkinParts(item)![0][state], art);
+                assert.ok(sprites.length > 0 && sprites.every(
+                    (sprite) => sprite.Particle === WidgetImages[art].Image.Particle));
+                const white = !disabled && (value === "purple" || state !== "Normal");
+                assert.deepEqual(LabelColor(label, frame, hover), white ? Tint("#FFFFFF") : undefined);
+            }
+        }
+    }
+    finally
+    {
+        await Stop();
+    }
+});
+
 test("actor skin layers cover exactly the boxes and borders that particle painting draws", async () =>
 {
     const { Layout: layout, Stop } = await Commit();
@@ -421,7 +563,8 @@ test("actor skin layers cover exactly the boxes and borders that particle painti
         for (const item of layout.Items)
         {
             const parts = SkinParts(item);
-            if (!parts || item.Clip)
+            // A subtle tab paints a flat Canvas fill rather than widget art; TabButton.test checks it.
+            if (!parts || item.Clip || (item.Type === Kind.TabButton && item.Props.appearance === "subtle"))
             {
                 continue;
             }
@@ -499,7 +642,7 @@ test("camera focus falls back for touching, clipped, overlapping and obstructed 
                 Views: [ { ...practice,
                     Transform: { ...practice.Transform,
                         position: { ...practice.Transform.position,
-                            z: 1 } } } ] } };
+                            z: Practice.Z - 1.5 } } } ] } };
         assert.equal(CameraFocus.Pair(root, [ root, overlay ], practice.Dimension), undefined);
         const eye = { x: Practice.X,
             y: EyeLevel,
@@ -508,7 +651,7 @@ test("camera focus falls back for touching, clipped, overlapping and obstructed 
         assert.equal(CameraFocus.InLane({ ...eye,
             z: Practice.Z + 1 }), false);
         assert.ok(CameraFocus.Clear(() => true));
-        assert.equal(CameraFocus.Clear(({ x, z }) => x !== 0 || z !== 1), false);
+        assert.equal(CameraFocus.Clear(({ x, z }) => x !== 0 || z !== Practice.Z - 1.5), false);
         const center = Layout.Project(practice, { X: first.Bounds.X + first.Bounds.Width / 2,
             Y: first.Bounds.Y + first.Bounds.Height / 2 });
         const ray = { Direction: { x: center.x - eye.x,
@@ -631,9 +774,26 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
             const art = Paint(layout, { Pressed: false }, () => true).flatMap((group) => group.Sprites)
                 .filter(({ Particle }) => Particle.startsWith("bedform_canvas:widget_"));
             assert.ok(art.length > 0);
+            const tints = new Map<string, ReturnType<typeof Tint>>([
+                [ WidgetImages.BossEmpty.Image.Particle, Tint("#AA00AA") ],
+                [ WidgetImages.BossFull.Image.Particle, Tint("#AA00AA") ],
+                [ WidgetImages.RecipeBookIcon.Image.Particle, Tint("#242424") ]
+            ]);
             for (const sprite of art)
             {
-                assert.deepEqual(sprite.Tint, white);
+                assert.deepEqual(sprite.Tint, tints.get(sprite.Particle) ?? white);
+            }
+
+            const bars = layout.Items.filter((item) => item.Type === Kind.Bar);
+            assert.deepEqual(bars.map((item) => item.Props.Kind),
+                [ "health", "hunger", "armor", "air", "experience", "boss", "health" ]);
+            const painted = Paint(layout, { Pressed: false }, () => false)
+                .find((group) => group.View.Id === bars[0]!.ViewId)!.Sprites;
+            for (const { Image } of [ WidgetImages.HealthHalf, WidgetImages.HungerHalf,
+                WidgetImages.ArmorHalf, WidgetImages.AirFull, WidgetImages.ExperienceFull,
+                WidgetImages.BossFull ])
+            {
+                assert.ok(painted.some((sprite) => sprite.Particle === Image.Particle), Image.Particle);
             }
 
             const particles = (hover: Parameters<typeof Paint>[1], scrollbar = false): Array<string> =>
@@ -653,15 +813,18 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
                 Pressed: false }).includes("bedform_canvas:widget_button_light_hover"));
             assert.ok(particles({ Control: button.Id,
                 Pressed: true }).includes("bedform_canvas:widget_button_light_pressed"));
-            assert.ok(particles({ Pressed: false }, true).includes("bedform_canvas:widget_scroll_thumb_hover"));
+            assert.ok(particles({ Pressed: false }, true)
+                .includes("bedform_canvas:widget_scroll_thumb_hover"));
             const scroll = layout.Items.find((item) => item.Type === Kind.ScrollView)!;
-            const shared = (shown: boolean, track?: number) => Paint(layout, { Active: () => true, Pressed: false,
+            const shared = (shown: boolean, track?: number) => Paint(layout, { Active: () => true,
+                Pressed: false,
                 Track: track }, () => shown, undefined, (id) => id === scroll.Id)
                 .flatMap((group) => group.Sprites)
                 .map((sprite) => sprite.Particle);
             const thumb = WidgetImages.ScrollThumbHover.Image.Particle;
             assert.ok(!shared(true, scroll.Id).includes(thumb), "the aimed viewer already sees the actors");
-            assert.ok(shared(true).includes(thumb), "only the off-track gesture owner receives retention paint");
+            assert.ok(shared(true).includes(thumb),
+                "only the off-track gesture owner receives retention paint");
             assert.ok(!shared(false).includes(thumb), "another viewer receives no retention paint");
             const clipped = Paint(layout, { Pressed: false }, () => false)
                 .find((group) => group.View.Id === scroll.ViewId)!.Sprites;
@@ -684,18 +847,43 @@ test("painting uses widget art, follows hover and press, and shows the hover scr
 
 test("scrolling clips image geometry, frame UVs and pointer admission to the same rectangle", () =>
 {
-    const source = { ...WidgetImages.ButtonDisabled.Image, FrameCount: 2, FrameTicks: 1 };
-    const image = { Children: [], Hidden: false, Id: 3,
-        Props: { Height: 20, OnActivate: () => undefined, Source: source, Width: 16 }, Type: Kind.Image };
-    const viewport = { Children: [ image ], Hidden: false, Id: 2,
-        Props: { Height: 10, ScrollY: 5, Width: 20, scrollbarVisibility: "hidden" }, Type: Kind.ScrollView };
-    const layout = Layout.Compute([ { Children: [ viewport ], Hidden: false, Id: 1,
-        Props: { Dimension: "minecraft:overworld" }, Type: Kind.View } ]);
+    const source = { ...WidgetImages.ButtonDisabled.Image,
+        FrameCount: 2,
+        FrameTicks: 1 };
+    const image = { Children: [],
+        Hidden: false,
+        Id: 3,
+        Props: { Height: 20,
+            OnActivate: () => undefined,
+            Source: source,
+            Width: 16 },
+        Type: Kind.Image };
+    const viewport = { Children: [ image ],
+        Hidden: false,
+        Id: 2,
+        Props: { Height: 10,
+            ScrollY: 5,
+            Width: 20,
+            scrollbarVisibility: "hidden" },
+        Type: Kind.ScrollView };
+    const layout = Layout.Compute([ { Children: [ viewport ],
+        Hidden: false,
+        Id: 1,
+        Props: { Dimension: "minecraft:overworld" },
+        Type: Kind.View } ]);
     const [ sprite ] = Paint(layout, { Pressed: false }, () => false, undefined, undefined, 1)[0]!.Sprites;
-    assert.deepEqual(sprite.Bounds, { Height: 10, Width: 16, X: 0, Y: 0 });
-    assert.deepEqual(sprite.UV, { Height: source.Height / 2, Width: source.Width, X: 0, Y: source.Height * 1.25 });
-    assert.equal(Pointer.Regions(layout, 1, { X: 4, Y: 4 })[0]?.Item.Id, image.Id);
-    assert.ok(!Pointer.Regions(layout, 1, { X: 4, Y: 11 }).some((region) => region.Item.Id === image.Id));
+    assert.deepEqual(sprite.Bounds, { Height: 10,
+        Width: 16,
+        X: 0,
+        Y: 0 });
+    assert.deepEqual(sprite.UV, { Height: source.Height / 2,
+        Width: source.Width,
+        X: 0,
+        Y: source.Height * 1.25 });
+    assert.equal(Pointer.Regions(layout, 1, { X: 4,
+        Y: 4 })[0]?.Item.Id, image.Id);
+    assert.ok(!Pointer.Regions(layout, 1, { X: 4,
+        Y: 11 }).some((region) => region.Item.Id === image.Id));
 });
 
 test("hover and press recolor only the enabled toggle thumb, which rests flush with the back", async () =>
@@ -983,7 +1171,7 @@ test("the gallery marquee scrolls inside its clip and the gallery faces north", 
     assert.deepEqual(tinted.Tint, Tint("#187BA480"));
 });
 
-test("the built packs depend on BedformCanvas and the bundle imports only the server module", async () =>
+test("the built packs depend on BedformCanvas and the bundle imports only native modules", async () =>
 {
     const packs = await Build();
     const behavior = JSON.parse(await readFile(path.join(packs.Behavior, "manifest.json"), "utf8"));
@@ -993,7 +1181,9 @@ test("the built packs depend on BedformCanvas and the bundle imports only the se
     const script = await readFile(path.join(packs.Behavior, "scripts/main.js"), "utf8");
     const imports = [ ...script.matchAll(/^import\s+(?:[^;]+?\sfrom\s+)?"([^"]+)"/gmu) ]
         .map((match) => match[1]);
-    assert.deepEqual([ ...new Set(imports) ], [ "@minecraft/server" ]);
+    assert.deepEqual([ ...new Set(imports) ].sort(), [ "@minecraft/server", "@minecraft/server-ui" ]);
+    assert.ok(behavior.dependencies.some((entry: { module_name?: string }) =>
+        entry.module_name === "@minecraft/server-ui"), "the text field editor's form module is declared");
     for (const item of [ "wand", "key" ])
     {
         const file = path.join(packs.Behavior, `items/${item}.json`);
@@ -1024,6 +1214,48 @@ test("the built packs depend on BedformCanvas and the bundle imports only the se
     assert.match(probe.bones.head.position[1], /query\.item_in_use_duration/u);
     const texture = await readFile(path.join(packs.Resource, "textures/entity/panel_quad.tga"));
     assert.deepEqual(texture.subarray(18), Buffer.alloc(16 * 16 * 4, Buffer.from([ 0xC6, 0xC6, 0xC6, 3 ])));
+    const beamModel = JSON.parse(await readFile(path.join(packs.Resource,
+        "models/entity/pointer_beam.geo.json"), "utf8"));
+    const [ near, middle, far ] = beamModel["minecraft:geometry"][0].bones
+        .find(({ name }: { name: string }) => name === "beam").cubes;
+    const beamTexture = await readFile(path.join(packs.Resource,
+        `textures/entity/pointer_beam_${Palette[0].slice(1).toLowerCase()}.tga`));
+    const width = beamTexture.readUInt16LE(12);
+    const height = beamTexture.readUInt16LE(14);
+    const alpha = (x: number, y: number): number =>
+        beamTexture[18 + ((height - 1 - Math.floor(y)) * width + Math.floor(x)) * 4 + 3];
+    // The tip at the hand is opaque at its end; the far end fades out to nothing at the cursor.
+    assert.ok(near.uv.south && !far.uv.north, "only the end at the hand has a cap");
+    for (const [ end, outerAtMaxZ ] of [ [ near, true ], [ far, false ] ] as const)
+    {
+        for (const face of [ "east", "west", "up", "down" ])
+        {
+            const { uv: [ u, v ], uv_size: [ w, h ] } = end.uv[face];
+            // Fraction 0 is the beam's end and 1 is the side toward its middle.
+            const sample = (fraction: number): number =>
+            {
+                const along = outerAtMaxZ === (face === "east" || face === "up") ? fraction : 1 - fraction;
+                return face === "east" || face === "west" ? alpha(u + along * w, v + h / 2) :
+                    alpha(u + w / 2, v + along * h);
+            };
+
+            const [ middleU, middleV ] = middle.uv[face].uv;
+            if (end === near)
+            {
+                assert.equal(sample(0.4), 255, face);
+                assert.ok(sample(0.6) < 255 && sample(0.6) > sample(0.85), face);
+            }
+            else
+            {
+                assert.equal(sample(0.02), 0, face);
+                assert.ok(sample(0.3) < sample(0.6) && sample(0.6) < sample(0.98), face);
+            }
+
+            assert.equal(sample(0.98), alpha(middleU, middleV), face);
+            assert.equal(sample(0.98), Math.round(255 * MiddleAlpha), face);
+        }
+    }
+
     for (const suffix of [ OrientedSuffix, OrientedSuffix + DepthSuffix ])
     {
         const file = path.join(packs.Resource, `particles/${ToggleFill.split(":")[1]}${suffix}.json`);

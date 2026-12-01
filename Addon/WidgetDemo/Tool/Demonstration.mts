@@ -29,12 +29,15 @@ const result = await createDemonstration({
         "view-distance": 8 },
     description: "Bedform spatial widget and text client acceptance world",
     descriptor: "widgets",
-    instructions: "Accept the resource packs and look south from spawn for Use test at eye level " +
-        "to the right. Within three blocks, " +
+    instructions: "Accept the resource packs and browse the framed showcases on the stone strip " +
+        "south of spawn. " +
+        "The original demo is north of spawn, with Use test at Z -102.5. Within three blocks, " +
         "aim at either button and press Use with an empty hand. Then equip the supplied bow, hold Use " +
         "on a button, and release while still looking at it. Both routes increment the shared counter " +
         "when delivered. In the back row, drag the slider or the scroll track with your bow. The " +
-        "status panel is private to you. The two end panels cover text calibration and framed layout.",
+        "status panel is private to you. Between Access and Controls, cycle the last Inventory slot. " +
+        "Beyond Frame layout, use HUD bars to compare six meters " +
+        "with adjustable values and maximums.",
     name: "Spatial Widgets Demo",
     port: 19133,
     portV6: 19134,

@@ -9,6 +9,8 @@
  * @license   MIT
  */
 
+import type { BarKind } from "./BarArt.js";
+import type { FrameVariant } from "../Canvas/Frame.js";
 import type { ImageDescriptor } from "../Canvas/Image.js";
 import type { ReactElement } from "./React/index.js";
 import type { ThemeMode } from "./ThemeMode.js";
@@ -388,13 +390,16 @@ export interface ImageProps extends BoxProps {
 }
 
 /**
- * Inventory presentation descriptor. Quantities above one generate a bottom-right text count.
+ * An item type ID. The native backend supports plain flat icons and ordinary cubic blocks.
+ * Presentation can disambiguate an item whose ID also names a block. Quantity defaults to one
+ * and cannot exceed the native stack maximum. Higher quantities draw a bottom-right count.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface ItemStackProps extends BoxProps {
     readonly Item: string;
+    readonly Presentation?: "flat" | "block";
     readonly Quantity?: number;
     readonly children?: never;
 }
@@ -431,12 +436,16 @@ export interface ScrollViewProps extends ContainerProps {
  * Reactive pause or raised appearance with Text children for labels. Pause defaults to
  * 28 layout pixels high and uses container or content width. Raised follows the disconnect
  * screen's 128-by-26 template. Explicit dimensions override the corresponding defaults.
+ * The purple variant uses the Realms palette. Light-blue hover is available for pause
+ * buttons with an opaque gray background.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface ButtonProps extends ContainerProps {
     readonly appearance?: "pause" | "raised";
+    readonly variant?: "gray" | "purple";
+    readonly hoverColor?: "light-blue";
     readonly Disabled?: boolean;
 }
 
@@ -467,6 +476,87 @@ export interface SliderProps extends ContainerProps {
 }
 
 /**
+ * How a text field presents itself while a player edits it in the modal editor:
+ *
+ * - "live": the field shows the draft as it is typed, followed by a caret;
+ * - "unchanged": the field keeps showing its committed Value, as if nobody were editing it;
+ * - "concealed": the field hides its contents behind a pending style, distinct from Disabled,
+ *   that shows an edit is in progress without revealing the draft.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type EditingDisplay = "live" | "unchanged" | "concealed";
+
+/**
+ * Why a text field's modal editor closed:
+ *
+ * - "confirm": the player confirmed the draft, which OnChange has received;
+ * - "cancel": the player cancelled or dismissed the editor;
+ * - "busy": the client was showing another screen, so the editor never opened;
+ * - "removed": the field was unmounted, hidden or disabled while the editor was open;
+ * - "disconnect": the player left or became invalid;
+ * - "disposed": the interaction router stopped;
+ * - "error": the editor failed to open or to close normally.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type EditOutcome = "confirm" | "cancel" | "busy" | "removed" | "disconnect" | "disposed" | "error";
+
+/**
+ * A controlled single-line text field, the spatial counterpart of HTML `<input>`. Using it opens a
+ * modal editor for that player: a native form with one text box, Confirm and Cancel. EditorTitle and
+ * EditorLabel title the form and label its text box; they default to "Edit text" and the Placeholder.
+ *
+ * Value is the committed text and Placeholder the hint drawn while it is empty. OnFocus reports the
+ * editor opening, OnInput every draft change while it is open, OnChange the confirmed text, and OnBlur
+ * the editor closing with its outcome; every callback receives the activation that opened the editor.
+ * MaxLength truncates drafts. EditingDisplay chooses what the field shows while the editor is open
+ * and defaults to "live". Disabled fields deny the pointer and never open an editor, and an open
+ * editor closes when its field is disabled, hidden or unmounted.
+ *
+ * The field draws a border around its surface. Color tints the text and BackgroundColor the surface;
+ * Padding insets the text inside the border. Width and Height default to 120 and 20 layout pixels.
+ * The text keeps to one line: overflow is cut at the end, and live drafts keep their end in view.
+ * Formatting codes (§) and NUL never reach the rendered text. The field takes no children.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface InputProps extends BoxProps {
+    readonly Value: string;
+    readonly Placeholder?: string;
+    readonly Disabled?: boolean;
+    readonly MaxLength?: number;
+    readonly EditingDisplay?: EditingDisplay;
+    readonly EditorTitle?: string;
+    readonly EditorLabel?: string;
+    readonly Font?: TextProps["Font"];
+    readonly TextAlign?: TextProps["TextAlign"];
+    readonly OnFocus?: (event: Activation) => void;
+    readonly OnInput?: (value: string, event: Activation) => void;
+    readonly OnChange?: (value: string, event: Activation) => void;
+    readonly OnBlur?: (outcome: EditOutcome, event: Activation) => void;
+    readonly children?: never;
+}
+
+/**
+ * A controlled multiline text field, the spatial counterpart of HTML `<textarea>`, with the same
+ * editor, callbacks and EditingDisplay as Input. Text wraps to the field's width, and line breaks in
+ * Value are kept. Rows, default 4, sets the visible line count and the default Height; Width defaults
+ * to 160. Lines beyond Rows are cut, and live drafts keep their last lines in view. The native text
+ * box accepts a single line of typing, so players cannot add line breaks themselves.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface TextAreaProps extends InputProps {
+    readonly Rows?: number;
+    readonly LineGap?: number;
+}
+
+/**
  * Presentation actor descriptor with no arbitrary children; native actors and cosmetic refs remain separate.
  *
  * @category Model
@@ -478,30 +568,54 @@ export interface MobProps extends BoxProps {
 }
 
 /**
- * Typed alert content; a custom heading is an explicit Text element slot.
+ * The five GitHub Flavored Markdown alert kinds, which are also their standard headings.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type CalloutKind = "Note" | "Tip" | "Important" | "Warning" | "Caution";
+
+/**
+ * A GFM-style alert drawn as a pixel frame in the kind's accent color, thicker on the left, around
+ * a body surface that holds an accent-tinted icon, the heading and then the children. All props are
+ * reactive and keep the callout's mounted identity.
+ *
+ * Heading replaces the standard heading (the Kind name) with an explicit Text element; either heading
+ * defaults to the accent color. Body Text defaults to the theme's readable callout foreground.
+ * Color overrides the accent and BackgroundColor overrides the body surface. Padding, Gap, Align and
+ * Justify lay out the body; the frame and heading row come from the theme's Callout tokens. Baked
+ * glyph-page ink (dark gray) does not follow these colors, so it reads poorly on dark callouts.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface CalloutProps extends ContainerProps {
-    readonly Kind: "Note" | "Tip" | "Important" | "Warning" | "Caution";
+    readonly Kind: CalloutKind;
     readonly Heading?: ReactElement<TextProps>;
 }
 
 /**
- * Noninteractive separator geometry with no text or arbitrary children.
+ * A noninteractive separator that participates in layout like any other box. Length runs along the
+ * orientation and Thickness across it, defaulting to 16 and 1 layout pixels; an explicit Width or
+ * Height takes precedence. Color, else BackgroundColor, sets the line color, which defaults to the
+ * theme's Divider token. It has no children and accepts no interaction callbacks, so it never owns an
+ * input proxy.
  *
  * @category Model
  * @since 1.0.0
  */
-export interface DividerProps extends BoxProps {
+export interface DividerProps
+    extends Omit<BoxProps, "OnActivate" | "OnUseStart" | "OnUseRelease" | "OnCancel"> {
     readonly Orientation?: "horizontal" | "vertical";
     readonly Thickness?: number;
+    readonly Length?: number;
     readonly children?: never;
 }
 
 /**
- * Controlled HUD-style descriptor; any optional user label is a Text child.
+ * Controlled HUD meter, defaulting to health. Width and Height default to the selected artwork's
+ * native size. Finite values are clamped to zero through Maximum, and a zero Maximum paints an
+ * empty meter. Color tints the artwork, and any optional overlay label is an explicit Text child.
  *
  * @category Model
  * @since 1.0.0
@@ -509,7 +623,7 @@ export interface DividerProps extends BoxProps {
 export interface BarProps extends ContainerProps {
     readonly Value: number;
     readonly Maximum: number;
-    readonly Kind?: "health" | "hunger" | "experience" | "armor" | "air" | "boss";
+    readonly Kind?: BarKind;
 }
 
 /**
@@ -524,12 +638,16 @@ export interface GlyphProps extends BoxProps {
 }
 
 /**
- * Above-panel attachment; a strip too wide for its panel is hidden, including its hit targets.
+ * A TabButton strip attached above the upper-right edge of its framed panel, at most one per panel.
+ * Inset moves the strip left from the frame's right edge; Overlap moves it down over the frame's top
+ * edge, up to the strip's own height. The frame owns placement, so Position, X, Y and Grow are
+ * rejected. Buttons default to bottom alignment on the frame edge and paint one layer above the frame.
+ * A strip wider than the frame's width less Inset is hidden, including every hit target.
  *
  * @category Model
  * @since 1.0.0
  */
-export interface TabsProps extends BoxProps {
+export interface TabsProps extends Omit<BoxProps, "Position" | "X" | "Y" | "Grow"> {
     readonly Overlap?: number;
     readonly Inset?: number;
     readonly children?:
@@ -540,29 +658,83 @@ export interface TabsProps extends BoxProps {
 }
 
 /**
- * Caller-controlled recipe toggle or independent action; subtle appearance never implies selection.
+ * The literal TabButton appearances: "recipe", the default, and "subtle".
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type TabButtonAppearance = "recipe" | "subtle";
+
+/**
+ * A button in a Tabs strip, styled after the crafting screen. Placement outside Tabs is rejected.
+ *
+ * appearance "recipe" (the default) is a beveled recipe selector: 25 by 27 layout pixels, with
+ * centered content for a 17-pixel icon such as `TabIcon.RecipeBook`. Its selected face stays
+ * depressed while Selected. Use `<Tabs Overlap={ 4 }>` to join the toolbar to its panel.
+ * appearance "subtle" is the toolbar's documentation and close square: 15 by 15 with no padding,
+ * transparent at rest and a flat
+ * fill on hover and press. Place `TabIcon.Documentation` or `TabIcon.Close` as an Image child for the
+ * native icons, or any other Image or Text content; a renderer gives untinted icon masks and Text the
+ * state's ink color. Explicit sizes and padding override these defaults, and every prop is reactive
+ * without remounting the button or its content.
+ *
+ * Selected is caller-controlled and independent of appearance: activation only invokes the caller's
+ * callbacks and never changes Selected, opens documentation or disposes a root, so an action tab
+ * never becomes selected. Disabled tabs are denied as targets and never activate. Label is a nonempty
+ * accessible name for icon-only content, such as the client's "Close" or "How to Play", that
+ * renderers may show as a tooltip; it never draws
+ * or affects layout itself.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface TabButtonProps extends ContainerProps {
-    readonly appearance?: "recipe" | "subtle";
+    readonly appearance?: TabButtonAppearance;
     readonly Selected?: boolean;
     readonly Disabled?: boolean;
+    readonly Label?: string;
 }
 
 /**
- * Top-level-only frame content and insets; rounded native artwork is owned by the frame delivery.
+ * The native frame drawn around a framed panel; see `bedform/Canvas/Frame`.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export type { FrameVariant };
+
+/**
+ * A rounded native screen frame around ordinary children, which lay out in its content area.
+ *
+ * Variant selects the art: "crafting" (the default) and "furnace" are the same rounded gray frame
+ * with a solid #C6C6C6 interior, because both vanilla screens draw `dialog_background_opaque`;
+ * "loading" is the world-loading container, with a 23-pixel top band and a hollow interior filled
+ * #090909 at 80% alpha. BackgroundColor, when set, replaces only the interior; the borders keep
+ * their native pixels. Padding defaults to the variant's border plus the theme's FramePadding less
+ * the opaque frame's 4-pixel border (8 on every side for crafting and furnace; 12, 27, 12 and 12 for
+ * loading). The frame never draws smaller than the sum of its opposite borders, so its corners are
+ * never scaled; MinWidth and MinHeight default to the larger of that and the theme minimums. Every
+ * prop is reactive, and changing Variant restyles the mounted panel without remounting children.
+ *
+ * Placement: a framed panel must be a top-level visual child of View. Context providers, fragments,
+ * InputScope and user components may wrap it, but any visual, layout or interactive host between the
+ * panel and its View is rejected, including another framed panel and hosts above a provider. JSX
+ * erases element types, so this rule is not checked at compile time; the renderer enforces it on
+ * every commit, reporting a catchable render error and committing no partial surface or hit target.
+ * A Tabs strip attaches above the frame's upper-right outer edge.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface FramedPanelProps extends ContainerProps {
-    readonly Variant?: "crafting" | "furnace" | "loading";
+    readonly Variant?: FrameVariant;
 }
 
 /**
- * Centered Text title slot and dark translucent content with the same top-level-only ancestry.
+ * A framed panel with a centered Text title and a dark translucent body. The title takes the
+ * available inner width and wraps using the usual Text rules. The height expands to fit the title,
+ * gap and padded body. Align, Direction, Gap and Justify arrange the body children, and TitleGap
+ * controls the spacing above the body. In the loading variant, BackgroundColor colors the well.
  *
  * @category Model
  * @since 1.0.0
@@ -584,18 +756,75 @@ export interface InputScopeProps {
     readonly Access?: AccessPolicy;
 }
 
+export namespace ThemeTokens
+{
+    /**
+     * Callout colors and pixel metrics. Surface and Foreground are the body's readable pair, and each
+     * kind's accent colors its frame, icon and default heading against that surface. FrameWidth is
+     * the frame's thickness on the top, right and bottom; AccentWidth is its thickness on the left.
+     * Padding and Gap lay out the body and HeadingGap separates the icon from the heading.
+     *
+     * @category Model
+     * @since 1.0.0
+     */
+    export interface Callout
+    {
+        readonly Surface: TintInput;
+        readonly Foreground: TintInput;
+        readonly Note: TintInput;
+        readonly Tip: TintInput;
+        readonly Important: TintInput;
+        readonly Warning: TintInput;
+        readonly Caution: TintInput;
+        readonly FrameWidth: number;
+        readonly AccentWidth: number;
+        readonly Padding: number;
+        readonly Gap: number;
+        readonly HeadingGap: number;
+    }
+
+    /**
+     * Text field (Input and TextArea) colors and pixel metrics. Surface, Border and Foreground draw an
+     * idle field, Placeholder its hint, and ActiveBorder the border while an editor is open. A
+     * concealed edit draws PendingSurface with PendingForeground's ellipsis instead of the text. The
+     * Disabled colors draw a disabled field. BorderWidth is the border's thickness and Padding the
+     * horizontal inset of the text.
+     *
+     * @category Model
+     * @since 1.0.0
+     */
+    export interface Field
+    {
+        readonly Surface: TintInput;
+        readonly Border: TintInput;
+        readonly ActiveBorder: TintInput;
+        readonly Foreground: TintInput;
+        readonly Placeholder: TintInput;
+        readonly PendingSurface: TintInput;
+        readonly PendingForeground: TintInput;
+        readonly DisabledSurface: TintInput;
+        readonly DisabledBorder: TintInput;
+        readonly DisabledForeground: TintInput;
+        readonly BorderWidth: number;
+        readonly Padding: number;
+    }
+}
+
 /**
  * Customizable Minecraft-style palette and logical layout defaults; asset silhouettes require later
- * client qualification.
+ * client qualification. Divider is the default separator color.
  *
  * @category Model
  * @since 1.0.0
  */
 export interface ThemeTokens {
+    readonly BarTint: TintInput;
+    readonly BossBarTint: TintInput;
     readonly Foreground: TintInput;
     readonly Background: TintInput;
     readonly Control: TintInput;
     readonly Content: TintInput;
+    readonly Divider: TintInput;
     readonly FramePadding: number;
     readonly ContentPadding: number;
     readonly ControlPadding: number;
@@ -603,6 +832,19 @@ export interface ThemeTokens {
     readonly FrameMinHeight: number;
     readonly TabGap: number;
     readonly TitleGap: number;
+    readonly Callout: ThemeTokens.Callout;
+    readonly Field: ThemeTokens.Field;
+}
+
+/**
+ * Partial theme token overrides; Callout and Field overrides merge with the inherited tokens.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface ThemeTokenOverrides extends Partial<Omit<ThemeTokens, "Callout" | "Field">> {
+    readonly Callout?: Partial<ThemeTokens.Callout>;
+    readonly Field?: Partial<ThemeTokens.Field>;
 }
 
 /**
@@ -613,6 +855,6 @@ export interface ThemeTokens {
  */
 export interface ThemeProviderProps {
     readonly theme?: ThemeMode.Resolved.Literal | ThemeMode.Resolved;
-    readonly Tokens?: Partial<ThemeTokens>;
+    readonly Tokens?: ThemeTokenOverrides;
     readonly children?: Child;
 }

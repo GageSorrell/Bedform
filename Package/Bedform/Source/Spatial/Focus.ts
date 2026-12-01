@@ -13,7 +13,6 @@
 
 import * as Layout from "./Layout.js";
 import { Interactive, Painted, Defaults as PointerDefaults } from "./Pointer.js";
-import { Kind } from "./Internal/ComponentKind.js";
 import type { Vector } from "./ComponentTypes.js";
 
 /**
@@ -122,6 +121,34 @@ function Visible(item: Layout.Item): Layout.Box | undefined
 }
 
 /**
+ * Checks whether the pointer routes an item's hits to a control: the item descends from the control
+ * and neither it nor any item between them is interactive. Pointer.ControlOf resolves those hits to
+ * the control, so such an item never takes hover from it.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function Owned(byId: ReadonlyMap<number, Layout.Item>, item: Layout.Item, control: number): boolean
+{
+    for (let current: Layout.Item | undefined = item; current && current.Id !== control;)
+    {
+        if (Interactive(current) || current.ParentId === undefined)
+        {
+            return false;
+        }
+
+        if (current.ParentId === control)
+        {
+            return true;
+        }
+
+        current = byId.get(current.ParentId);
+    }
+
+    return false;
+}
+
+/**
  * Checks whether an item descends from an ancestor.
  *
  * @category Predicate
@@ -176,7 +203,9 @@ function Trim(box: Layout.Box, track: Layout.Box): Layout.Box | undefined
  * undefined when no single rectangle has one owner. The part must be wholly visible within its clip
  * and free of access, required-item and pointer policy, which depend on the viewer. A scrollbar track
  * along one edge is removed from the rectangle, because the track wins there. No later painted item
- * may overlap the rest, except the control's own non-interactive Text inside it. A track is drawn
+ * may overlap the rest, except the control's own content inside it: Text labels, Images and other
+ * descendants whose hits the pointer routes to the control because nothing interactive lies
+ * between them. A track is drawn
  * over its ScrollView's descendants, so those never contest it. World occlusion is separate: see
  * Samples.
  *
@@ -223,9 +252,8 @@ export function HitBox(items: ReadonlyArray<Layout.Item>, control: Layout.Item,
         }
 
         const descendant = Descends(byId, other, control.Id);
-        const label = descendant && other.Type === Kind.Text && !Interactive(other) &&
-            Contains(whole, visible);
-        if (!label && (descendant || Overlaps(box, visible)))
+        const content = descendant && Owned(byId, other, control.Id) && Contains(whole, visible);
+        if (!content && (descendant || Overlaps(box, visible)))
         {
             return undefined;
         }

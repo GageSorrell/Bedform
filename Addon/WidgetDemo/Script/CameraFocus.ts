@@ -17,7 +17,7 @@ import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTy
 
 const Min = { x: Math.floor(Practice.X - Practice.Width / (2 * PixelsPerBlock)),
     y: Floor,
-    z: -1 };
+    z: Practice.Z - 3.5 };
 const Max = { x: 2,
     y: Floor + 4,
     z: Practice.Z };

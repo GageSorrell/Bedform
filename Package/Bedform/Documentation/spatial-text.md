@@ -100,6 +100,9 @@ arbitrary RGB/RGBA glyph tint, including partial opacity.
 Default Callout headings, ItemStack quantities above one, and Canvas PUA
 characters in Text use the same line renderer. A count sits at the bottom-right
 of the stack's content box and is clipped to that box and its ScrollView.
+Callout headings default to the kind's accent and callout body Text to the
+theme's callout foreground (`#4D4D4D` light, `#E0E0E0` dark). Baked glyph-page
+ink stays dark gray, so PUA glyphs read poorly on dark callouts.
 
 Color codes and `§r` have no width. Unknown codes and U+0000 are rejected during
 layout, before presentation. `§k`, `§l` and `§o` require an explicit `Measure`

@@ -11,8 +11,12 @@
 
 import type { Fallback, Pose, TextProps } from "../ComponentTypes.js";
 import { Defaults as SurfaceDefaults, Tint } from "../../Canvas/Surface.js";
+import { Metrics as BarMetrics } from "../BarArt.js";
 import { DefaultPixelsPerBlock } from "../ComponentTypes.js";
+import { IsFrameVariant } from "../../Canvas/Frame.js";
 import { Kind } from "./ComponentKind.js";
+
+const ExplicitTextLabel = new Set<string>([ Kind.Bar, Kind.Button, Kind.Callout, Kind.Slider, Kind.Toggle ]);
 
 /**
  * Host context survives providers, fragments and ordinary function components.
@@ -227,7 +231,8 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         "Inset",
         "TitleGap",
         "LineGap",
-        "Thickness"
+        "Thickness",
+        "Length"
     ])
     {
         if (
@@ -357,10 +362,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         throw new Error("Invalid TextAlign.");
     }
 
-    if (
-        props.Variant !== undefined &&
-        ![ "crafting", "furnace", "loading" ].includes(props.Variant as string)
-    )
+    if (props.Variant !== undefined && !IsFrameVariant(props.Variant))
     {
         throw new Error("Invalid frame Variant.");
     }
@@ -430,7 +432,7 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         }
     }
 
-    if ([ Kind.Button, Kind.Toggle, Kind.Slider, Kind.Callout ].includes(type as typeof Kind.Button))
+    if (ExplicitTextLabel.has(type))
     {
         for (const key of [ "label", "Label", "title" ])
         {
@@ -471,14 +473,21 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
 
     if (type === Kind.ItemStack)
     {
-        if (typeof props.Item !== "string" || !props.Item)
+        if (typeof props.Item !== "string" || !/^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+$/u.test(props.Item))
         {
-            throw new Error("ItemStack requires Item.");
+            throw new Error("ItemStack requires a valid item type identifier.");
         }
 
-        if (!Number.isInteger(NumberOf(props.Quantity ?? 1, "Quantity", 1)))
+        const quantity = props.Quantity === undefined ? 1 : props.Quantity;
+        if (!Number.isSafeInteger(NumberOf(quantity, "Quantity", 1)))
         {
-            throw new Error("Quantity must be an integer.");
+            throw new Error("Quantity must be a positive safe integer.");
+        }
+
+        if (props.Presentation !== undefined &&
+            props.Presentation !== "flat" && props.Presentation !== "block")
+        {
+            throw new Error("ItemStack Presentation must be flat or block.");
         }
     }
 
@@ -503,18 +512,41 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
         throw new Error("Toggle requires Checked.");
     }
 
+    if (type === Kind.Input || type === Kind.TextArea)
+    {
+        CheckTextField(type, props);
+    }
+
     if (type === Kind.Bar)
     {
+        BarMetrics(props.Kind);
         NumberOf(props.Value, "Value", -Infinity);
         NumberOf(props.Maximum, "Maximum");
     }
 
-    if (
-        type === Kind.Button &&
-        props.appearance !== undefined && props.appearance !== "pause" && props.appearance !== "raised"
-    )
+    if (type === Kind.Button)
     {
-        throw new Error("Invalid Button appearance.");
+        if (props.appearance !== undefined && props.appearance !== "pause" && props.appearance !== "raised")
+        {
+            throw new Error("Invalid Button appearance.");
+        }
+
+        if (props.variant !== undefined && props.variant !== "gray" && props.variant !== "purple")
+        {
+            throw new Error("Invalid Button variant.");
+        }
+
+        if (props.hoverColor !== undefined)
+        {
+            const { alpha, red, green, blue } = Tint(props.BackgroundColor as Parameters<typeof Tint>[0]);
+            if (props.hoverColor !== "light-blue" || props.appearance === "raised" ||
+                props.variant === "purple" || alpha !== 1 || red !== green || red !== blue)
+            {
+                throw new Error(
+                    "Button light-blue hover requires a pause button with an opaque gray background."
+                );
+            }
+        }
     }
 
     if (
@@ -526,11 +558,85 @@ export function CheckProps(type: string, props: Readonly<Record<string, unknown>
     }
 
     if (
+        type === Kind.TabButton &&
+        props.Label !== undefined && (typeof props.Label !== "string" || !props.Label.trim())
+    )
+    {
+        throw new Error("TabButton Label must be a nonempty string.");
+    }
+
+    if (
+        type === Kind.Tabs &&
+        [ "Position", "X", "Y", "Grow" ].some((key: string) => props[key] !== undefined)
+    )
+    {
+        throw new Error("Tabs placement is set by its frame, Inset and Overlap.");
+    }
+
+    if (
         type === Kind.Callout &&
         ![ "Note", "Tip", "Important", "Warning", "Caution" ].includes(props.Kind as string)
     )
     {
         throw new Error("Invalid Callout Kind.");
+    }
+
+    if (
+        type === Kind.Divider &&
+        [ "OnActivate", "OnUseStart", "OnUseRelease", "OnCancel" ].some(
+            (key: string) => props[key] !== undefined
+        )
+    )
+    {
+        throw new Error("Divider is noninteractive and accepts no interaction callbacks.");
+    }
+}
+
+/**
+ * Validates the editor and value props of an Input or TextArea host.
+ *
+ * @throws { Error } If Value is not a string, an editor text is not a string, MaxLength or Rows is
+ * not a positive safe integer, EditingDisplay is unknown or an editor callback is not a function.
+ *
+ * @category Validation
+ * @since 1.0.0
+ */
+function CheckTextField(type: string, props: Readonly<Record<string, unknown>>): void
+{
+    if (typeof props.Value !== "string")
+    {
+        throw new Error("Text fields require a string Value.");
+    }
+
+    for (const key of [ "Placeholder", "EditorTitle", "EditorLabel" ])
+    {
+        if (props[key] !== undefined && typeof props[key] !== "string")
+        {
+            throw new Error(`Text field ${key} must be a string.`);
+        }
+    }
+
+    for (const key of type === Kind.TextArea ? [ "MaxLength", "Rows" ] : [ "MaxLength" ])
+    {
+        if (props[key] !== undefined &&
+            (!Number.isSafeInteger(props[key]) || (props[key] as number) < 1))
+        {
+            throw new Error(`Text field ${key} must be a positive integer.`);
+        }
+    }
+
+    if (props.EditingDisplay !== undefined &&
+        ![ "live", "unchanged", "concealed" ].includes(props.EditingDisplay as string))
+    {
+        throw new Error("Invalid text field EditingDisplay.");
+    }
+
+    for (const key of [ "OnFocus", "OnInput", "OnBlur" ])
+    {
+        if (props[key] !== undefined && typeof props[key] !== "function")
+        {
+            throw new Error(`Invalid ${key} callback.`);
+        }
     }
 }
 

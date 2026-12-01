@@ -15,7 +15,16 @@
       "render_controllers": [
         "controller.render.bedform_canvas.empty"
       ],
-      "enable_attachables": true
+      "enable_attachables": true,
+      "animations": {
+        "inventory": "animation.bedform_canvas.item_holder.inventory"
+      },
+      "scripts": {
+        "animate": [
+          "inventory"
+        ],
+        "scale": "q.property('bedform_canvas:inventory_visible') ? q.property('bedform_canvas:inventory_scale') : 0.0"
+      }
     }
   }
 }

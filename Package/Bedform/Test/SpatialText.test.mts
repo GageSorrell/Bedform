@@ -553,16 +553,20 @@ test("ScrollView clips Canvas private-use glyphs with their native text line", (
     const fixture = Fixture();
     const glyph = String.fromCodePoint(Canvas.First);
     const line = N(Kind.Text, { Font: "Legacy" }, [ N("#text", {}, [], glyph) ]);
-    const scroll = N(Kind.ScrollView, { Height: 32, Width: 32 }, [ line ]);
+    const scroll = N(Kind.ScrollView, { Height: 32,
+        Width: 32 }, [ line ]);
     const full = fixture.commit([ scroll ]);
     const [ primitive ] = fixture.records;
     assert.ok(primitive.Value.includes(glyph));
 
     const height = full.Items.find((item) => item.Id === line.Id)!.Text!.Lines[0]!.Height;
-    const layout = fixture.commit([ { ...scroll, Props: { ...scroll.Props, Height: height - 1 } } ]);
+    const layout = fixture.commit([ { ...scroll,
+        Props: { ...scroll.Props,
+            Height: height - 1 } } ]);
     assert.equal(fixture.records.length, 1);
     assert.equal(primitive.Removed, 1);
-    assert.ok(!Layout.HitTest(layout, layout.Views[0]!.Id, { X: 1, Y: 1 }).some((item) => item.Id === line.Id));
+    assert.ok(!Layout.HitTest(layout, layout.Views[0]!.Id, { X: 1,
+        Y: 1 }).some((item) => item.Id === line.Id));
 });
 
 test("native tick deadlines exclude the placement tick from the five-tick resend delay", () =>

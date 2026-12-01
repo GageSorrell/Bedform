@@ -15,23 +15,27 @@ import * as Access from "../../../Package/Bedform/Source/Spatial/Access.js";
 import * as AnchoredTargets from "./AnchoredTargets.js";
 import * as App from "./App.js";
 import * as Backend from "./Backend.js";
+import * as Beam from "./Beam.js";
 import * as CameraFocus from "./CameraFocus.js";
-import * as Cursor from "./Cursor.js";
 import * as Focus from "../../../Package/Bedform/Source/Spatial/Focus.js";
 import * as Gallery from "./Gallery.js";
 import * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
+import * as Inventory from "../../../Package/Bedform/Source/Spatial/Inventory.js";
 import * as Latency from "./Latency.js";
 import type * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as PanelQuads from "./PanelQuads.js";
 import * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
+import * as ServerUI from "@minecraft/server-ui";
+import * as Showcase from "./Showcase.js";
 import * as Text from "../../../Package/Bedform/Source/Spatial/Text.js";
+import * as TextEditor from "../../../Package/Bedform/Source/Spatial/TextEditor.js";
 import * as TextFlip from "./TextFlip.js";
 import * as WidgetActors from "./WidgetActors.js";
-import { CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
+import { BeamEntity, CommandId, DynamicProperty, EntityProperty, Item, Marker, PanelEntity, ScriptEvent,
     TickingArea } from "./Keys.js";
-import { CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
+import { BlockTypes, BlockVolume, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus,
     ItemStack, MolangVariableMap, Player, TextPrimitive, system, world } from "@minecraft/server";
 import type {
     CustomCommandOrigin,
@@ -54,15 +58,17 @@ import type {
     StartupEvent,
     Vector3
 } from "@minecraft/server";
-import { Floor, Pillar, Practice, RowZ, Strip } from "./Scene.js";
+import {
+    Floor, NearOriginal, OriginalOffset, OriginalStrip, Pillar, Practice, RowZ, Strip
+} from "./Scene.js";
+import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { Rgba } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 
-const SceneVersion = 2;
+const SceneVersion = 5;
 const Sources: Map<number, Renderer.Root> = new Map();
 const Statuses: Map<string, Renderer.Root> = new Map();
 const TargetViewers = new Set<string>();
-const CursorTitles = new Map<string, readonly [ title: string, refreshAt: number ]>();
 const TargetTypes: ReadonlyArray<string> = [ WidgetTarget.Cell.Type, WidgetTarget.Panel.Type ];
 let Visuals: WidgetActors.Visuals | undefined;
 let VisualMode: "particles" | "entities" = "entities";
@@ -71,13 +77,26 @@ const OcclusionTicks = 4;
 let TargetMode: AnchoredTargets.Mode | undefined;
 let Anchors: AnchoredTargets.Anchors | undefined;
 
+/**
+ * One shared root's last occlusion sample: the controls a block hides from a viewer, the layout they
+ * were found in and the tick of the sample.
+ *
+ * @category Model
+ * @since 1.0.34
+ */
+interface Occlusion {
+    readonly At: number;
+    readonly Blocked: ReadonlySet<number>;
+    readonly Layout: Layout.Result | undefined;
+}
+
 Latency.Configure((): number => system.currentTick);
 
 system.beforeEvents.startup.subscribe(({ customCommandRegistry }: StartupEvent) =>
 {
     customCommandRegistry.registerEnum(CommandId.WidgetAction, [ "cursor" ]);
     customCommandRegistry.registerCommand({ cheatsRequired: false,
-        description: "Show or hide your widget cursor.",
+        description: "Show or hide your widget pointer beam.",
         mandatoryParameters: [ { name: CommandId.WidgetAction,
             type: CustomCommandParamType.Enum }, { name: "enabled",
             type: CustomCommandParamType.Boolean } ],
@@ -96,7 +115,7 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }: StartupEvent) 
             if (sourceEntity.isValid)
             {
                 sourceEntity.setDynamicProperty(DynamicProperty.CursorVisible, enabled);
-                sourceEntity.sendMessage(enabled ? "Widget cursor enabled." : "Widget cursor disabled.");
+                sourceEntity.sendMessage(`Widget pointer beam ${enabled ? "enabled" : "disabled"}.`);
             }
         });
         return { status: CustomCommandStatus.Success };
@@ -200,13 +219,21 @@ const Runtime = Renderer.Start({
         Backend.Create({
             CreateVariables: Variables,
             DepthWrite: (): boolean => Depth.Write,
-            HasVisual: (item: number): boolean => Visuals?.Has(item) === true,
+            HasVisual: (root: number, item: number): boolean =>
+                Visuals?.Frame(root, item) === true || Visuals?.Has(root, item) === true,
             OnError: (error: unknown): void => Report("surface", error),
             Pressed: (source: Pointer.Source, id: number): ReadonlyArray<string> =>
                 Router.Pressed(source, id),
             Source: (rootId: number): Pointer.Source | undefined => Sources.get(rootId),
             Tick: (): number => system.currentTick,
             Tracker: (): Pointer.Tracker => Tracker
+        }),
+        Inventory.CreateSurface({
+            BlockType: BlockTypes.get,
+            CreateItem: (id: string): ItemStack => new ItemStack(id),
+            CreateVariables: Variables,
+            DepthWrite: (): boolean => Depth.Write,
+            Dimension: (id: string): Dimension => world.getDimension(id)
         }),
         Text.CreateSurface({
             AddText: (text: Text.Primitive, dimension: unknown): void =>
@@ -218,10 +245,19 @@ const Runtime = Renderer.Start({
             Rgba | undefined =>
             {
                 // A locally focused actor changes skin before the server samples hover, so its label
-                // keeps its resting color rather than following a tick later.
-                const hover = Backend.HoverOf(Tracker.Get(context.Viewer.id), Sources.get(context.RootId));
-                return Backend.LabelColor(item, layout, hover.Control !== undefined &&
-                    Visuals?.Local(hover.Control) === true ? { Pressed: false } : hover);
+                // keeps its resting color rather than following a tick later. A light-blue face
+                // needs a white label, which follows the server's hover a tick behind the face.
+                const source = Sources.get(context.RootId);
+                const hover = Backend.HoverOf(Tracker.Get(context.Viewer.id), source);
+                const control = hover.Control === undefined ? undefined
+                    : layout.Items.find((candidate: Layout.Item) => candidate.Id === hover.Control);
+                const local = control !== undefined && Visuals?.Local(context.RootId, control.Id) === true &&
+                    !(control.Type === Kind.Button && control.Props.hoverColor === "light-blue");
+                return Backend.LabelColor(item, layout, {
+                    ...local ? { Pressed: false } : hover,
+                    Active: (id: number): boolean =>
+                        source !== undefined && Router.Pressed(source, id).includes(context.Viewer.id)
+                });
             }
         })
     ),
@@ -230,8 +266,21 @@ const Runtime = Renderer.Start({
 });
 
 const Seat = Access.CreateController({ MaxPlayers: 1 });
+
+/**
+ * The original exhibits and their text/particle leases are only active near their row.
+ *
+ * @category Filtering
+ * @since 1.0.32
+ */
+function OriginalAudience(): Array<Player>
+{
+    return world.getAllPlayers().filter((player: Player) =>
+        NearOriginal(player.dimension.id, player.location.z));
+}
+
 const Shared = Renderer.CreateRoot(Runtime, {
-    Audience: (): Array<Player> => world.getAllPlayers(),
+    Audience: OriginalAudience,
     Shared: true
 });
 Sources.set(Shared.Id, Shared);
@@ -240,12 +289,25 @@ Shared.Render(React.createElement(App.Scene, {
     Seat
 }));
 
+/**
+ * Whether the player's demo cursor and beam should replace the native crosshair.
+ *
+ * @category Predicate
+ * @since 1.0.32
+ */
+function ShowCursor(player: Pointer.Player): boolean
+{
+    return !(player instanceof Player) || player.getDynamicProperty(DynamicProperty.CursorVisible) !== false;
+}
+
 const Tracker = Pointer.Start({
-    // The HUD uses the resolved state below and draws its own fixed-length line.
+    // Each client poses its own beam and cursor from its camera; see Beams.Sync below.
     Draw: (): void => undefined,
     OnError: (error: Error): void => Report("pointer", error),
-    ShowLine: (player: Pointer.Player): boolean =>
-        !(player instanceof Player) || player.getDynamicProperty(DynamicProperty.CursorVisible) !== false,
+    // An ordinary Use has no release signal. Sample a pulse for the client press animation.
+    PressTicks: 2,
+    Range: Pointer.Raycasting.Range,
+    ShowLine: ShowCursor,
     Sources: (): Iterable<Pointer.Source> => Sources.values(),
     System: system,
     World: world as unknown as Pointer.Players
@@ -355,41 +417,15 @@ const Router = Interaction.Start({
         return anchor ? { Items: anchor.Items,
             Source: Shared } : null;
     },
+    SuppressCrosshair: ShowCursor,
     System: system,
+    TextEditor: TextEditor.Create(ServerUI),
     World: world as unknown as Interaction.World
 });
+const Beams = Beam.Create(ShowCursor, (error: unknown): void => Report("beam", error));
 Tracker.Subscribe((states: ReadonlyMap<string, Pointer.State>) =>
 {
-    const tick = system.currentTick;
-    for (const player of world.getAllPlayers())
-    {
-        const title = Cursor.TitleOf(states.get(player.id)?.Line?.Color);
-        const current = CursorTitles.get(player.id);
-        if ((title === Cursor.HiddenTitle && current === undefined) ||
-            (current?.[0] === title && current[1] > tick))
-        {
-            continue;
-        }
-
-        try
-        {
-            player.onScreenDisplay.setTitle(title, { fadeInDuration: 0,
-                fadeOutDuration: 0,
-                stayDuration: 40 });
-            if (title === Cursor.HiddenTitle)
-            {
-                CursorTitles.delete(player.id);
-            }
-            else
-            {
-                CursorTitles.set(player.id, [ title, tick + 20 ]);
-            }
-        }
-        catch (error)
-        {
-            Report("cursor", error);
-        }
-    }
+    Beams.Sync(world.getAllPlayers(), states, Router);
 
     for (const viewer of Latency.Viewers())
     {
@@ -442,10 +478,16 @@ function Welcome(player: Player): void
         return;
     }
 
-    const root = Renderer.CreateRoot(Runtime, { Player: player });
+    const root = Renderer.CreateRoot(Runtime, {
+        Audience: (): Array<Player> =>
+            player.isValid && NearOriginal(player.dimension.id, player.location.z) ? [ player ] : [],
+        Shared: true
+    });
+    const alternateInventory = Statuses.size % 2 === 1;
     Statuses.set(player.id, root);
     Sources.set(root.Id, root);
     root.Render(React.createElement(App.Status, {
+        AlternateInventory: alternateInventory,
         Name: player.name,
         PlayerId: player.id,
         Tracker: (): Pointer.Tracker | undefined => Tracker
@@ -495,9 +537,61 @@ function Build(dimension: Dimension): void
     world.gameRules.doWeatherCycle = false;
     world.gameRules.doMobSpawning = false;
     world.setTimeOfDay(6_000);
-    Command(dimension, `fill ${At(Strip.From)} ${At(Strip.To)} polished_andesite`);
-    Command(dimension, `fill ${At(Pillar.From)} ${At(Pillar.To)} stone`);
+    const version = world.getDynamicProperty(DynamicProperty.Scene);
+    if (version === undefined)
+    {
+        dimension.fillBlocks(new BlockVolume(Strip.From, Strip.To), "minecraft:polished_andesite");
+    }
+
+    const originalFloor = new BlockVolume(OriginalStrip.From, OriginalStrip.To);
+    dimension.fillBlocks(originalFloor, "minecraft:polished_andesite");
+    dimension.fillBlocks(new BlockVolume(Pillar.From, Pillar.To), "minecraft:stone");
+    if (version === 4)
+    {
+        for (let y = Pillar.From.y; y <= Pillar.To.y; y++)
+        {
+            const old = dimension.getBlock({ x: Pillar.From.x,
+                y,
+                z: -Pillar.From.z });
+            if (old?.typeId === "minecraft:stone")
+            {
+                old.setType("minecraft:air");
+            }
+        }
+
+        const previousFloor = new BlockVolume({ ...Strip.From,
+            z: Strip.From.z + OriginalOffset }, { ...Strip.To,
+            z: Strip.To.z + OriginalOffset });
+        dimension.fillBlocks(previousFloor, "minecraft:grass_block", {
+            blockFilter: { includeTypes: [ "minecraft:polished_andesite" ] }
+        });
+        Command(dimension, `tickingarea remove ${TickingArea.Previous}`);
+    }
+
     world.setDynamicProperty(DynamicProperty.Scene, SceneVersion);
+}
+
+/**
+ * Mounts each exhibit independently so distant cases do not emit particles or own text leases.
+ *
+ * @category Running
+ * @since 1.0.31
+ */
+function PrepareShowcase(dimension: Dimension): ReadonlyArray<Renderer.Root>
+{
+    return Showcase.Stations.map((name: Showcase.Station) =>
+    {
+        const x = Showcase.CenterOf(name);
+        const root = Renderer.CreateRoot(Runtime, {
+            Audience: (): Array<Player> => world.getAllPlayers().filter((player: Player) =>
+                player.dimension.id === dimension.id && Math.abs(player.location.x - x) <= 9 &&
+                Math.abs(player.location.z - Strip.To.z) <= 12),
+            Shared: true
+        });
+        Sources.set(root.Id, root);
+        root.Render(React.createElement(Showcase.Exhibit, { Name: name }));
+        return root;
+    });
 }
 
 /**
@@ -532,7 +626,7 @@ function PrepareTargets(dimension: Dimension): void
                     dimension.getBlock(cell)?.isAir === true,
                 AnchoredTargets.Shape(mode).Width + AnchoredTargets.Inset) &&
                     dimension.getEntities({ excludeTypes: [ ...TargetTypes, Interaction.ProxyType,
-                        PanelEntity, "minecraft:player" ],
+                        PanelEntity, BeamEntity, "minecraft:player" ],
                     location: { x: Practice.X,
                         y: Practice.Top - 1,
                         z: Practice.Z },
@@ -577,13 +671,26 @@ function PrepareTargets(dimension: Dimension): void
 function Prepare(): void
 {
     const dimension = world.getDimension("overworld");
-    Command(dimension, `tickingarea add ${At({ ...Strip.From,
-        y: Floor - 1 })} ${At({ ...Strip.To,
+    const previous = world.getDynamicProperty(DynamicProperty.Scene) === 4;
+    Command(dimension, `tickingarea add ${At(Strip.From)} ${At({ ...Strip.To,
         y: Floor + 8,
-        z: RowZ + 1 })} ${TickingArea}`);
+        z: Strip.To.z + 2 })} ${TickingArea.Showcase}`);
+    Command(dimension, `tickingarea add ${At({ ...OriginalStrip.From,
+        y: Floor - 1,
+        z: RowZ - 4 })} ${At({ ...Strip.To,
+        y: Floor + 8,
+        z: Math.ceil(Practice.Z) })} ${TickingArea.Original}`);
+    const points = [ Strip.From, Strip.To, OriginalStrip.From, OriginalStrip.To ];
+    if (previous)
+    {
+        points.push({ ...Strip.From,
+            z: Strip.From.z + OriginalOffset }, { ...Strip.To,
+            z: Strip.To.z + OriginalOffset });
+    }
+
     const poll = system.runInterval(() =>
     {
-        if (!dimension.getBlock(Strip.From) || !dimension.getBlock(Strip.To))
+        if (!points.every((point: Vector3) => dimension.getBlock(point) !== undefined))
         {
             return;
         }
@@ -599,8 +706,10 @@ function Prepare(): void
         catch (error)
         {
             console.warn(`${Marker.Fail} ${String(error)}`);
+            return;
         }
 
+        const showcases = PrepareShowcase(dimension);
         const syncPlates = PanelQuads.Create(dimension);
         try
         {
@@ -621,9 +730,7 @@ function Prepare(): void
         }
 
         let localFocusLive = false;
-        let blocked: ReadonlySet<number> = new Set();
-        let blockedAt = -Infinity;
-        let blockedLayout: Layout.Result | undefined;
+        const occlusion = new Map<number, Occlusion>();
         system.runInterval(() =>
         {
             const layout = Shared.Layout;
@@ -634,29 +741,40 @@ function Prepare(): void
 
             try
             {
-                const viewers = VisualMode === "particles" ? [] : world.getAllPlayers()
-                    .filter((player: Player) => player.dimension.id === dimension.id &&
-                        Shared.Audience.includes(player.id));
-                const active = layout !== undefined && viewers.length > 0;
-                if (active)
+                Visuals?.SyncFrames(showcases);
+                const players = VisualMode === "particles" ? [] : world.getAllPlayers()
+                    .filter((player: Player) => player.dimension.id === dimension.id);
+                const watched = (root: Renderer.Root): boolean =>
+                    players.some((player: Player) => root.Audience.includes(player.id));
+                const roots = [ Shared, ...showcases ].filter((root: Renderer.Root) =>
+                    root.Layout !== undefined && watched(root));
+                const tick = system.currentTick;
+                for (const root of roots)
                 {
-                    const tick = system.currentTick;
-                    if (layout !== blockedLayout || tick - blockedAt >= OcclusionTicks)
+                    const last = occlusion.get(root.Id);
+                    if (!last || root.Layout !== last.Layout || tick - last.At >= OcclusionTicks)
                     {
-                        blocked = Blocked(WidgetActors.Candidates(layout, dimension.id), viewers);
-                        blockedAt = tick;
-                        blockedLayout = layout;
+                        const viewers = players.filter((player: Player) => root.Audience.includes(player.id));
+                        occlusion.set(root.Id, { At: tick,
+                            Blocked: Blocked(WidgetActors.Candidates(root.Layout!, dimension.id), viewers),
+                            Layout: root.Layout });
                     }
+                }
 
-                    // Each client resolves hover from its own camera; the server keeps press and state.
-                    Visuals?.Sync(layout, { Eligible: (_view: Layout.View, item: Layout.Item): boolean =>
-                        !blocked.has(item.Id),
-                    Pressed: (item: number): boolean => Router.Pressed(Shared, item).length > 0 });
-                }
-                else
+                for (const id of occlusion.keys())
                 {
-                    Visuals?.Sync();
+                    if (!roots.some((root: Renderer.Root) => root.Id === id))
+                    {
+                        occlusion.delete(id);
+                    }
                 }
+
+                // Each client resolves hover from its own camera; the server keeps press and state.
+                Visuals?.Sync(roots, (id: number): WidgetActors.Input => ({
+                    Eligible: (_view: Layout.View, item: Layout.Item): boolean =>
+                        occlusion.get(id)?.Blocked.has(item.Id) !== true,
+                    Pressed: (item: number): boolean => Router.Pressed(Sources.get(id)!, item).length > 0 }));
+                const active = roots.length > 0;
 
                 if (active !== localFocusLive)
                 {
@@ -680,13 +798,18 @@ function Prepare(): void
                 Number(actor.getProperty(EntityProperty.Height)) > 0.01);
             console.warn(`${Marker.Evidence} ${JSON.stringify({
                 Disposed: Shared.Disposed,
+                Frames: showcases.flatMap((root: Renderer.Root) => root.Layout?.Items.filter(
+                    (item: Layout.Item) => Visuals?.Frame(root.Id, item.Id)) ?? []).length,
                 Items: layout?.Items.length ?? 0,
                 Plates: plates.length,
+                Showcases: showcases.filter((root: Renderer.Root) => root.Layout?.Views.length).length,
                 Views: layout?.Views.length ?? 0
             })}`);
-            if (!layout || layout.Views.length !== 7 || plates.length !== 8 || Shared.Disposed)
+            if (!layout || layout.Views.length < 9 || plates.length < 8 || Shared.Disposed ||
+                showcases.some((root: Renderer.Root) => !root.Layout?.Views.length) ||
+                layout.Items.filter((item: Layout.Item) => item.Type === Kind.Slot).length !== 4)
             {
-                console.warn(`${Marker.Fail} expected seven shared views and eight persistent plates`);
+                console.warn(`${Marker.Fail} shared views, persistent plates or inventory samples missing`);
                 return;
             }
 
@@ -700,13 +823,13 @@ world.afterEvents.playerSpawn.subscribe(({ initialSpawn, player }: PlayerSpawnAf
     Welcome(player);
     if (initialSpawn)
     {
-        player.sendMessage("Look south for the Use test at eye level on your right. " +
-            "Aim at a button and press Use with an empty hand. Then try drawing and releasing your bow.");
+        player.sendMessage("Walk the stone strip south of spawn to browse the component showcases. " +
+            "The original demos are north of spawn. Find the Use test near Z -102.");
     }
 });
 world.afterEvents.playerLeave.subscribe(({ playerId }: { playerId: string }) =>
 {
-    CursorTitles.delete(playerId);
+    Beams.Remove(playerId);
     TargetViewers.delete(playerId);
     Latency.End(playerId, "disconnect");
     const root = Statuses.get(playerId);
@@ -760,7 +883,7 @@ Router.Subscribe((event: Interaction.Event) =>
     }
 });
 const Art = Gallery.Start({
-    Audience: (): Array<Player> => world.getAllPlayers(),
+    Audience: OriginalAudience,
     CreateVariables: Variables,
     OnError: (error: Error): void => Report("gallery", error),
     System: system

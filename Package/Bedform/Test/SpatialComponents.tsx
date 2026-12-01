@@ -129,6 +129,28 @@ const Heading = <C.Callout Heading="bad"
     Kind="Note" />;
 // @ts-expect-error Labels belong in Text children.
 const Label = <C.Button label="bad" />;
+// @ts-expect-error The frame, Inset and Overlap place a tab strip.
+const TabPlacement = <C.Tabs X={ 4 } />;
+// @ts-expect-error Tabs admits TabButton elements, not bare text.
+const TabText = <C.Tabs>bad</C.Tabs>;
+// @ts-expect-error TabButton appearances are exactly "recipe" and "subtle".
+const TabAppearance = <C.TabButton appearance="pause" />;
+// @ts-expect-error Selected is a caller-controlled boolean.
+const TabSelected = <C.TabButton Selected="yes" />;
+// @ts-expect-error A tab's accessible name is a string.
+const TabLabel = <C.TabButton Label={ 1 } />;
+// @ts-expect-error Tab labels belong in Text children.
+const TabBare = <C.TabButton>Close</C.TabButton>;
+const TabAppearances: ReadonlyArray<C.TabButtonAppearance> = [ "recipe", "subtle" ];
+const TabIcons = <C.Tabs Overlap={ 4 }>
+    <C.TabButton Label="How to Play"
+        OnActivate={ () => undefined }
+        appearance="subtle"><C.Image Source={ C.TabIcon.Documentation } /></C.TabButton>
+    <C.TabButton Disabled
+        Label="Close"
+        appearance="subtle"><C.Image Source={ C.TabIcon.Close } /></C.TabButton>
+</C.Tabs>;
+void [ TabPlacement, TabText, TabAppearance, TabSelected, TabLabel, TabBare, TabAppearances, TabIcons ];
 // @ts-expect-error No premature Terminal export.
 const Terminal = C.Terminal;
 // @ts-expect-error Glyph is delivered by its own issue.

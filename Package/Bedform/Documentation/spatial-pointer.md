@@ -92,10 +92,10 @@ players it is shown to. After `Unmount` the list is empty.
   `ScrollView`, `Tabs`, title/heading/content slots) paint nothing, so rays pass
   through their empty areas.
 - **Controls.** A hit's `Control` is the hit item or its nearest interactive
-  ancestor. Interactive items are `Button`, `Toggle`, `Slider`, `TabButton`, any
-  item with `OnActivate`, `OnUseStart`, `OnUseRelease` or `OnCancel`, and
-  ScrollView tracks. Text inside a button therefore
-  targets the button.
+  ancestor. Interactive items are `Button`, `Toggle`, `Slider`, `TabButton`,
+  `Input`, `TextArea`, any item with `OnActivate`, `OnUseStart`, `OnUseRelease`
+  or `OnCancel`, and ScrollView tracks. Text inside a button therefore targets
+  the button.
 - **No click-through.** The nearest surface always wins, whether or not it is
   interactive. A noninteractive or denied surface blocks the controls behind it.
 - **Hidden and clipped items.** Items hidden by `Visible={false}` or React's
@@ -156,6 +156,16 @@ the access engine throws, the affected candidates are denied for that tick.
   eligibility and admission counting are unchanged.
 - **Maximum distance.** Beyond `Pointer.MaxDistance` the line is hidden, and the
   hit is denied with `"distance"`.
+
+### Client-rendered cursors
+
+`Pointer.Raycasting` provides the range, controller beam dimensions, and
+transition values used by WidgetDemo. A separate renderer can use
+`Interaction.Router.IsActionable(id)` to match the router's native HUD
+suppression to the same usable target. Pass `SuppressCrosshair` when a player
+can disable the replacement cursor. A return value of `false` restores any
+crosshair hidden by the router while leaving targeting and Use available.
+[Meta raycasting specifications](https://developers.meta.com/vr/design/raycasting_specs/)
 
 ### Colors
 

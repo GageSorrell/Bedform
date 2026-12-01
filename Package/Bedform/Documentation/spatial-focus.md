@@ -28,8 +28,10 @@ The server keeps hover when the result depends on the viewer or the scene:
 - **Clipping.** The part must lie wholly inside its ScrollView clip. A row
   scrolled partly out of view returns to the server.
 - **Overlap.** No later painted item may overlap the part with positive area.
-  Shared edges are allowed. The control's own non-interactive Text is allowed
-  inside its bounds, because the pointer routes those hits to the control.
+  Shared edges are allowed. The control's own content is allowed inside its
+  bounds: Text labels, icon Images and any other descendant with nothing
+  interactive between it and the control, because the pointer routes those hits
+  to the control. A nested interactive descendant still returns `undefined`.
 - **Scrollbar tracks.** A track along one full edge of the part is removed from
   the rectangle, because the track wins there. Any other track overlap returns
   `undefined`. A track is drawn over its own ScrollView's descendants, so they

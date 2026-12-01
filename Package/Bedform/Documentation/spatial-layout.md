@@ -38,16 +38,37 @@ All names below are available as named imports from `bedform/Spatial/Components`
 | `Text`, `Image` | Measured text lines and a leaf that accepts a generated Canvas image descriptor. Font selection and native presentation limits are described in [Spatial text](spatial-text.md). |
 | `Slot`, `ItemStack` | An empty slot or one resolved stack. A stack is a leaf with an item ID and optional quantity. Quantities above one generate a bottom-right text count. |
 | `ScrollView` | Controlled offsets, rectangular viewport clips and track geometry. See scrollbar behavior below. |
-| `Button`, `Toggle`, `Slider` | Button accepts reactive `appearance="pause"` (default) or `appearance="raised"`. Pause is 28 layout pixels high with container or content width. Raised follows the disconnect screen's 128 × 26 template. Explicit dimensions take precedence. Toggle and slider values are controlled. Use `Text` for labels. |
+| `Button`, `Toggle`, `Slider` | Button accepts reactive `appearance="pause"` (default) or `appearance="raised"`. Pause is 28 layout pixels high with container or content width. Raised follows the disconnect screen's 128 × 26 template. Explicit dimensions take precedence. Set `hoverColor="light-blue"` on an opaque gray pause button for a blue face and white label on hover. Set `variant="purple"` for the Realms palette and a white label. Toggle and slider values are controlled. Use `Text` for labels. |
+| `Input`, `TextArea` | Controlled text fields. A field is a 1-pixel border around a surface with one line of text (`Input`, default 120 × 20) or `Rows` wrapped lines (`TextArea`, default 4 rows and 160 wide). Overflow is cut at the end. A live draft keeps its end in view instead. `Placeholder` shows while `Value` is empty. `Color` tints the text, `BackgroundColor` the surface and `Padding` insets the text. Formatting codes and NUL are removed from the drawn text. Fields take no children. Using a field opens a modal editor; see [text fields](spatial-interaction.md#text-fields). |
 | `Mob` | A leaf with a mob type ID and presentation bounds. The component exposes no imperative ref. An injected backend that spawns world entities must account for their world visibility. Renderer audience leases alone cannot make a native actor private. |
-| `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. A custom `Heading` is a Text element. A divider is a leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. |
-| `Bar` | Controlled `Value` and `Maximum`. Supported `Kind` values are `health`, `hunger`, `experience`, `armor`, `air` and `boss`. The injected surface draws the HUD-style presentation. |
-| `ThemeProvider` | Reactive light/dark palette and layout defaults, with nested token overrides. |
+| `Callout`, `Divider` | `Kind` accepts `Note`, `Tip`, `Important`, `Warning` or `Caution`. The callout draws a frame in the kind's accent color, 1 layout pixel thick with a 3-pixel left edge. Inside is a readable body surface with a 7 × 7 accent-tinted Canvas icon, the heading and then the children. The standard heading is the kind's name. A custom `Heading` must be a Text element. Both default to the accent color, and body Text defaults to the theme's callout foreground. `Color` overrides the accent and `BackgroundColor` the surface. `Padding`, `Gap`, `Align` and `Justify` lay out the body. Kind, theme and color changes keep the mounted nodes. A divider is a noninteractive leaf with `Orientation="horizontal"` (default) or `Orientation="vertical"`. `Length` runs along the orientation (default 16) and `Thickness` across it (default 1). Explicit `Width`/`Height` win. `Color`, else `BackgroundColor`, sets the line color, which defaults to the theme's `Divider` token. A divider rejects interaction callbacks, so it never owns an input proxy. |
+| `Bar` | Controlled vanilla HUD meter. See [HUD bars](#hud-bars). |
+| `ThemeProvider` | Reactive light/dark palette and layout defaults, with nested token overrides. `Tokens.Callout` merges with the inherited callout tokens: surface, foreground, the five accents and the frame, padding and gap metrics. `Tokens.Field` merges in the same way. It holds the text field surface, border, active border, foreground, placeholder, pending (concealed edit) and disabled colors, border width and text padding. The defaults reuse BedformCanvas's GitHub-derived light/dark accents on a white or `#1E1E1E` surface, so every heading has at least 4.5:1 contrast. |
 | `FramedPanel`, `TitledPanel`, `Tabs`, `TabButton` | Top-level frame descriptors, a centered Text title and an optional above-frame strip of recipe and subtle tabs. |
 
 The categorized legacy-computing and Mojangles `bedform/Spatial/Glyph` components
 are pending in `ty2k.28`. The canonical Terminal component and Nerd Fonts families are
 deferred integrations (`ty2k.27` and `ty2k.29`).
+
+## HUD bars
+
+`Bar` defaults to `Kind="health"`. Health, hunger, armor and air measure 81 × 9
+layout pixels before overrides. Experience and boss health measure 182 × 5.
+Health, hunger and armor round up to the next half icon. Air uses whole bubbles.
+Hunger and air fill from the right, the other meters from the left. Both
+continuous tracks clip their full artwork to the exact fraction.
+
+`Value` and `Maximum` must be finite and `Maximum` must be nonnegative. The
+display clamps values to the interval from zero through the maximum. A zero
+maximum shows the empty artwork. Changing any of these props keeps the same
+mounted bar. Any overlay label is an explicit `Text` child. All values control
+the display only.
+
+Surfaces can render the committed item with `BarArt.Paint` from `bedform/Spatial`
+and apply its committed clip and layer spacing. The painter uses BedformCanvas's
+HUD artwork captured from Minecraft for Windows 1.26.6501.0. Its resolved
+`Color` comes from the explicit color or the theme's `BarTint` (white) and
+`BossBarTint` (purple).
 
 ## Coordinates and flow
 
@@ -88,7 +109,8 @@ flows children in a row by default. `Direction` can override the flow.
 
 Set `Arrows` to reserve a square at each end of the strip. The squares match the
 thumb's cross-axis thickness. Arrows are omitted when the viewport cannot fit
-both squares and a positive rail. The thumb uses the viewport-to-content ratio
+both squares and a positive rail. The rail is two pixels narrower than the
+thumb (at least one pixel) and centered beneath it. The thumb uses the viewport-to-content ratio
 and a minimum of eight layout pixels, capped at the rail length. A rail with no
 thumb travel still maps an aimed position directly to the scrollable range.
 A viewport with no overflow on its selected axis has no track.
@@ -130,6 +152,40 @@ These restrictions are checked again after composite/fragment reconciliation,
 including descendant-only state updates. Invalid frames are withheld and the
 nearest component guard throws through an ordinary React error boundary.
 
+### Inventory slots
+
+Compose `Inventory.CreateSurface` from `bedform/Spatial/Inventory` with the spatial
+`Text.CreateSurface` in the same renderer. Include the current BedformCanvas
+behavior and resource packs. The surface draws the captured 18 × 18 recessed
+frame with a one-pixel inset around the default 16 × 16 stack box. The measured
+count uses the theme foreground and the Text surface's font and byte limits.
+
+```tsx
+<Row Gap={4}>
+    <Slot />
+    <Slot><ItemStack Item="minecraft:stick" Presentation="flat" /></Slot>
+    <Slot><ItemStack Item="minecraft:stone" Presentation="block" Quantity={32} /></Slot>
+</Row>
+```
+
+`Item` is an item type ID. `Presentation` selects the flat-palm icon or ordinary
+full cube transform. When omitted, an ID registered as a block selects the cube
+transform. Plain custom icons can use `flat`. Per-item hand poses and custom GUI
+transforms (including tools, attachables and non-cubic blocks), damage values,
+glint, arbitrary entities, and mutated native stacks are outside this contract.
+`Quantity` is a positive safe integer within the native item's stack maximum.
+Each holder equips a single unit. A false or null conditional child gives an
+empty slot. `ScrollView` supports empty slots and rejects native stack descendants
+because it cannot clip their geometry.
+
+Both private and shared roots use one holder lease per admitted viewer. The
+holder starts visually hidden and the renderer enables its scale for that
+viewer through a client-synced property override. Equipment is replicated
+world state. As for the rest of spatial layout, inherited access policies
+govern input on ancestor controls. Holders are transient. Retail-client
+inventory comparison and two-client visual isolation are tracked in
+`Bedform-ty2k.18`.
+
 JSX erases an element's precise component/prop identity. Types cannot reliably
 reject a `Panel` passed where a `Text`/`ItemStack` element is expected, a composite
 that resolves to the wrong host, or forbidden ancestry through providers. Runtime
@@ -142,32 +198,135 @@ children and fragments are additionally checked before that normalization.
 `FramedPanel` and `TitledPanel` must be top-level visual children of `View`.
 Fragments, providers, function components and nonvisual InputScopes may intervene;
 they never erase a visual ancestor. Initial renders and reactive ancestry changes
-are checked. Frames use theme padding/minima; titled panels add a centered Text
-title and a padded dark translucent content region. Their height accommodates the
-title/content minimum. Rounded screen geometry and native artwork remain separate.
+are checked. Sibling panels follow the View's ordinary layout and can use
+absolute positioning like other direct children.
 
-`Tabs` attaches above its frame's upper-right edge. `Inset` moves it left and
-`Overlap` moves it down. Attachments do not enlarge normal flow. A strip wider
-than its available frame width is hidden, including every hit target. `TabButton`
-retains caller-controlled `Selected`, `Disabled`, `OnActivate` and recipe/subtle
-appearance; selecting one never mutates its siblings.
+| Variant | Native reference | Nine-slice minimum | Default padding (left, top, right, bottom) |
+| --- | --- | --- | --- |
+| `"crafting"` (default), `"furnace"` | Shared opaque dialog frame, filled with `#C6C6C6` | 8 × 8 | 8, 8, 8, 8 |
+| `"loading"` | World-loading and connecting dialog, with a gray title band and a translucent `#090909CC` well | 16 × 31 | 12, 27, 12, 12 |
+
+Dimensions are in View pixels. The theme defaults both layout minima to 32.
+`MinWidth` and `MinHeight` can override the theme and are clamped to the native
+slice minimum. The default content padding adds the theme's gap inside each
+variant's border. An explicit `Padding` takes precedence. `BackgroundColor`
+replaces the center fill.
+
+`TitledPanel` measures its title and padded body together. The title takes the
+width inside the frame padding and centers each wrapped line. A line too wide
+to fit, for example one containing a glyph wider than the slot, is omitted from
+native paint. The panel raises its height as needed for the title, `TitleGap`
+and padded body. `Align`, `Direction`, `Gap` and `Justify` arrange children
+inside the body. `ContentPadding` sets its inner inset. Body Text defaults to
+white and can specify its own color. JSX rejects a string in the `Title` slot.
+After JSX erases the component type, the renderer checks that the slot resolves
+to exactly one Text and enforces the placement rule for both panel components.
+
+The loading titled panel defaults to 8 pixels of padding at the sides and
+bottom, with the title starting 9 pixels below the top. Its dark well uses
+the captured loading tint `#090909CC` and paints as one surface at a separate
+depth from the rounded frame and text. `BackgroundColor` overrides the well
+tint. The crafting and furnace variants layer the translucent body over the
+opaque frame.
+
+```tsx
+import { FramedPanel, Text, ThemeProvider, View } from "bedform/Spatial/Components";
+
+export function StatusPanel() {
+    return <View Dimension="minecraft:overworld">
+        <ThemeProvider theme="dark">
+            <FramedPanel Variant="loading" Width={120} Height={64}>
+                <Text Color="#FFFFFF">Connecting</Text>
+            </FramedPanel>
+        </ThemeProvider>
+    </View>;
+}
+```
+
+Particle backends use `FrameSprites` from `bedform/Canvas/Frame` with the item's
+committed bounds and variant. Pass `BackgroundColor` as the `Interior` option
+for a FramedPanel. For a loading TitledPanel, pass `Interior: false` and paint
+the separate content item for the well. Paint the slices on the frame's plane
+and use the layout's depth ordering for children and tabs. The Canvas resource
+pack supplies the frame textures. WidgetDemo uses this path.
+
+`Tabs` attaches above its frame's upper-right edge, like the crafting screen's
+recipe, documentation and close tabs. A frame accepts at most one strip, as its
+direct visual child (InputScopes may wrap it). `Inset` moves the strip left from
+the frame's right edge and `Overlap` moves it down over the frame's top edge, up
+to the strip's own height. The frame owns placement, so `Position`, `X`, `Y` and
+`Grow` are rejected on `Tabs`. Buttons default to bottom alignment, so shorter
+tabs also stand on the frame edge, and the strip paints one layer above the
+frame, so its overlap targets the tabs. Gaps between tabs pass through to
+whatever is behind them. WidgetDemo tucks the shared toolbar backing two pixels
+behind the frame's top edge to cover its rounded corner. The backing has one
+pixel of top padding, eight on the left and six on the right.
+
+The strip follows its frame's position and size and the View's transform. It
+does not enlarge normal flow, but it does extend the View's visible extent. A
+strip wider than the frame's width less `Inset` is hidden, including every hit
+target and interaction proxy, rather than overflowing or shrinking to a negative
+size. The frame's `RequiredItem`, `Access` and `Pointer` settings, theme and
+lifecycle apply to its tabs: unmounting or hiding the frame releases them.
+
+`TabButton` belongs in `Tabs`; anywhere else it is rejected. Its reactive
+`appearance` is exactly `"recipe"` (the default) or `"subtle"`
+(`TabButtonAppearance`). Both follow the crafting screen as captured in
+BedformCanvas's `WidgetStyle.TabButton`:
+
+| Appearance | Native reference | Default layout | Art by state |
+| --- | --- | --- | --- |
+| `"recipe"` | Recipe-book tab selector | 25 × 27, theme control padding, content centered for the 17-pixel tab icon | Individual beveled face with hover feedback. The depressed face stays visible while `Selected`. |
+| `"subtle"` | Toolbar documentation (`common.help_button`) and close (`common.light_close_button`) | 15 × 15, no padding, content centered | Transparent at rest; flat fill on hover and press; the icon ink changes color per state |
+
+`TabButtonSize` holds these default sizes. Explicit `Width`, `Height`, `Padding`,
+`Align`, `Justify` and `BackgroundColor` override them, and switching appearance
+recomputes the remaining defaults without remounting the tab or its content. The
+native tab overlaps its panel by 4 pixels, which `<Tabs Overlap={4}>` reproduces.
+
+Content is ordinary children: Text for labels (Legacy by default, as in Button)
+or an Image. `TabIcon.RecipeBook` supplies a 17 × 17 book mask for the recipe button.
+`TabIcon.Documentation` and `TabIcon.Close` are the native `?` and
+`×` ink as 15 × 15 white masks at their source position, so either one fills a
+default subtle square exactly. A renderer tints untinted icon masks and Text
+inside a subtle tab with the state's ink color; an explicit `Color` wins.
+`Label` is an optional nonempty accessible name for icon-only content, matching
+the client's "How to Play" and "Close" narration. It never draws or changes
+layout, and renderers may show it as a tooltip.
+
+`Selected` and `Disabled` are caller-controlled and independent of appearance.
+Activation only invokes the caller's callbacks: it never changes `Selected` (of
+that tab or its siblings), opens documentation or disposes a root, so an
+action-only tab need never become selected. To make the recipe tabs mutually
+exclusive, store a single active tab key and pass each button `Selected` based on
+that key. A disabled tab is denied and never activates. Tabs inherit their View's transform,
+theme, audience, `RequiredItem`, `Access` and `Pointer` policies through their
+frame, and unmounting releases them. Give each TabButton a stable `key` when the
+set changes, so the remaining tabs keep their identity.
 
 ```tsx
 import { useState } from "bedform/Spatial/React";
-import { Tabs, TabButton, Text, ThemeProvider, TitledPanel, View } from "bedform/Spatial/Components";
+import { Image, Tabs, TabButton, TabIcon, Text, ThemeProvider, TitledPanel, View }
+    from "bedform/Spatial/Components";
 
 function RecipePanel({ showHelp, close }: { showHelp: () => void; close: () => void }) {
     const [recipesOpen, setRecipesOpen] = useState(false);
     return <View Dimension="minecraft:overworld" Width={200}>
         <ThemeProvider theme="light">
             <TitledPanel Width={200} Title={<Text>Crafting</Text>}>
-                <Tabs>
-                    <TabButton Selected={recipesOpen}
+                <Tabs Overlap={4}>
+                    {/* A recipe toggle: the caller owns Selected. */}
+                    <TabButton Label="Recipe book" Selected={recipesOpen}
                         OnActivate={() => setRecipesOpen(open => !open)}>
-                        <Text>Recipes</Text>
+                        <Image Source={TabIcon.RecipeBook} />
                     </TabButton>
-                    <TabButton appearance="subtle" OnActivate={showHelp}><Text>?</Text></TabButton>
-                    <TabButton appearance="subtle" OnActivate={close}><Text>×</Text></TabButton>
+                    {/* Documentation and close actions never become selected. */}
+                    <TabButton appearance="subtle" Label="How to Play" OnActivate={showHelp}>
+                        <Image Source={TabIcon.Documentation} />
+                    </TabButton>
+                    <TabButton appearance="subtle" Label="Close" OnActivate={close}>
+                        <Image Source={TabIcon.Close} />
+                    </TabButton>
                 </Tabs>
                 <Text>{recipesOpen ? "Recipes" : "Inventory"}</Text>
             </TitledPanel>
@@ -175,6 +334,9 @@ function RecipePanel({ showHelp, close }: { showHelp: () => void; close: () => v
     </View>;
 }
 ```
+
+WidgetDemo's frame specimen runs this example in the world, painting both
+appearances from the generated BedformCanvas art.
 
 `ThemeProvider` supplies reactive light/dark Minecraft-style palette and layout
 tokens, with nested partial overrides. An omitted theme inherits its parent;

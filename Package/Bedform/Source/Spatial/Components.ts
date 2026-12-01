@@ -9,15 +9,23 @@
  * @license   MIT
  */
 
-import type * as Props from "./ComponentTypes.js";
 import * as Mode from "./ThemeMode.js";
+import type * as Props from "./ComponentTypes.js";
+import { Metrics as BarMetrics, DefaultBarKind } from "./BarArt.js";
 import { CheckProps, NumberOf, PoseOf, TextStyleOf } from "./Internal/ComponentRules.js";
+import { DefaultFrameVariant, FrameArtOf, FrameMinimum, FrameVariants, IsFrameVariant }
+    from "../Canvas/Frame.js";
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
+import type { Activation } from "./ComponentTypes.js";
 import { Core } from "./Internal/React/Core.js";
+import type { FrameVariant } from "../Canvas/Frame.js";
+import type { ImageDescriptor } from "../Canvas/Image.js";
+import { LinePitch } from "./Internal/TextLines.js";
 import type { ReactElement } from "./React/index.js";
 import { TextFont } from "./ComponentTypes.js";
 import type { TextStyle } from "./Internal/ComponentRules.js";
 import { Tint } from "../Canvas/Surface.js";
+import type { TintInput } from "../Canvas/Color.js";
 
 /**
  * Public prop contracts without a second JSX or React implementation.
@@ -44,10 +52,41 @@ export { TextFont };
 export const Theme = Object.freeze({
     Dark: Object.freeze({
         Background: "#313131",
+        BarTint: "#FFFFFF",
+        BossBarTint: "#AA00AA",
+        Callout: Object.freeze({
+            AccentWidth: 3,
+            Caution: "#F85149",
+            Foreground: "#E0E0E0",
+            FrameWidth: 1,
+            Gap: 2,
+            HeadingGap: 3,
+            Important: "#AB7DF8",
+            Note: "#4493F8",
+            Padding: 4,
+            Surface: "#1E1E1E",
+            Tip: "#3FB950",
+            Warning: "#D29922"
+        }),
         Content: "#00000080",
         ContentPadding: 4,
         Control: "#555555",
         ControlPadding: 4,
+        Divider: "#555555",
+        Field: Object.freeze({
+            ActiveBorder: "#FFFFFF",
+            Border: "#8B8B8B",
+            BorderWidth: 1,
+            DisabledBorder: "#4D4D4D",
+            DisabledForeground: "#6F6F6F",
+            DisabledSurface: "#2A2A2A",
+            Foreground: "#FFFFFF",
+            Padding: 4,
+            PendingForeground: "#C6C6C6",
+            PendingSurface: "#48494A",
+            Placeholder: "#8B8B8B",
+            Surface: "#1E1E1E"
+        }),
         Foreground: "#4D4D4D",
         FrameMinHeight: 32,
         FrameMinWidth: 32,
@@ -57,10 +96,41 @@ export const Theme = Object.freeze({
     }),
     Light: Object.freeze({
         Background: "#C6C6C6",
+        BarTint: "#FFFFFF",
+        BossBarTint: "#AA00AA",
+        Callout: Object.freeze({
+            AccentWidth: 3,
+            Caution: "#CF222E",
+            Foreground: "#4D4D4D",
+            FrameWidth: 1,
+            Gap: 2,
+            HeadingGap: 3,
+            Important: "#8250DF",
+            Note: "#0969DA",
+            Padding: 4,
+            Surface: "#FFFFFF",
+            Tip: "#1A7F37",
+            Warning: "#9A6700"
+        }),
         Content: "#00000080",
         ContentPadding: 4,
         Control: "#C6C6C6",
         ControlPadding: 4,
+        Divider: "#8B8B8B",
+        Field: Object.freeze({
+            ActiveBorder: "#1E1E1E",
+            Border: "#8B8B8B",
+            BorderWidth: 1,
+            DisabledBorder: "#A0A0A0",
+            DisabledForeground: "#8B8B8B",
+            DisabledSurface: "#C6C6C6",
+            Foreground: "#313131",
+            Padding: 4,
+            PendingForeground: "#4D4D4D",
+            PendingSurface: "#D0D1D4",
+            Placeholder: "#8B8B8B",
+            Surface: "#FFFFFF"
+        }),
         Foreground: "#4D4D4D",
         FrameMinHeight: 32,
         FrameMinWidth: 32,
@@ -68,6 +138,68 @@ export const Theme = Object.freeze({
         TabGap: 2,
         TitleGap: 4
     })
+} as const);
+
+/**
+ * BedformCanvas's 7-by-7 white callout icon masks, tinted with the callout accent when drawn.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const CalloutIcon = Object.freeze(Object.fromEntries(
+    ([ "Note", "Tip", "Important", "Warning", "Caution" ] as const).map((kind: Props.CalloutKind) =>
+    {
+        const id = `bedform_canvas:widget_callout_${kind.toLowerCase()}`;
+        return [ kind, Object.freeze({ FrameCount: 1,
+            FrameTicks: 1,
+            Height: 7,
+            Id: id,
+            Kind: "image",
+            Particle: id,
+            Version: 1,
+            Width: 7 } as const) ];
+    })
+) as Readonly<Record<Props.CalloutKind, ImageDescriptor>>);
+
+/**
+ * BedformCanvas's white toolbar icon masks. RecipeBook is 17 by 17 and the subtle Documentation and
+ * Close masks are 15 by 15. Use them as Image children of TabButton to receive state-dependent ink.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const TabIcon = Object.freeze(Object.fromEntries(
+    ([ "RecipeBook", "Documentation", "Close" ] as const).map((
+        name: "RecipeBook" | "Documentation" | "Close"
+    ) =>
+    {
+        const recipe = name === "RecipeBook";
+        const id = recipe ? "bedform_canvas:widget_recipe_book_icon"
+            : `bedform_canvas:widget_subtle_${name.toLowerCase()}_icon`;
+        const size = recipe ? 17 : 15;
+        return [ name, Object.freeze({ FrameCount: 1,
+            FrameTicks: 1,
+            Height: size,
+            Id: id,
+            Kind: "image",
+            Particle: id,
+            Version: 1,
+            Width: size } as const) ];
+    })
+) as Readonly<Record<"RecipeBook" | "Documentation" | "Close", ImageDescriptor>>);
+
+/**
+ * Default TabButton layout per appearance, in layout pixels: the crafting recipe-book top tab and the
+ * toolbar's documentation and close square. Explicit props override each value.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const TabButtonSize = Object.freeze({
+    recipe: Object.freeze({ Height: 27,
+        Width: 25 } as const),
+    subtle: Object.freeze({ Height: 15,
+        Width: 15 } as const)
 } as const);
 const ThemeContext = Core.createContext<Props.ThemeTokens>(Theme.Dark);
 const TextContext = Core.createContext<TextStyle | undefined>(undefined);
@@ -101,6 +233,36 @@ function CheckChildren(children: unknown, text: boolean): void
             CheckChildren(child.props.children, text);
         }
     });
+}
+
+/**
+ * Props of the nonvisual scope that gives a region its own default Text color.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface ForegroundScopeProps
+{
+    readonly Foreground: TintInput;
+    readonly children?: unknown;
+}
+
+/**
+ * Overrides only the inherited Foreground token, adding no host node.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+function ForegroundScope(props: ForegroundScopeProps): ReactElement
+{
+    const theme = Core.useContext(ThemeContext);
+    const foreground = props.Foreground;
+    const value = Core.useMemo(
+        (): Props.ThemeTokens => Object.freeze({ ...theme,
+            Foreground: foreground }),
+        [ theme, foreground ]
+    );
+    return Core.createElement(ThemeContext.Provider, { value }, props.children as never);
 }
 
 /**
@@ -149,16 +311,13 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
         );
     }
 
-    if (
-        [ Kind.Panel, Kind.FramedPanel, Kind.TitledPanel, Kind.Callout ].includes(
-            type as typeof Kind.Panel
-        )
-    )
+    // A framed panel's interior is its native frame art unless BackgroundColor overrides it.
+    if (type === Kind.Panel)
     {
         props.BackgroundColor ??= theme.Background;
     }
 
-    if ([ Kind.Button, Kind.Toggle, Kind.Slider, Kind.TabButton ].includes(type as typeof Kind.Button))
+    if ([ Kind.Button, Kind.Toggle, Kind.Slider ].includes(type as typeof Kind.Button))
     {
         props.BackgroundColor ??= theme.Control;
         props.Padding ??= theme.ControlPadding;
@@ -204,27 +363,32 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 
     if (type === Kind.Divider)
     {
+        const length = NumberOf(input.Length ?? 16, "Length");
+        const thickness = NumberOf(input.Thickness ?? 1, "Thickness");
         Object.assign(
             props,
             input.Orientation === "vertical"
                 ? {
-                    Height: input.Height ?? 16,
-                    Width: input.Width ?? input.Thickness ?? 1
+                    Height: input.Height ?? length,
+                    Width: input.Width ?? thickness
                 }
                 : {
-                    Height: input.Height ?? input.Thickness ?? 1,
-                    Width: input.Width ?? 16
+                    Height: input.Height ?? thickness,
+                    Width: input.Width ?? length
                 }
         );
-        props.BackgroundColor ??= theme.Foreground;
+        props.BackgroundColor = input.Color ?? input.BackgroundColor ?? theme.Divider;
+        delete props.Color;
     }
 
     if (type === Kind.Bar)
     {
-        Object.assign(props, {
-            Height: input.Height ?? 10,
-            Width: input.Width ?? 80
-        });
+        const kind = input.Kind === undefined ? DefaultBarKind : input.Kind;
+        const metrics = BarMetrics(kind);
+        props.Kind = kind;
+        props.Width ??= metrics.Width;
+        props.Height ??= metrics.Height;
+        props.Color ??= kind === "boss" ? theme.BossBarTint : theme.BarTint;
     }
 
     if (type === Kind.Slider)
@@ -234,8 +398,20 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
 
     if (type === Kind.TabButton)
     {
-        props.Width ??= 24;
+        // Defaults follow the current appearance on every render, so switching appearance restyles a
+        // mounted tab. A subtle square is transparent at rest and has no padding around its icon.
         props.appearance ??= "recipe";
+        const subtle = props.appearance === "subtle";
+        const size = subtle ? TabButtonSize.subtle : TabButtonSize.recipe;
+        props.Width ??= size.Width;
+        props.Height ??= size.Height;
+        props.Padding ??= subtle ? 0 : theme.ControlPadding;
+        props.Align ??= "center";
+        props.Justify ??= "center";
+        if (!subtle)
+        {
+            props.BackgroundColor ??= theme.Control;
+        }
     }
 
     if (type === Kind.Button)
@@ -253,13 +429,27 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
     if (type === Kind.Tabs)
     {
         props.Gap ??= theme.TabGap;
+        // Buttons of different heights share the frame edge they stand on.
+        props.Align ??= "end";
     }
 
-    if (type === Kind.FramedPanel || type === Kind.TitledPanel)
+    if ((type === Kind.FramedPanel || type === Kind.TitledPanel) &&
+        IsFrameVariant(input.Variant ?? DefaultFrameVariant))
     {
-        props.Padding ??= theme.FramePadding;
-        props.MinWidth ??= theme.FrameMinWidth;
-        props.MinHeight ??= theme.FrameMinHeight;
+        // Content keeps the opaque frame's FramePadding gap inside every variant's border, and the
+        // frame never shrinks below the size at which its corners draw unscaled.
+        const { Border } = FrameArtOf(input.Variant);
+        const gap = Math.max(0, theme.FramePadding - FrameVariants[DefaultFrameVariant].Border.Left);
+        const minimum = FrameMinimum(input.Variant as FrameVariant | undefined);
+        props.Padding ??= Border.Left === Border.Top && Border.Top === Border.Right &&
+            Border.Right === Border.Bottom
+            ? Border.Left + gap
+            : { Bottom: Border.Bottom + gap,
+                Left: Border.Left + gap,
+                Right: Border.Right + gap,
+                Top: Border.Top + gap };
+        props.MinWidth ??= Math.max(theme.FrameMinWidth, minimum.Width);
+        props.MinHeight ??= Math.max(theme.FrameMinHeight, minimum.Height);
     }
 
     CheckProps(type, props);
@@ -287,12 +477,30 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
             throw new Error("TitledPanel requires an explicit Text title slot.");
         }
 
-        props.Gap ??= input.TitleGap ?? theme.TitleGap;
+        const loading = props.Variant === "loading" ? FrameArtOf("loading") : undefined;
+        const titleGap = (input.TitleGap ?? theme.TitleGap) as number;
+        const top = 9;
+        if (loading && input.Padding === undefined)
+        {
+            const inset = Math.max(0, theme.FramePadding - Theme.Dark.FramePadding);
+            const { Border } = loading;
+            props.Padding = { Bottom: Border.Bottom + inset,
+                Left: Border.Left + inset,
+                Right: Border.Right + inset,
+                Top: top + inset };
+        }
+
+        props.Gap = titleGap;
+        props.Direction = "column";
+        props.Align = "stretch";
+        props.Justify = "start";
         children = [
             Core.createElement(
                 Kind.Title,
                 {
-                    Align: "center",
+                    Align: "stretch",
+                    Justify: "center",
+                    MinHeight: loading ? Math.max(0, loading.Border.Top - top - titleGap) : undefined,
                     key: "title"
                 },
                 input.Title
@@ -300,16 +508,21 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
             Core.createElement(
                 Kind.Content,
                 {
-                    Align: "stretch",
-                    BackgroundColor: theme.Content,
+                    Align: input.Align ?? "stretch",
+                    BackgroundColor: loading
+                        ? input.BackgroundColor ??
+                            (theme.Content === Theme.Dark.Content ? loading.Interior : theme.Content)
+                        : theme.Content,
+                    Direction: input.Direction,
+                    Gap: input.Gap,
                     Grow: 1,
+                    Justify: input.Justify,
                     Padding: theme.ContentPadding,
                     key: "content"
                 },
-                input.children as never
+                Core.createElement(ForegroundScope, { Foreground: "#FFFFFF" }, input.children as never)
             )
         ];
-        props.Align ??= "stretch";
     }
 
     if (type === Kind.Callout)
@@ -319,11 +532,59 @@ function useElement(type: string, input: Readonly<Record<string, unknown>>): Rea
             throw new Error("Callout Heading must be an explicit Text element.");
         }
 
-        const heading = input.Heading ?? Core.createElement(Text, null, input.Kind as string);
-        children = [
-            Core.createElement(Kind.Heading, { key: "heading" }, heading as never),
-            input.children
-        ];
+        // Stable keys and host types keep every node mounted when Kind, theme or heading changes.
+        const tokens = theme.Callout;
+        const kind = input.Kind as Props.CalloutKind;
+        const accent = (input.Color ?? tokens[kind]) as TintInput;
+        const icon = CalloutIcon[kind];
+        const heading = input.Heading ?? Core.createElement(Text, null, kind);
+        children = Core.createElement(
+            Kind.Content,
+            {
+                Align: input.Align,
+                BackgroundColor: input.BackgroundColor ?? tokens.Surface,
+                Gap: input.Gap ?? tokens.Gap,
+                Grow: 1,
+                Justify: input.Justify,
+                Padding: input.Padding ?? tokens.Padding
+            },
+            Core.createElement(
+                Kind.Row,
+                { Align: "center",
+                    Gap: tokens.HeadingGap,
+                    key: "heading" },
+                Core.createElement(Kind.Image, { Color: accent,
+                    Height: icon.Height,
+                    Source: icon,
+                    Width: icon.Width,
+                    key: "icon" }),
+                Core.createElement(
+                    Kind.Heading,
+                    { key: "title" },
+                    Core.createElement(ForegroundScope, { Foreground: accent }, heading as never)
+                )
+            ),
+            Core.createElement(
+                ForegroundScope,
+                { Foreground: tokens.Foreground,
+                    key: "body" },
+                input.children as never
+            )
+        );
+        Object.assign(props, {
+            Align: "stretch",
+            BackgroundColor: accent,
+            Direction: "row",
+            Gap: 0,
+            Justify: "start",
+            Padding: {
+                Bottom: tokens.FrameWidth,
+                Left: tokens.AccentWidth,
+                Right: tokens.FrameWidth,
+                Top: tokens.FrameWidth
+            }
+        });
+        delete props.Color;
     }
 
     if (type === Kind.Button || type === Kind.TabButton)
@@ -471,6 +732,234 @@ export function Slider(props: Props.SliderProps): ReactElement
 }
 
 /**
+ * Default text field sizes in layout pixels. A TextArea's default Height follows its Rows.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const TextFieldSize = Object.freeze({
+    Input: Object.freeze({ Height: 20,
+        Width: 120 } as const),
+    TextArea: Object.freeze({ Rows: 4,
+        Width: 160 } as const)
+} as const);
+
+/**
+ * The text a field draws in place of its contents while a concealed edit is in progress.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const ConcealedText = "..." as const;
+
+/**
+ * The caret a field draws after a live draft.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const Caret = "_" as const;
+
+/**
+ * Makes player text safe to render: formatting codes (§ and the character after it) and NUL are
+ * removed, line breaks are normalized, and a single-line field turns each run of line breaks into a
+ * space.
+ *
+ * @category Converting
+ * @since 1.0.0
+ */
+export function FieldText(value: string, multiline: boolean): string
+{
+    const text = value.replace(/\r\n?/gu, "\n").replace(/§[^\n]?/gu, "").replaceAll("\u0000", "");
+    return multiline ? text : text.replace(/\n+/gu, " ");
+}
+
+/**
+ * Open editors of one field, by player, with their drafts; the most recently changed comes last.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+type Drafts = ReadonlyMap<string, string>;
+
+const NoDrafts: Drafts = new Map();
+
+/**
+ * Composes a text field: a bordered host that owns the routed editor callbacks, its surface, and one
+ * Text that shows the committed value, the placeholder, a live draft or the concealed indicator.
+ * Editor callbacks keep stable identities and forward to the latest props.
+ *
+ * @throws { Error } When the field has children or invalid props.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+function useTextField(
+    type: typeof Kind.Input | typeof Kind.TextArea,
+    input: Props.TextAreaProps
+): ReactElement
+{
+    if (Core.Children.count(input.children as never) !== 0)
+    {
+        throw new Error("Text fields accept no children; their text is Value.");
+    }
+
+    // The host checks the remaining props; these two are read before the host exists.
+    if (typeof input.Value !== "string")
+    {
+        throw new Error("Text fields require a string Value.");
+    }
+
+    if (input.Placeholder !== undefined && typeof input.Placeholder !== "string")
+    {
+        throw new Error("Text field Placeholder must be a string.");
+    }
+
+    const theme = Core.useContext(ThemeContext);
+    const fontDefault = Core.useContext(TextFontContext);
+    const tokens = theme.Field;
+    const multiline = type === Kind.TextArea;
+    const [ drafts, setDrafts ] = Core.useState<Drafts>(NoDrafts);
+    const latest = Core.useRef(input);
+    latest.current = input;
+    const handlers = Core.useMemo(() =>
+    {
+        const put = (viewerId: string, value: string) => (current: Drafts): Drafts =>
+        {
+            const next = new Map(current);
+            next.delete(viewerId);
+            next.set(viewerId, value);
+            return next;
+        };
+
+        return Object.freeze({
+            OnBlur: (outcome: Props.EditOutcome, event: Activation): void =>
+            {
+                setDrafts((current: Drafts): Drafts =>
+                {
+                    if (!current.has(event.ViewerId))
+                    {
+                        return current;
+                    }
+
+                    const next = new Map(current);
+                    next.delete(event.ViewerId);
+                    return next.size ? next : NoDrafts;
+                });
+                latest.current.OnBlur?.(outcome, event);
+            },
+            OnChange: (value: string, event: Activation): void =>
+            {
+                latest.current.OnChange?.(value, event);
+            },
+            OnFocus: (event: Activation): void =>
+            {
+                setDrafts(put(event.ViewerId, latest.current.Value));
+                latest.current.OnFocus?.(event);
+            },
+            OnInput: (value: string, event: Activation): void =>
+            {
+                setDrafts((current: Drafts): Drafts =>
+                    current.has(event.ViewerId) ? put(event.ViewerId, value)(current) : current);
+                latest.current.OnInput?.(value, event);
+            }
+        });
+    }, []);
+    const editing = drafts.size > 0;
+    const display = input.EditingDisplay ?? "live";
+    const disabled = input.Disabled === true;
+    const live = editing && display === "live";
+    const pending = editing && display === "concealed";
+    const value = FieldText(live ? [ ...drafts.values() ].at(-1)! : input.Value, multiline);
+    const placeholder = FieldText(input.Placeholder ?? "", multiline);
+    const foreground = input.Color ?? (disabled ? tokens.DisabledForeground : tokens.Foreground);
+    const [ text, color ]: readonly [string, TintInput] = pending
+        ? [ ConcealedText, tokens.PendingForeground ]
+        : live
+            ? [ value + Caret, foreground ]
+            : value === "" && placeholder !== ""
+                ? [ placeholder, disabled ? tokens.DisabledForeground : tokens.Placeholder ]
+                : [ value, foreground ];
+    const border = tokens.BorderWidth;
+    const inset = tokens.Padding;
+    const verticalInset = multiline ? Math.floor(inset / 2) : 0;
+    const font = input.Font ?? fontDefault;
+    const rows = input.Rows ?? TextFieldSize.TextArea.Rows;
+    const lineGap = input.LineGap ?? 0;
+    const defaultHeight = multiline
+        ? 2 * (border + verticalInset) + rows * LinePitch(font) + Math.max(0, rows - 1) * lineGap
+        : TextFieldSize.Input.Height;
+    const content = Core.createElement(
+        Kind.Content,
+        {
+            Align: "stretch",
+            BackgroundColor: input.BackgroundColor ??
+                (disabled ? tokens.DisabledSurface : pending ? tokens.PendingSurface : tokens.Surface),
+            Direction: "column",
+            Grow: 1,
+            Justify: multiline ? "start" : "center",
+            Padding: input.Padding ?? { Bottom: verticalInset,
+                Left: inset,
+                Right: inset,
+                Top: verticalInset }
+        },
+        Core.createElement(Text, {
+            Color: color,
+            Font: font,
+            TextAlign: input.TextAlign,
+            ...(multiline ? { LineGap: lineGap } : {}),
+            [InternalProp.Keep]: live ? "end" : "start",
+            [InternalProp.MaxLines]: multiline ? rows : 1
+        } as Props.TextProps, text)
+    );
+    const host: Record<string, unknown> = {
+        ...input,
+        ...handlers,
+        Align: "stretch",
+        BackgroundColor: disabled ? tokens.DisabledBorder
+            : editing && display !== "unchanged" ? tokens.ActiveBorder : tokens.Border,
+        Direction: "column",
+        Height: input.Height ?? defaultHeight,
+        Justify: "start",
+        Padding: border,
+        Width: input.Width ?? (multiline ? TextFieldSize.TextArea.Width : TextFieldSize.Input.Width),
+        children: content
+    };
+    for (const key of [ "Color", "Gap", "Font", "TextAlign", "LineGap" ])
+    {
+        delete host[key];
+    }
+
+    return useElement(type, host);
+}
+
+/**
+ * Creates a controlled single-line text field, the spatial `<input>`, whose Use opens a modal editor.
+ *
+ * @throws { Error } When the field has children or invalid props.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function Input(props: Props.InputProps): ReactElement
+{
+    return useTextField(Kind.Input, props);
+}
+
+/**
+ * Creates a controlled multiline text field, the spatial `<textarea>`, whose Use opens a modal editor.
+ *
+ * @throws { Error } When the field has children or invalid props.
+ *
+ * @category Constructor
+ * @since 1.0.0
+ */
+export function TextArea(props: Props.TextAreaProps): ReactElement
+{
+    return useTextField(Kind.TextArea, props);
+}
+
+/**
  * Creates a leaf presentation actor descriptor.
  *
  * @category Constructor
@@ -482,7 +971,8 @@ export function Mob(props: Props.MobProps): ReactElement
 }
 
 /**
- * Creates alert content with an internally composed Text heading.
+ * Creates a GFM-style Note, Tip, Important, Warning or Caution alert: an accent pixel frame around a
+ * readable body surface with a tinted icon and an internally composed standard Text heading.
  *
  * @category Constructor
  * @since 1.0.0
@@ -493,7 +983,7 @@ export function Callout(props: Props.CalloutProps): ReactElement
 }
 
 /**
- * Creates a noninteractive separator.
+ * Creates a noninteractive horizontal or vertical separator in the theme's Divider color.
  *
  * @category Constructor
  * @since 1.0.0
@@ -591,11 +1081,51 @@ export function ThemeProvider(props: Props.ThemeProviderProps): ReactElement
         }
 
         const base = mode === undefined ? parent : mode.Value === "light" ? Theme.Light : Theme.Dark;
+        const callout = Object.freeze({ ...base.Callout,
+            ...props.Tokens?.Callout });
+        const field = Object.freeze({ ...base.Field,
+            ...props.Tokens?.Field });
         const resolved = { ...base,
-            ...props.Tokens };
-        for (const key of [ "Foreground", "Background", "Control", "Content" ] as const)
+            ...props.Tokens,
+            Callout: callout,
+            Field: field };
+        for (const key of [
+            "Foreground", "Background", "Control", "Content", "Divider", "BarTint", "BossBarTint"
+        ] as const)
         {
             Tint(resolved[key]);
+        }
+
+        const colors = [ "Surface", "Foreground", "Note", "Tip", "Important", "Warning", "Caution" ] as const;
+        for (const key of colors)
+        {
+            Tint(callout[key]);
+        }
+
+        for (const key of [ "FrameWidth", "AccentWidth", "Padding", "Gap", "HeadingGap" ] as const)
+        {
+            NumberOf(callout[key], `Callout.${key}`);
+        }
+
+        for (const key of [
+            "Surface",
+            "Border",
+            "ActiveBorder",
+            "Foreground",
+            "Placeholder",
+            "PendingSurface",
+            "PendingForeground",
+            "DisabledSurface",
+            "DisabledBorder",
+            "DisabledForeground"
+        ] as const)
+        {
+            Tint(field[key]);
+        }
+
+        for (const key of [ "BorderWidth", "Padding" ] as const)
+        {
+            NumberOf(field[key], `Field.${key}`);
         }
 
         for (const key of [

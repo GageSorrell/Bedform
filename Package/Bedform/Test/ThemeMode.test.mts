@@ -38,7 +38,7 @@ test("theme modes are immutable branded values with Effect protocols", () =>
     assert.ok(!Mode.IsThemeMode({ [Mode.TypeId]: Mode.TypeId,
         Value: "unknown" }));
     assert.ok(Mode.Equivalence(Mode.Light, Mode.FromLiteral("light")));
-    assert.deepEqual([ Mode.Light, Mode.Inherit, Mode.Dark ].toSorted(Mode.Order),
+    assert.deepEqual([ Mode.Light, Mode.Inherit, Mode.Dark ].sort(Mode.Order),
         [ Mode.Dark, Mode.Inherit, Mode.Light ]);
     assert.equal(Mode.Match(Mode.Inherit, { dark: () => 0,
         inherit: () => 1,

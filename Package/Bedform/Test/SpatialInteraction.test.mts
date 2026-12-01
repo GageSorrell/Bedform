@@ -885,6 +885,101 @@ test("both Button appearances honor ancestor access and keep active gestures acr
     run.Tracker.Dispose();
 });
 
+test("tabs route recipe toggles and documentation/close actions under frame policies", () =>
+{
+    const calls: Array<string> = [];
+    let recipesOpen = false;
+    const recipe = N(Kind.TabButton, { Width: 20,
+        Height: 16,
+        Selected: false,
+        appearance: "recipe",
+        OnActivate: () =>
+        {
+            recipesOpen = !recipesOpen;
+            calls.push("recipe");
+        } }, [ T("R") ]);
+    const documentation = N(Kind.TabButton, { Width: 20,
+        Height: 16,
+        Disabled: true,
+        appearance: "subtle",
+        OnActivate: () => calls.push("documentation") }, [ T("?") ]);
+    const close = N(Kind.TabButton, { Width: 20,
+        Height: 16,
+        appearance: "subtle",
+        OnActivate: () => calls.push("close") }, [ T("X") ]);
+    const tabs = N(Kind.Tabs, { Gap: 4 }, [ recipe, documentation, close ]);
+    const frame = N(Kind.FramedPanel, { Position: "absolute",
+        Y: 20,
+        Width: 100,
+        Height: 60,
+        BackgroundColor: "#313131" }, [ tabs ]);
+    const source = new Source([ V([ frame ]) ], [ "p", "q" ]);
+    const run = Setup([ source ]);
+    const p = run.Native.Join("p", source.At(recipe));
+    const select = (): void =>
+    {
+        Mutable(recipe).Props = { ...recipe.Props,
+            Selected: recipesOpen };
+        source.Recompute();
+        run.Step();
+    };
+
+    run.Step();
+    assert.equal(run.Router.Activate(p), true);
+    select();
+    assert.equal(source.Item(recipe).Props.Selected, true, "the caller selects the recipe tab");
+
+    p.Ray = source.At(documentation);
+    run.Step();
+    assert.equal(run.Tracker.Get("p")!.Denial, "disabled");
+    assert.equal(run.Router.Proxy("p"), undefined);
+    assert.equal(run.Router.Activate(p), false, "a disabled action never activates");
+
+    p.Ray = source.At(close);
+    run.Step();
+    assert.equal(run.Router.Activate(p), true);
+    assert.deepEqual(calls, [ "recipe", "close" ]);
+    assert.equal(source.Item(recipe).Props.Selected, true, "an action leaves selection to the caller");
+    assert.equal(source.Item(close).Props.Selected, undefined, "an action tab never becomes selected");
+    assert.equal(source.Item(close).Hidden, false, "activation does not dispose the frame");
+
+    p.Ray = source.At(tabs, "content", -12, -4);
+    run.Step();
+    assert.equal(run.Tracker.Get("p")?.Hit.Control, undefined, "gaps between tabs are not controls");
+
+    Mutable(frame).Props = { ...frame.Props,
+        RequiredItem: "test:key" };
+    source.Recompute();
+    p.Ray = source.At(close);
+    run.Step();
+    assert.equal(run.Tracker.Get("p")!.Denial, "item", "frame item requirements govern tabs");
+    assert.equal(run.Router.Activate(p), false);
+    p.Held = "test:key";
+    Mutable(frame).Props = { ...frame.Props,
+        RequiredItem: "test:key",
+        Access: { LockedTo: "p" } };
+    source.Recompute();
+    run.Step();
+    assert.equal(run.Router.Activate(p), true);
+    const q = run.Native.Join("q", source.At(close));
+    q.Held = "test:key";
+    run.Step();
+    assert.equal(run.Tracker.Get("q")!.Denial, "access", "frame access policies govern tabs");
+    assert.equal(run.Router.Activate(q), false);
+
+    Mutable(frame).Props = { ...frame.Props,
+        Width: 50 };
+    source.Recompute();
+    run.Step();
+    assert.ok(source.Item(close).Hidden);
+    assert.equal(run.Router.Proxy("p"), undefined, "a hidden strip has no interaction proxy");
+    assert.equal(run.Router.Activate(p), false, "a hidden strip has no hit targets");
+    assert.deepEqual(calls, [ "recipe", "close", "close" ]);
+    assert.deepEqual(run.Errors, []);
+    run.Router.Dispose();
+    run.Tracker.Dispose();
+});
+
 test("toggles, sliders and ScrollView tracks respond to activation", () =>
 {
     const spy = Spy();
@@ -1261,8 +1356,13 @@ test("track gestures keep the hover scrollbar, follow the drag and cancel when t
 test("horizontal arrows activate once and thumb dragging preserves an off-center grab", () =>
 {
     const spy = Spy();
-    const scroll = N(Kind.ScrollView, { Arrows: true, Height: 20, Orientation: "horizontal",
-        ScrollX: 20, Width: 48, ...spy.Props }, [ N(Kind.Panel, { Width: 128, Height: 15 }) ]);
+    const scroll = N(Kind.ScrollView, { Arrows: true,
+        Height: 20,
+        Orientation: "horizontal",
+        ScrollX: 20,
+        Width: 48,
+        ...spy.Props }, [ N(Kind.Panel, { Width: 128,
+        Height: 15 }) ]);
     const source = new Source([ V([ scroll ]) ], [ "p" ]);
     const run = Setup([ source ]);
     const at = (x: number) => source.At(scroll, "track", x - 24);

@@ -1,5 +1,5 @@
 /**
- * World placement of the widget demonstration: one row of north-facing panels south of spawn.
+ * World placement of the showcase and the original widget demonstration.
  *
  * @module @sorrell/widget-demo/Script/Scene
  *
@@ -20,12 +20,31 @@ import type { Pose } from "../../../Package/Bedform/Source/Spatial/ComponentType
 export const Floor = -60 as const;
 
 /**
- * World Z of the panel row; panels face north (−Z), toward spawn.
+ * Distance separating the original demonstration from the showcase.
+ *
+ * @category Constant
+ * @since 1.0.31
+ */
+export const OriginalOffset = 100 as const;
+
+/**
+ * World Z of the original panel row, north of the showcase.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const RowZ = 8 as const;
+export const RowZ = -(OriginalOffset + 8);
+
+/**
+ * Includes only viewers near enough to visit the relocated exhibits.
+ *
+ * @category Predicate
+ * @since 1.0.32
+ */
+export function NearOriginal(dimension: string, z: number): boolean
+{
+    return dimension === "minecraft:overworld" && Math.abs(z - RowZ) <= 24;
+}
 
 /**
  * Layout pixels per block shared by the demonstration Views and Gallery: 64 spatial UI pixels span
@@ -96,14 +115,24 @@ export const Midpoint = Floor + 1.5;
  */
 export const Height = Object.freeze({
     Access: 159,
+    Bars: 175,
     Controls: 135,
     Frame: 58,
     Gallery: 136,
+    Inventory: 75,
     Practice: 2 * Metric.Inset + 12 + Metric.StackGap + Metric.Button,
     Scroll: 166,
     Status: 92,
     Text: 138
 } as const);
+
+/**
+ * Panel width leaving space for labels beside native-width HUD tracks.
+ *
+ * @category Constant
+ * @since 1.0.24
+ */
+export const BarsWidth = 240 as const;
 
 /**
  * World Y of the top edge that centers a panel of the given pixel height at the midpoint, or stands
@@ -128,7 +157,7 @@ export function TopFor(height: number): number
 export const Practice = Object.freeze({ Top: EyeLevel + Height.Practice / PixelsPerBlock / 2,
     Width: 96,
     X: -1,
-    Z: 2.5 } as const);
+    Z: -(OriginalOffset + 2.5) } as const);
 
 /**
  * Baked sRGB color of demo background quads.
@@ -137,6 +166,29 @@ export const Practice = Object.freeze({ Top: EyeLevel + Height.Practice / Pixels
  * @since 1.0.4
  */
 export const PanelColor = "#C6C6C6" as const;
+
+/**
+ * Placement shared by every crafting-style tab strip in the demo. Centering keeps the 15-pixel help
+ * and close squares level with the 27-pixel recipe tab, the padding keeps every tab inside the
+ * backing's beveled edges, and the overlap seats the recipe tab on the frame's top edge.
+ *
+ * @category Constant
+ * @since 1.0.32
+ */
+export const Toolbar = Object.freeze({ Align: "center",
+    Overlap: 4,
+    Padding: Object.freeze({ Left: 8,
+        Right: 6,
+        Top: 1 } as const) } as const);
+
+/**
+ * View layer spacing, in blocks, for a frame that carries a Toolbar. It keeps the strip's backing
+ * just behind the frame's top edge so the two read as one flush surface from an angle.
+ *
+ * @category Constant
+ * @since 1.0.32
+ */
+export const ToolbarLayerDepth = 0.006 as const;
 
 /**
  * Layout size of the common backing plate behind each player's private status text.
@@ -170,9 +222,11 @@ const FacingNorth = Object.freeze({
  */
 export const Top = Object.freeze({
     Access: TopFor(Height.Access),
+    Bars: TopFor(Height.Bars),
     Controls: TopFor(Height.Controls),
     Frame: TopFor(Height.Frame),
     Gallery: TopFor(Height.Gallery),
+    Inventory: TopFor(Height.Inventory),
     Scroll: TopFor(Height.Scroll),
     Status: TopFor(Height.Status),
     Text: TopFor(Height.Text)
@@ -205,9 +259,11 @@ export function Panel(centerX: number, width: number, top: number, z: number = R
  */
 export const Center = Object.freeze({
     Access: 0,
+    Bars: 38,
     Controls: 9.5,
     Frame: 28.5,
     Gallery: 19,
+    Inventory: 4.75,
     Scroll: -9.5,
     Status: -19,
     Text: -28.5
@@ -223,17 +279,17 @@ export const Pillar = Object.freeze({
     From: Object.freeze({
         x: -12,
         y: Floor,
-        z: RowZ - 3
+        z: RowZ + 3
     }),
     To: Object.freeze({
         x: -12,
         y: Floor + 2,
-        z: RowZ - 3
+        z: RowZ + 3
     })
 });
 
 /**
- * Ground strip under the panels, marking where to stand.
+ * The existing ground strip at spawn, now used by the showcase.
  *
  * @category Constant
  * @since 1.0.0
@@ -242,11 +298,24 @@ export const Strip = Object.freeze({
     From: Object.freeze({
         x: -32,
         y: Floor - 1,
-        z: RowZ - 5
+        z: 3
     }),
     To: Object.freeze({
-        x: 32,
+        x: 41,
         y: Floor - 1,
-        z: RowZ - 1
+        z: 7
     })
+});
+
+/**
+ * The relocated demonstration's matching standing strip.
+ *
+ * @category Constant
+ * @since 1.0.31
+ */
+export const OriginalStrip = Object.freeze({
+    From: Object.freeze({ ...Strip.From,
+        z: -(Strip.To.z + OriginalOffset) }),
+    To: Object.freeze({ ...Strip.To,
+        z: -(Strip.From.z + OriginalOffset) })
 });

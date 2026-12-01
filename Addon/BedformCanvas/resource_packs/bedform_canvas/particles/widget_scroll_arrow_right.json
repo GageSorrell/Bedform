@@ -22,8 +22,8 @@
           "variable.surface_size_y"
         ],
         "uv": {
-          "texture_height": 8,
-          "texture_width": 8,
+          "texture_height": 5,
+          "texture_width": 5,
           "uv": [
             "variable.surface_u",
             "variable.surface_v"

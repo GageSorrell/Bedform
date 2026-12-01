@@ -15,15 +15,20 @@
 
 import * as C from "../../../../Package/Bedform/Source/Spatial/Components.js";
 import * as Interaction from "../../../../Package/Bedform/Source/Spatial/Interaction.js";
+import * as Inventory from "../../../../Package/Bedform/Source/Spatial/Inventory.js";
 import * as Layout from "../../../../Package/Bedform/Source/Spatial/Layout.js";
 import * as Pointer from "../../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as Renderer from "../../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Text from "../../../../Package/Bedform/Source/Spatial/Text.js";
+import { BlockTypes, Direction, GameMode, HudElement, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
 import type { Dimension, DimensionLocation, Entity } from "@minecraft/server";
-import { Direction, GameMode, InputPermissionCategory, ItemStack, MolangVariableMap, TextPrimitive, system, world } from "@minecraft/server";
-import { DynamicProperty, Marker, TickingArea } from "./Keys.mjs";
+import { DynamicProperty, FixtureItem, Marker, TickingArea } from "./Keys.mjs";
 import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin, WidgetVisualEntity }
     from "../../Public/WidgetVisual.js";
+import { EntityProperty as HolderProperty, InventoryAsset } from
+    "../../../../Package/Bedform/Source/Spatial/Internal/InventoryAssets.js";
+import { Emit } from "../../../../Package/Bedform/Source/Canvas/Surface.js";
+import { FrameSprites } from "../../../../Package/Bedform/Source/Canvas/Frame.js";
 import { Kind } from "../../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import type { SimulatedPlayer } from "@minecraft/server-gametest";
 import { WidgetTarget } from "../../Public/WidgetTarget.js";
@@ -378,7 +383,7 @@ async function QualifyVisualActors(dimension: Dimension, player: SimulatedPlayer
  * @category Testing
  * @since 1.0.2
  */
-function Start(roots: Array<Renderer.Root>, failures: Array<unknown>)
+function Start(roots: Array<Renderer.Root>, failures: Array<unknown>, suppressCrosshair?: () => boolean)
 {
     const runtime = Renderer.Start({ World: world,
         System: system,
@@ -396,6 +401,7 @@ function Start(roots: Array<Renderer.Root>, failures: Array<unknown>)
         System: system,
         Pointer: pointer,
         Items: [ Bow ],
+        ...(suppressCrosshair ? { SuppressCrosshair: suppressCrosshair } : {}),
         OnError: (failure) => failures.push(failure) });
     return { runtime,
         pointer,
@@ -470,6 +476,7 @@ async function QualifyLayout(dimension: Dimension, player: SimulatedPlayer, root
         h(C.View, view, h(C.ThemeProvider, { theme: "dark" },
             h(C.TitledPanel, { Width: width,
                 Height: 60,
+                Variant: "loading",
                 Title: h(C.Text, {}, title) },
             h(C.Tabs, {}, h(C.TabButton, { appearance: "recipe",
                 Width: 10,
@@ -493,6 +500,25 @@ async function QualifyLayout(dimension: Dimension, player: SimulatedPlayer, root
     root.Render(frame(52, "Title"));
     await Until("frame layout", () => find(Kind.TitledPanel) !== undefined || errors.length > 0);
     Check(find(Kind.TitledPanel), `frame did not commit: ${errors.map((failure) => String(failure.Cause)).join(" | ")}`);
+    Check(root.Audience.length === 1 && root.Audience[0] === player.id, "frame escaped its private root");
+    const bounds = { ...find(Kind.TitledPanel)!.Bounds,
+        X: 0,
+        Y: 0 };
+    for (const variant of [ "crafting", "furnace", "loading" ] as const)
+    {
+        const report = Emit({ Content: { Kind: "viewport",
+            Clip: bounds,
+            Children: FrameSprites(variant, bounds) },
+        CreateVariables: () => new MolangVariableMap(),
+        Dimension: dimension.id,
+        Pose: { Orientation: "FaceViewer",
+            Scale: 1 / view.PixelsPerBlock!,
+            Position: view.Transform!.position },
+        Viewers: [ player ] });
+        Check(report.Spawned === 9 && report.Viewers[0] === player.id && !report.Errors.length,
+            `could not emit the ${variant} frame privately: ${report.Errors.join(" | ")}`);
+    }
+
     await Wait(3);
     const shapeText = world.primitiveShapesManager.getShapes().flatMap((shape) =>
         shape instanceof TextPrimitive ? [ shape.text ] : []);
@@ -500,6 +526,20 @@ async function QualifyLayout(dimension: Dimension, player: SimulatedPlayer, root
     const frameId = find(Kind.TitledPanel)?.Id;
     const tabs = root.Layout?.Items.filter((item) => item.Type === Kind.TabButton);
     Check(tabs?.length === 3, "three frame tabs were not laid out");
+    const guest = spawnSimulatedPlayer({ dimension,
+        ...Position }, "WidgetFrameGuest", GameMode.Creative);
+    try
+    {
+        Aim(guest, root, tabs[0].Bounds);
+        await Wait(3);
+        Check(!pointer.Get(guest.id) && !router.Activate(guest),
+            "private titled panel admitted another player");
+    }
+    finally
+    {
+        guest.disconnect();
+    }
+
     for (const [ tab, allowed ] of [ [ tabs[0], true ], [ tabs[1], false ], [ tabs[2], true ] ] as const)
     {
         Aim(player, root, tab.Bounds);
@@ -518,7 +558,8 @@ async function QualifyLayout(dimension: Dimension, player: SimulatedPlayer, root
     await Until("enabled documentation tab", () => pointer.Get(player.id)?.Hit.Control?.Id === documentation.Id &&
         pointer.Get(player.id)?.Eligible === true);
     Check(router.Activate(player) && calls.at(-1) === "documentation", "enabled documentation callback did not run");
-    const invalid = h(C.View, view, h(C.Row, {}, h(C.ThemeProvider, {}, h(C.FramedPanel, {}))));
+    const invalid = h(C.View, view, h(C.FramedPanel, {},
+        h(C.ThemeProvider, {}, h(C.TitledPanel, { Title: h(C.Text, {}, "Nested") }))));
     root.Render(invalid);
     await Until("invalid update cleanup", () => errors.some((failure) => String(failure.Cause).includes("top-level")) &&
         !root.Layout?.Items.length && !shapeCount() && !pointer.Get(player.id));
@@ -546,7 +587,8 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         ...OtherPosition }, "WidgetGuest", GameMode.Creative);
     const roots: Array<Renderer.Root> = [];
     const failures: Array<unknown> = [];
-    const { runtime, pointer, router } = Start(roots, failures);
+    let suppressCrosshair = true;
+    const { runtime, pointer, router } = Start(roots, failures, () => suppressCrosshair);
     const events: Array<Interaction.Event> = [];
     const native: Array<string> = [];
     const samples: Array<readonly [string, number]> = [];
@@ -609,6 +651,9 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         OnActivate: (event) => activate.push(event.ViewerId) }, h(C.Text, {}, "Fixture")));
     try
     {
+        await QualifyLayout(dimension, player, roots, { runtime,
+            pointer,
+            router });
         const privateRoot = Renderer.CreateRoot(runtime, { Player: player });
         roots.push(privateRoot);
         privateRoot.Render(scene("pause"));
@@ -636,6 +681,24 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         const seenProxy = player.getEntitiesFromViewDirection({ maxDistance: 3 }).some((hit) =>
             hit.entity.id === proxies()[0].id);
         Check(seenProxy, "native entity ray did not hit the proxy");
+        await Until("native crosshair hidden for the eligible viewer", () =>
+            player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
+        suppressCrosshair = false;
+        await Until("native crosshair restored when the replacement cursor is disabled", () =>
+            !player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
+        Check(router.IsActionable(player.id), "disabling the replacement cursor changed Use eligibility");
+        suppressCrosshair = true;
+        await Until("native crosshair hidden when the replacement cursor is enabled", () =>
+            player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
+        Check(!other.onScreenDisplay.isForcedHidden(HudElement.Crosshair), "private widget hid the guest's crosshair");
+        const head = player.getHeadLocation();
+        player.lookAtLocation({ ...head,
+            y: head.y + 5 });
+        await Until("native crosshair restored after looking away", () =>
+            !player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
+        Aim(player, privateRoot, button.Bounds);
+        await Until("native crosshair hidden after aiming again", () =>
+            player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
         await QualifyVisualActors(dimension, player, privateRoot, button, pointer, router);
         const aimedUse = player.interact();
         await Wait(5);
@@ -676,6 +739,8 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
 
         await privateRoot.Unmount();
         await Until("private root cleanup", () => proxies().length === 0 && !world.primitiveShapesManager.getShapes().length);
+        await Until("native crosshair restored after unmount", () =>
+            !player.onScreenDisplay.isForcedHidden(HudElement.Crosshair));
         let requireSameDimension = false;
         const shared = Renderer.CreateRoot(runtime, { Shared: true,
             Audience: () => [ player, other ].filter((viewer) => viewer.isValid &&
@@ -751,9 +816,6 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
         await shared.Unmount();
         Check(world.primitiveShapesManager.getShapes().length === 0, "unmount leaked text");
         const attack = await ObserveAttack(dimension, player);
-        await QualifyLayout(dimension, player, roots, { runtime,
-            pointer,
-            router });
         Check(failures.length === 0, `spatial runtime failures: ${failures.map((failure) =>
             String((failure as Renderer.Failure)?.Cause ?? failure)).join(" | ")}`);
         return { Native: native,
@@ -798,6 +860,136 @@ async function Observe(dimension: Dimension, player: SimulatedPlayer): Promise<u
 }
 
 /**
+ * Exercises real holder and equipment operations, with native per-player property overrides.
+ * Simulated players establish server state. Client pixels and visual privacy require real clients.
+ *
+ * @category Testing
+ * @since 1.0.18
+ */
+async function QualifyInventory(dimension: Dimension, player: SimulatedPlayer): Promise<unknown>
+{
+    const other = spawnSimulatedPlayer({ dimension,
+        ...OtherPosition }, "InventoryGuest", GameMode.Creative);
+    const holders = () => dimension.getEntities({ type: InventoryAsset.Holder });
+    const failures: Array<Renderer.Failure> = [];
+    let failSpawn = false;
+    const surface = Inventory.CreateSurface({ BlockType: BlockTypes.get,
+        CreateItem: (id) => id === "test:missing_inventory_item" ? { maxAmount: 1,
+            typeId: id } : new ItemStack(id),
+        CreateVariables: () => new MolangVariableMap(),
+        Dimension: (id) => failSpawn ? {
+            spawnEntity: (_type, point) => world.getDimension(id).spawnEntity("test:unknown_holder", point)
+        } : world.getDimension(id) });
+    const runtime = Renderer.Start({ Native: { TextPrimitive },
+        OnError: (error) => failures.push(error),
+        Surface: surface,
+        System: system,
+        World: world });
+    const root = Renderer.CreateRoot(runtime, { Player: player });
+    const tree = (item: string, quantity: number, turned = false) =>
+        h(C.View, { Dimension: dimension.id,
+            PixelsPerBlock: 64,
+            Transform: { position: { ...Position,
+                y: -58,
+                z: 2.5 },
+            rotation: { x: 0,
+                y: turned ? Math.SQRT1_2 : 0,
+                z: 0,
+                w: turned ? Math.SQRT1_2 : 1 } } },
+        h(C.Slot, null, h(C.ItemStack, { Item: item,
+            Quantity: quantity })));
+    const equipped = (actor: Entity, item: string) => actor.runCommand(
+        `testfor @s[hasitem={item=${item},location=slot.weapon.mainhand,quantity=1}]`).successCount === 1;
+    try
+    {
+        root.Render(tree(Stick, 1));
+        await Until("private inventory holder", () => holders().length === 1);
+        await Wait(2);
+        const initial = holders()[0];
+        Check(initial.getProperty(HolderProperty.Visible) === false && equipped(initial, Stick),
+            "private holder changed the global visibility default or equipped the wrong item");
+        root.Render(tree(Stick, 32));
+        await Until("inventory quantity", () => root.Layout?.Items.some((item) => item.Text?.Value === "32") === true);
+        Check(holders()[0]?.id === initial.id && equipped(initial, Stick),
+            "quantity change replaced or multiplied the equipped item");
+        root.Render(tree("minecraft:stone", 16, true));
+        await Until("inventory replacement", () => holders().length === 1 && holders()[0].id !== initial.id);
+        await Wait(2);
+        Check(!initial.isValid && equipped(holders()[0], "minecraft:stone") &&
+            holders()[0].getProperty(HolderProperty.Block) === true &&
+            Math.abs(Number(holders()[0].getProperty(HolderProperty.Yaw)) + 90) < 0.001,
+        "replacement did not change the item and pose together");
+        const stone = holders()[0];
+        root.Render(tree(FixtureItem, 8));
+        await Until("custom inventory replacement", () => holders().length === 1 && holders()[0].id !== stone.id);
+        Check(equipped(holders()[0], FixtureItem), "could not equip a custom item");
+        await root.Unmount();
+        Check(!holders().length, "private unmount left a holder");
+
+        const shared = Renderer.CreateRoot(runtime, { Shared: true,
+            Audience: () => [ player, other ] });
+        shared.Render(tree(Stick, 1));
+        await Until("shared inventory holder leases", () => holders().length === 2);
+        const nether = world.getDimension("nether");
+        nether.runCommand(`tickingarea add circle 0 100 0 1 ${TickingArea.Nether}`);
+        try
+        {
+            player.teleport({ x: 0.5,
+                y: 100,
+                z: 0.5 }, { dimension: nether });
+            await Until("inventory dimension cleanup", () => holders().length === 1);
+            other.disconnect();
+            await Until("inventory disconnect cleanup", () => holders().length === 0);
+            player.teleport(Position, { dimension });
+            await Until("inventory re-entry", () => holders().length === 1);
+        }
+        finally
+        {
+            nether.runCommand(`tickingarea remove ${TickingArea.Nether}`);
+        }
+
+        await shared.Unmount();
+        Check(failures.length === 0 && !holders().length, "shared inventory failed or leaked");
+        const overstack = Renderer.CreateRoot(runtime, { Player: player });
+        overstack.Render(tree(FixtureItem, 9));
+        await Until("custom native stack maximum", () => overstack.Disposed && !holders().length);
+        Check(Number(failures.length) === 1 && /native maximum 8/.test(String(failures[0].Cause)),
+            "quantity beyond the native maximum was admitted");
+
+        const invalid = Renderer.CreateRoot(runtime, { Player: player });
+        invalid.Render(tree("test:missing_inventory_item", 1));
+        await Until("failed equipment rollback", () => invalid.Disposed && !holders().length);
+        Check(Number(failures.length) === 2 && failures[1].Phase === "surface",
+            "failed holder initialization escaped its surface");
+        const badSpawn = Renderer.CreateRoot(runtime, { Player: player });
+        badSpawn.Render(tree(Stick, 1));
+        await Until("holder before failed replacement", () => holders().length === 1);
+        failSpawn = true;
+        badSpawn.Render(tree("minecraft:stone", 1));
+        await Until("failed native spawn rollback", () => badSpawn.Disposed && !holders().length);
+        Check(Number(failures.length) === 3 && failures[2].Phase === "surface",
+            "failed holder spawn escaped its surface");
+        return { CustomItemAndMaximum: true,
+            Dimensions: true,
+            Disconnect: true,
+            EquipmentFailure: true,
+            GlobalVisibilityDefault: false,
+            PrivateLeases: 1,
+            SharedLeases: 2,
+            SingleEquipmentUnit: true,
+            SpawnFailure: true };
+    }
+    finally
+    {
+        await runtime.Dispose();
+        if (other.isValid)
+        {
+            other.disconnect();
+        }
+    }
+}
+
+/**
  * Runs the first process or validates a stale proxy after reopening the saved world.
  *
  * @category Testing
@@ -820,7 +1012,10 @@ async function Run(): Promise<void>
     {
         const input = await Observe(dimension, player);
         const stationary = await QualifyStationaryTargets(dimension, player);
+        const inventory = await QualifyInventory(dimension, player);
         const stale = dimension.spawnEntity(Interaction.ProxyType, Position);
+        const holder = dimension.spawnEntity(InventoryAsset.Holder, Position);
+        holder.runCommand(`replaceitem entity @s slot.weapon.mainhand 0 ${Stick} 1`);
         const visual = dimension.spawnEntity(WidgetVisualEntity.Toggle, { ...Position,
             z: Position.z + 1 });
         visual.setProperty(EntityProperty.Checked, true);
@@ -829,8 +1024,9 @@ async function Run(): Promise<void>
         visual.setProperty(EntityProperty.Ready, true);
         world.setDynamicProperty(DynamicProperty.SpatialProxy, stale.id);
         await Wait(10);
-        Check(stale.isValid && visual.isValid, "restart sentinel vanished before save");
+        Check(stale.isValid && visual.isValid && holder.isValid, "restart sentinel vanished before save");
         console.warn(`${Marker.Evidence} ${JSON.stringify({ Input: input,
+            Inventory: inventory,
             StationaryTargets: stationary,
             SavedProxy: stale.id,
             SavedVisual: visual.id })}`);
@@ -842,6 +1038,8 @@ async function Run(): Promise<void>
     const visuals = (): Array<Entity> => dimension.getEntities({ type: WidgetVisualEntity.Toggle });
     await Until("saved proxy reload", () => byType().some((entity) => entity.id === saved));
     await Until("saved visual reload", () => visuals().length === 1);
+    Check(dimension.getEntities({ type: InventoryAsset.Holder }).length === 0,
+        "a transient equipped item holder survived restart");
     const visual = visuals()[0];
     Check(visual.getProperty(EntityProperty.Ready) === true && visual.getProperty(EntityProperty.Checked) === true &&
         visual.getProperty(EntityProperty.Width) === 0.75 && visual.getProperty(EntityProperty.Height) === 0.5,

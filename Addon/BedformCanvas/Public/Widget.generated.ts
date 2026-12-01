@@ -294,6 +294,66 @@ export const WidgetImages = Object.freeze({
             "FrameTicks": 1
         }
     },
+    "ButtonPurpleNormal": {
+        "Source": "textures/ui.brarchive/realms_button_borderless_default.png",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                3,
+                3
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_button_purple_normal",
+            "Particle": "bedform_canvas:widget_button_purple_normal",
+            "Width": 3,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "ButtonPurpleHover": {
+        "Source": "textures/ui.brarchive/realms_button_borderless_hover.png",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                3,
+                3
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_button_purple_hover",
+            "Particle": "bedform_canvas:widget_button_purple_hover",
+            "Width": 3,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "ButtonPurplePressed": {
+        "Source": "textures/ui.brarchive/realms_button_borderless_hover_pressed.png",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                3,
+                3
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_button_purple_pressed",
+            "Particle": "bedform_canvas:widget_button_purple_pressed",
+            "Width": 3,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
     "ButtonBorderDark": {
         "Source": "textures/ui.brarchive/button_border_dark.png",
         "Metadata": {
@@ -548,6 +608,71 @@ export const WidgetImages = Object.freeze({
             "Particle": "bedform_canvas:widget_experience_full",
             "Width": 13,
             "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "FrameLoading": {
+        "Source": "textures/ui.brarchive/dialog_background_hollow_3.png",
+        "Metadata": {
+            "nineslice_size": [
+                8,
+                23,
+                8,
+                8
+            ],
+            "base_size": [
+                18,
+                33
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_frame_loading",
+            "Particle": "bedform_canvas:widget_frame_loading",
+            "Width": 18,
+            "Height": 33,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "FrameLoadingFill": {
+        "Source": "textures/ui.brarchive/control.png",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                2,
+                2
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_frame_loading_fill",
+            "Particle": "bedform_canvas:widget_frame_loading_fill",
+            "Width": 2,
+            "Height": 2,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "FrameOpaque": {
+        "Source": "textures/ui.brarchive/dialog_background_opaque.png",
+        "Metadata": {
+            "nineslice_size": 4,
+            "base_size": [
+                16,
+                16
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_frame_opaque",
+            "Particle": "bedform_canvas:widget_frame_opaque",
+            "Width": 16,
+            "Height": 16,
             "FrameCount": 1,
             "FrameTicks": 1
         }
@@ -1245,6 +1370,46 @@ export const WidgetImages = Object.freeze({
             "FrameTicks": 1
         }
     },
+    "ButtonBlueHover": {
+        "Source": "Original light-blue button palette based on the Play button screenshot",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                3,
+                3
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_button_blue_hover",
+            "Particle": "bedform_canvas:widget_button_blue_hover",
+            "Width": 3,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "ButtonBluePressed": {
+        "Source": "Original light-blue button palette based on the Play button screenshot",
+        "Metadata": {
+            "nineslice_size": 1,
+            "base_size": [
+                3,
+                3
+            ]
+        },
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_button_blue_pressed",
+            "Particle": "bedform_canvas:widget_button_blue_pressed",
+            "Width": 3,
+            "Height": 3,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
     "PanelLight": {
         "Source": "Original theme fill; frame geometry belongs to Bedform-9rdk.9",
         "Metadata": null,
@@ -1441,6 +1606,20 @@ export const WidgetImages = Object.freeze({
             "FrameTicks": 1
         }
     },
+    "RecipeBookIcon": {
+        "Source": "Original MIT pixel mask; explicit arbitrary surface tint",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_recipe_book_icon",
+            "Particle": "bedform_canvas:widget_recipe_book_icon",
+            "Width": 17,
+            "Height": 17,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
     "ScrollArrowUp": {
         "Source": "Original MIT pixel mask; explicit arbitrary surface tint",
         "Metadata": null,
@@ -1449,8 +1628,64 @@ export const WidgetImages = Object.freeze({
             "Version": 1,
             "Id": "bedform_canvas:widget_scroll_arrow_up",
             "Particle": "bedform_canvas:widget_scroll_arrow_up",
-            "Width": 8,
-            "Height": 8,
+            "Width": 5,
+            "Height": 5,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SubtleDocumentationIcon": {
+        "Source": "Ink texels of textures/ui.brarchive/how_to_play_button_default_light.png as a white mask",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_subtle_documentation_icon",
+            "Particle": "bedform_canvas:widget_subtle_documentation_icon",
+            "Width": 15,
+            "Height": 15,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SubtleCloseIcon": {
+        "Source": "Ink texels of textures/ui.brarchive/close_button_default_light.png as a white mask",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_subtle_close_icon",
+            "Particle": "bedform_canvas:widget_subtle_close_icon",
+            "Width": 15,
+            "Height": 15,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SubtleTabHover": {
+        "Source": "Light hover background of textures/ui.brarchive/how_to_play_button_hover_light.png",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_subtle_tab_hover",
+            "Particle": "bedform_canvas:widget_subtle_tab_hover",
+            "Width": 1,
+            "Height": 1,
+            "FrameCount": 1,
+            "FrameTicks": 1
+        }
+    },
+    "SubtleTabPressed": {
+        "Source": "Light pressed background of textures/ui.brarchive/how_to_play_button_pressed_light.png",
+        "Metadata": null,
+        "Image": {
+            "Kind": "image",
+            "Version": 1,
+            "Id": "bedform_canvas:widget_subtle_tab_pressed",
+            "Particle": "bedform_canvas:widget_subtle_tab_pressed",
+            "Width": 1,
+            "Height": 1,
             "FrameCount": 1,
             "FrameTicks": 1
         }
@@ -1463,8 +1698,8 @@ export const WidgetImages = Object.freeze({
             "Version": 1,
             "Id": "bedform_canvas:widget_scroll_arrow_right",
             "Particle": "bedform_canvas:widget_scroll_arrow_right",
-            "Width": 8,
-            "Height": 8,
+            "Width": 5,
+            "Height": 5,
             "FrameCount": 1,
             "FrameTicks": 1
         }
@@ -1477,8 +1712,8 @@ export const WidgetImages = Object.freeze({
             "Version": 1,
             "Id": "bedform_canvas:widget_scroll_arrow_down",
             "Particle": "bedform_canvas:widget_scroll_arrow_down",
-            "Width": 8,
-            "Height": 8,
+            "Width": 5,
+            "Height": 5,
             "FrameCount": 1,
             "FrameTicks": 1
         }
@@ -1491,8 +1726,8 @@ export const WidgetImages = Object.freeze({
             "Version": 1,
             "Id": "bedform_canvas:widget_scroll_arrow_left",
             "Particle": "bedform_canvas:widget_scroll_arrow_left",
-            "Width": 8,
-            "Height": 8,
+            "Width": 5,
+            "Height": 5,
             "FrameCount": 1,
             "FrameTicks": 1
         }
@@ -1579,8 +1814,86 @@ export const WidgetStyle = Object.freeze({
     "FrameOwner": "Bedform-9rdk.9",
     "ButtonReference": {
         "Pause": "pause.pause_button_template@common_buttons.light_text_button",
-        "Disconnect": "disconnect.menu_button_template@common_buttons.light_text_button",
+        "Raised": "disconnect.menu_button_template@common_buttons.light_text_button",
         "SameNativeAssets": true
+    },
+    "TabButton": {
+        "Recipe": {
+            "Width": 25,
+            "Height": 27,
+            "Overlap": 4,
+            "Icon": 17,
+            "Reference": "crafting.top_tab@common_tabs.tab_top",
+            "Border": 4
+        },
+        "Subtle": {
+            "Width": 15,
+            "Height": 15,
+            "Reference": {
+                "Documentation": "common.help_button",
+                "Close": "common.light_close_button"
+            },
+            "Documentation": {
+                "Light": {
+                    "Normal": {
+                        "Background": "#FFFFFF00",
+                        "Ink": "#FFFFFF"
+                    },
+                    "Hover": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#FFFFFF"
+                    },
+                    "Pressed": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#464546"
+                    }
+                },
+                "Dark": {
+                    "Normal": {
+                        "Background": "#FFFFFF00",
+                        "Ink": "#464546"
+                    },
+                    "Hover": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#464546"
+                    },
+                    "Pressed": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#FFFFFF"
+                    }
+                }
+            },
+            "Close": {
+                "Light": {
+                    "Normal": {
+                        "Background": "#FFFFFF00",
+                        "Ink": "#FFFFFF"
+                    },
+                    "Hover": {
+                        "Background": "#949494",
+                        "Ink": "#FFFFFF"
+                    },
+                    "Pressed": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#464546"
+                    }
+                },
+                "Dark": {
+                    "Normal": {
+                        "Background": "#FFFFFF00",
+                        "Ink": "#464546"
+                    },
+                    "Hover": {
+                        "Background": "#AEAEAE",
+                        "Ink": "#464546"
+                    },
+                    "Pressed": {
+                        "Background": "#949494",
+                        "Ink": "#FFFFFF"
+                    }
+                }
+            }
+        }
     },
     "ActorAudience": "WorldVisible; private actor presentation requires separate qualification"
 } as const);

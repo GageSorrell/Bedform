@@ -63,6 +63,10 @@
       "types": "./Distribution/Canvas/Surface.d.ts",
       "import": "./Distribution/Canvas/Surface.js"
     },
+    "./Canvas/Frame": {
+      "types": "./Distribution/Canvas/Frame.d.ts",
+      "import": "./Distribution/Canvas/Frame.js"
+    },
     "./Canvas/IntentProtocol": {
       "types": "./Distribution/Canvas/Public/Intent.d.ts",
       "import": "./Distribution/Canvas/Public/Intent.js"
@@ -304,6 +308,10 @@
     "./Spatial/Text": {
       "types": "./Distribution/Spatial/Text.d.ts",
       "import": "./Distribution/Spatial/Text.js"
+    },
+    "./Spatial/Inventory": {
+      "types": "./Distribution/Spatial/Inventory.d.ts",
+      "import": "./Distribution/Spatial/Inventory.js"
     },
     "./Spatial/ThemeMode": {
       "types": "./Distribution/Spatial/ThemeMode.d.ts",

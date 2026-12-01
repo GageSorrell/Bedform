@@ -9,6 +9,7 @@
     "baseUrl": ".",
     "paths": {
       "@minecraft/server": ["../../Package/Bedform/node_modules/@minecraft/server"],
+      "@minecraft/server-ui": ["../../Package/Bedform/node_modules/@minecraft/server-ui"],
       "bedform/Canvas/Surface": ["../../Package/Bedform/Source/Canvas/Surface.ts"]
     }
   },

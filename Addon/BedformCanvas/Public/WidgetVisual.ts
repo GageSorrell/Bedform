@@ -83,6 +83,12 @@ export const SkinProperty = Object.freeze({
  * @since 1.0.10
  */
 export const WidgetSkin = Object.freeze({
+    ButtonBlueHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 19 }),
+    ButtonBluePressed: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 20 }),
+    ButtonDarkPressed: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 25 }),
     ButtonDisabled: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
         Index: 3 }),
     ButtonLightHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
@@ -91,13 +97,21 @@ export const WidgetSkin = Object.freeze({
         Index: 0 }),
     ButtonLightPressed: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
         Index: 2 }),
-    ScrollArrowDown: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+    ButtonPurpleHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 22 }),
+    ButtonPurpleNormal: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 21 }),
+    ButtonPurplePressed: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
+        Index: 23 }),
+    FrameOpaque: Object.freeze({ Border: Object.freeze([ 4, 4 ] as const),
+        Index: 24 }),
+    ScrollArrowDown: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
         Index: 14 }),
-    ScrollArrowLeft: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+    ScrollArrowLeft: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
         Index: 15 }),
-    ScrollArrowRight: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+    ScrollArrowRight: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
         Index: 16 }),
-    ScrollArrowUp: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+    ScrollArrowUp: Object.freeze({ Border: Object.freeze([ 2, 2 ] as const),
         Index: 13 }),
     ScrollGutter: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
         Index: 10 }),
@@ -120,7 +134,11 @@ export const WidgetSkin = Object.freeze({
     SliderTrack: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
         Index: 4 }),
     SliderTrackHover: Object.freeze({ Border: Object.freeze([ 1, 1 ] as const),
-        Index: 5 })
+        Index: 5 }),
+    SubtleTabHover: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+        Index: 26 }),
+    SubtleTabPressed: Object.freeze({ Border: Object.freeze([ 0, 0 ] as const),
+        Index: 27 })
 } as const);
 
 /**

@@ -5,7 +5,55 @@
       "identifier": "bedform_canvas:item_holder",
       "is_spawnable": false,
       "is_summonable": true,
-      "runtime_identifier": "minecraft:armor_stand"
+      "runtime_identifier": "minecraft:armor_stand",
+      "properties": {
+        "bedform_canvas:inventory_block": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:inventory_pitch": {
+          "type": "float",
+          "range": [
+            -180.5,
+            180.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:inventory_roll": {
+          "type": "float",
+          "range": [
+            -180.5,
+            180.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:inventory_scale": {
+          "type": "float",
+          "range": [
+            -0.0001,
+            16.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        },
+        "bedform_canvas:inventory_visible": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "bedform_canvas:inventory_yaw": {
+          "type": "float",
+          "range": [
+            -180.5,
+            180.5
+          ],
+          "default": 0.0001,
+          "client_sync": true
+        }
+      }
     },
     "components": {
       "minecraft:type_family": {
@@ -48,6 +96,7 @@
       "minecraft:loot": {
         "table": "loot_tables/bedform_canvas/empty.json"
       },
+      "minecraft:transient": {},
       "minecraft:inventory": {
         "inventory_size": 1,
         "container_type": "inventory",

@@ -3,7 +3,8 @@
  * points for ordinary Use, explicitly registered items whose native start/release lifecycle drives
  * held gestures, per-player gesture state, revalidation of targeting and access on every native
  * interaction, and cancellation of gestures that lose their item, requirement, access, player,
- * dimension or target. Imports are inert; Start subscribes and spawns nothing until players aim.
+ * dimension or target, and modal text editors opened from Input and TextArea fields. Imports are
+ * inert; Start subscribes and spawns nothing until players aim.
  *
  * @module bedform/Spatial/Interaction
  *
@@ -15,7 +16,11 @@
 
 import * as Layout from "./Layout.js";
 import * as Pointer from "./Pointer.js";
+import * as TextEditor from "./TextEditor.js";
 import type * as Types from "./ComponentTypes.js";
+import type {
+    EntityRaycastHit, HudElement, HudVisibility, Player as NativePlayer, ScreenDisplay
+} from "@minecraft/server";
 import { Kind } from "./Internal/ComponentKind.js";
 
 /**
@@ -120,6 +125,9 @@ export interface Dimension extends Pointer.Dimension {
  */
 export interface Player extends Pointer.Player {
     readonly dimension: Dimension;
+    readonly getEntitiesFromViewDirection?: NativePlayer["getEntitiesFromViewDirection"];
+    readonly getGameMode?: NativePlayer["getGameMode"];
+    readonly onScreenDisplay?: Pick<ScreenDisplay, "isForcedHidden" | "setHudVisibility">;
 }
 
 /**
@@ -229,6 +237,7 @@ export namespace World
         readonly itemCompleteUse: Signal<ItemUseEvent>;
         readonly playerLeave: Signal<LeaveEvent>;
         readonly playerDimensionChange: Signal<DimensionEvent>;
+        readonly playerSpawn?: Signal<DimensionEvent>;
         readonly entityDie?: Signal<DieEvent>;
     }
 }
@@ -289,7 +298,10 @@ export interface NativeTarget {
  * native targeting backend. It leaves the gesture routes and direct activation available.
  * ResolveTarget maps a stationary native target to its current coverage. Return null for a managed
  * target that is no longer usable, or undefined for an ordinary entity. The resolver must be
- * read-only and is called at capture and dispatch.
+ * read-only and is called at capture and dispatch. SuppressCrosshair can keep the native HUD
+ * visible when a consumer has turned off its replacement cursor. TextEditor opens the modal editor of
+ * an activated Input or TextArea, usually `TextEditor.Create(ServerUI)`; without it, text fields only
+ * report OnActivate and the router reports one error.
  *
  * @category Configuration
  * @since 1.0.0
@@ -306,7 +318,9 @@ export interface Configuration {
     readonly Proxies?: false | ProxyBackend;
     readonly ProxyType?: string;
     readonly ResolveTarget?: (entity: Entity) => NativeTarget | null | undefined;
+    readonly SuppressCrosshair?: (player: Player) => boolean;
     readonly Sweep?: ReadonlyArray<string>;
+    readonly TextEditor?: TextEditor.Editor;
     readonly OnError?: (error: Error) => void;
 }
 
@@ -346,11 +360,12 @@ export interface Event extends Types.Activation {
  * - Gesture and Gestures report active gestures per player.
  * - Pressed lists the players showing pressed feedback on a control: briefly after an activation, and
  *   throughout a held gesture until it is released, stopping or cancelled.
+ * - IsActionable reports whether the latest update found a usable control under the crosshair.
  * - Proxy returns a player's current proxy entity.
  * - Activate routes an ordinary Use by a player now, revalidated exactly like a proxy interaction,
  *   and returns whether a control was activated.
- * - Subscribe observes every routed event. Dispose cancels every gesture, removes every proxy and
- *   unsubscribes; later Register, Activate and Subscribe throw.
+ * - Subscribe observes every routed event. Dispose cancels every gesture, removes every proxy,
+ *   releases native crosshair suppression and unsubscribes; later Register, Activate and Subscribe throw.
  *
  * @category Interface
  * @since 1.0.0
@@ -361,8 +376,10 @@ export interface Router {
     readonly Registered: (itemType: string | undefined) => boolean;
     readonly Gesture: (viewerId: string) => Gesture | undefined;
     readonly Gestures: () => ReadonlyMap<string, Gesture>;
+    readonly IsActionable: (viewerId: string) => boolean;
     readonly Pressed: (source: Pointer.Source, itemId: number) => ReadonlyArray<string>;
     readonly Proxy: (viewerId: string) => Entity | undefined;
+    readonly Editing: (viewerId: string) => Editing | undefined;
     readonly Activate: (player: Player) => boolean;
     readonly Subscribe: (listener: (event: Event) => void) => () => void;
     readonly Dispose: () => void;
@@ -390,6 +407,46 @@ interface Active {
     Last: number | Types.LocalPoint | undefined;
     Stopping: number | undefined;
     Release: (() => void) | undefined;
+}
+
+/**
+ * The text field whose modal editor a player has open: its source and committed layout item.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface Editing {
+    readonly ViewerId: string;
+    readonly Source: Pointer.Source;
+    readonly TargetId: number;
+    readonly Type: string;
+}
+
+/**
+ * Internal state of one open text editor; Props follows the field's latest committed props.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface Edit {
+    readonly ViewerId: string;
+    readonly Source: Pointer.Source;
+    readonly TargetId: number;
+    readonly Type: string;
+    readonly Activation: Types.Activation;
+    Props: Readonly<Record<string, unknown>>;
+    Session: TextEditor.Session | undefined;
+}
+
+/**
+ * Checks whether a component kind is a text field that opens a modal editor.
+ *
+ * @category Predicate
+ * @since 1.0.0
+ */
+function IsTextField(type: string): boolean
+{
+    return type === Kind.Input || type === Kind.TextArea;
 }
 
 /**
@@ -471,7 +528,11 @@ export function SliderValue(item: Layout.Item, point: Types.LocalPoint): number 
  * @category Getter
  * @since 1.0.0
  */
-export function ScrollOffset(item: Layout.Item, point: Types.LocalPoint, grab?: number): Types.LocalPoint | undefined
+export function ScrollOffset(
+    item: Layout.Item,
+    point: Types.LocalPoint,
+    grab?: number
+): Types.LocalPoint | undefined
 {
     const bar = item.Scrollbar;
     const range = item.ScrollRange;
@@ -505,7 +566,8 @@ export function ScrollOffset(item: Layout.Item, point: Types.LocalPoint, grab?: 
         next = range[axis] * Unit((relative - Math.min(length, grab ?? length / 2)) / travel);
     }
 
-    return PointOf({ ...scroll, [axis]: Math.min(range[axis], Math.max(0, next)) });
+    return PointOf({ ...scroll,
+        [axis]: Math.min(range[axis], Math.max(0, next)) });
 }
 
 /**
@@ -630,6 +692,13 @@ function Permitted(policies: ReadonlyArray<Types.AccessPolicy>, viewerId: string
  * ScrollView track's OnScroll), with brief pressed feedback and an observed-Use pointer press. It never
  * reports a release.
  *
+ * Text fields: activating an Input or TextArea, by Use or by a registered item's release over it,
+ * opens the configured TextEditor for that player instead, unless the player already has one open.
+ * The field receives OnFocus, then OnInput for each draft, OnChange with a confirmed value, and
+ * OnBlur with the outcome. Every update closes an editor whose player left ("disconnect") or whose
+ * field was removed, hidden, disabled, pointer-disabled or lost the player's audience ("removed");
+ * Dispose closes the rest ("disposed").
+ *
  * Registered items: the native item-use start of a registered item on an eligible control (no reach
  * limit, no proxy) begins that player's gesture with OnUseStart. Sliders and ScrollView tracks set
  * their value at the start and follow the ray across the control's plane on every update; a track
@@ -710,11 +779,24 @@ export function Start(configuration: Configuration): Router
         throw new TypeError("Interaction ProxyType must be a nonempty string.");
     }
 
+    if (configuration.TextEditor !== undefined && typeof configuration.TextEditor !== "function")
+    {
+        throw new TypeError("Interaction TextEditor must be a function.");
+    }
+
     const options = Object.freeze({ ...configuration });
     const tracker = options.Pointer;
     const registry = new Map<string, number>();
     const gestures = new Map<string, Active>();
+    const edits = new Map<string, Edit>();
     const proxies = new Map<string, Placement>();
+    const actionableViewers = new Set<string>();
+    const hiddenCrosshairs = new Map<string, Player>();
+    const dead = new Set<string>();
+    // Use the native enum values without loading the Bedrock-only module in Node consumers.
+    const crosshair: HudElement.Crosshair = 4;
+    const hide: HudVisibility.Hide = 0;
+    const reset: HudVisibility.Reset = 1;
     const pending = new Map<string, Set<Pointer.State>>();
     const presses = new Map<string, Press>();
     const listeners = new Set<(event: Event) => void>();
@@ -913,6 +995,120 @@ export function Start(configuration: Configuration): Router
         }
     };
 
+    /* Ends an open editor once, reporting its outcome to the field's latest OnBlur. */
+    const finish = (entry: Edit, outcome: Types.EditOutcome): void =>
+    {
+        if (edits.get(entry.ViewerId) !== entry)
+        {
+            return;
+        }
+
+        edits.delete(entry.ViewerId);
+        call(entry.Props, "OnBlur", outcome, entry.Activation);
+    };
+
+    /* Ends an open editor from the server side and dismisses its form. */
+    const abort = (entry: Edit, outcome: Types.EditOutcome): void =>
+    {
+        finish(entry, outcome);
+        try
+        {
+            entry.Session?.Close();
+        }
+        catch (error)
+        {
+            report(new Error(`Interaction could not close the editor of ${entry.ViewerId}.`,
+                { cause: error }));
+        }
+    };
+
+    /* Opens the modal editor of an activated text field, at most one per player. */
+    const edit = (state: Pointer.State, control: Layout.Item, activation: Types.Activation): void =>
+    {
+        const viewerId = state.ViewerId;
+        const editor = options.TextEditor;
+        if (!editor)
+        {
+            raise("editor", new Error("Text fields need an Interaction TextEditor to open an editor."));
+            return;
+        }
+
+        const player = players().get(viewerId);
+        if (!player || edits.has(viewerId))
+        {
+            return;
+        }
+
+        const props = control.Props;
+        const entry: Edit = {
+            Activation: activation,
+            Props: props,
+            Session: undefined,
+            Source: state.Hit.Source,
+            TargetId: control.Id,
+            Type: control.Type,
+            ViewerId: viewerId
+        };
+        edits.set(viewerId, entry);
+        call(props, "OnFocus", activation);
+        if (edits.get(viewerId) !== entry)
+        {
+            return;
+        }
+
+        const placeholder = typeof props.Placeholder === "string" && props.Placeholder
+            ? props.Placeholder : undefined;
+        try
+        {
+            entry.Session = editor(Object.freeze({
+                Label: (props.EditorLabel as string | undefined) || placeholder ||
+                    TextEditor.DefaultText.Label,
+                Multiline: control.Type === Kind.TextArea,
+                OnInput: (value: string): void =>
+                {
+                    if (edits.get(viewerId) === entry)
+                    {
+                        call(entry.Props, "OnInput", value, activation);
+                    }
+                },
+                Player: player,
+                Title: (props.EditorTitle as string | undefined) || TextEditor.DefaultText.Title,
+                Value: props.Value as string,
+                ...(placeholder === undefined ? {} : { Placeholder: placeholder }),
+                ...(typeof props.MaxLength === "number" ? { MaxLength: props.MaxLength } : {})
+            }));
+        }
+        catch (error)
+        {
+            report(new Error(`Interaction could not open the editor of ${viewerId}.`, { cause: error }));
+            finish(entry, "error");
+            return;
+        }
+
+        entry.Session.Result.then((result: TextEditor.Result): void =>
+        {
+            if (edits.get(viewerId) !== entry)
+            {
+                return;
+            }
+
+            if (result.Outcome === "confirm")
+            {
+                call(entry.Props, "OnChange", result.Value, activation);
+            }
+            else if (result.Outcome === "error")
+            {
+                report(new Error(`The editor of ${viewerId} failed.`, { cause: result.Error }));
+            }
+
+            finish(entry, result.Outcome);
+        }, (error: unknown): void =>
+        {
+            report(new Error(`The editor of ${viewerId} failed.`, { cause: error }));
+            finish(entry, "error");
+        });
+    };
+
     /* Activates the eligible control of a fresh probe. */
     const activate = (state: Pointer.State, point: Types.LocalPoint = state.Hit.Point): void =>
     {
@@ -923,7 +1119,14 @@ export function Start(configuration: Configuration): Router
         press(state.Hit, state.ViewerId);
         emit(event);
         call(control.Props, "OnActivate", activation);
-        change(control, state.Hit.Part, point, activation);
+        if (IsTextField(control.Type))
+        {
+            edit(state, control, activation);
+        }
+        else
+        {
+            change(control, state.Hit.Part, point, activation);
+        }
     };
 
     const removeProxy = (viewerId: string): void =>
@@ -1079,7 +1282,8 @@ export function Start(configuration: Configuration): Router
         }
 
         gesture.Point = PointOf(intersection.Point);
-        if (!Drags(gesture.Type, gesture.Part) || (gesture.Part === "track" && gesture.ScrollGrab === undefined))
+        const ungrabbed = gesture.Part === "track" && gesture.ScrollGrab === undefined;
+        if (!Drags(gesture.Type, gesture.Part) || ungrabbed)
         {
             return;
         }
@@ -1247,6 +1451,29 @@ export function Start(configuration: Configuration): Router
             }
         }
 
+        for (const entry of [ ...edits.values() ])
+        {
+            if (!online.has(entry.ViewerId))
+            {
+                abort(entry, "disconnect");
+                continue;
+            }
+
+            const layout = entry.Source.Layout;
+            const item = layout && tracker.Sources().includes(entry.Source)
+                ? layout.Items.find((candidate: Layout.Item) => candidate.Id === entry.TargetId)
+                : undefined;
+            if (!item || item.Hidden || item.Type !== entry.Type || item.Props.Disabled === true ||
+                item.Pointer.Enabled === false || !Array.isArray(entry.Source.Audience) ||
+                !entry.Source.Audience.includes(entry.ViewerId))
+            {
+                abort(entry, "removed");
+                continue;
+            }
+
+            entry.Props = item.Props;
+        }
+
         for (const [ key, entry ] of presses)
         {
             if (entry.Until <= tick || !online.has(entry.ViewerId))
@@ -1256,6 +1483,40 @@ export function Start(configuration: Configuration): Router
         }
 
         place(online, states);
+        actionableViewers.clear();
+        for (const [ id, player ] of online)
+        {
+            try
+            {
+                const state = states.get(id);
+                const display = player.onScreenDisplay;
+                const canUse = actionable(player, state);
+                if (canUse)
+                {
+                    actionableViewers.add(id);
+                }
+
+                if (display && canUse && options.SuppressCrosshair?.(player) !== false)
+                {
+                    if (!display.isForcedHidden(crosshair))
+                    {
+                        display.setHudVisibility(hide, [ crosshair ]);
+                        hiddenCrosshairs.set(id, player);
+                    }
+                }
+                else
+                {
+                    restoreCrosshair(id);
+                }
+            }
+            catch (error)
+            {
+                restoreCrosshair(id);
+                raise(`crosshair:${id}`, new Error(`Interaction could not update the crosshair of ${id}.`,
+                    { cause: error }));
+            }
+        }
+
         for (const key of [ ...reported ])
         {
             if (!active.has(key))
@@ -1282,21 +1543,81 @@ export function Start(configuration: Configuration): Router
     const covers = (player: Player, entity: Entity, hit: Pointer.Hit,
         anchor: NativeTarget | null | undefined): boolean =>
     {
-        if (!entity.isValid)
+        const control = hit.Control;
+        if (!control || !entity.isValid)
         {
             return false;
         }
 
         if (entity.typeId !== proxyType)
         {
-            return anchor?.Source === hit.Source && anchor.Items.has(hit.Control!.Id);
+            return anchor?.Source === hit.Source && anchor.Items.has(control.Id);
         }
 
         const proxy = proxies.get(player.id);
         return proxy !== undefined && proxy.Entity.id === entity.id &&
             proxy.Dimension === player.dimension.id && proxy.Hit.Source === hit.Source &&
-            proxy.Hit.View.Id === hit.View.Id && proxy.Hit.Control?.Id === hit.Control!.Id &&
-            proxy.Hit.Control.Type === hit.Control!.Type && proxy.Hit.Part === hit.Part;
+            proxy.Hit.View.Id === hit.View.Id && proxy.Hit.Control?.Id === control.Id &&
+            proxy.Hit.Control.Type === control.Type && proxy.Hit.Part === hit.Part;
+    };
+
+    const actionable = (player: Player, state: Pointer.State | undefined): boolean =>
+    {
+        const control = state?.Hit.Control;
+        if (!state?.Eligible || !control || dead.has(player.id) ||
+            player.getGameMode?.() === "Spectator")
+        {
+            return false;
+        }
+
+        const hit = state.Hit;
+        const gesture = gestures.get(player.id);
+        if (gesture)
+        {
+            return gesture.Stopping === undefined && gesture.Source === hit.Source &&
+                gesture.TargetId === control.Id && gesture.Part === hit.Part;
+        }
+
+        if (registered(state.Input.HeldItem))
+        {
+            return true;
+        }
+
+        const distance = reach(player);
+        if (hit.Distance > distance)
+        {
+            return false;
+        }
+
+        const hits = player.getEntitiesFromViewDirection?.({ maxDistance: distance });
+        const nativeHit = hits?.sort((left: EntityRaycastHit, right: EntityRaycastHit) =>
+            left.distance - right.distance)[0]?.entity;
+        return nativeHit !== undefined && covers(player, nativeHit, hit,
+            nativeHit.typeId === proxyType ? undefined : options.ResolveTarget?.(nativeHit));
+    };
+
+    const restoreCrosshair = (id: string): void =>
+    {
+        const player = hiddenCrosshairs.get(id);
+        if (!player)
+        {
+            return;
+        }
+
+        try
+        {
+            if (player.isValid)
+            {
+                player.onScreenDisplay?.setHudVisibility(reset, [ crosshair ]);
+            }
+
+            hiddenCrosshairs.delete(id);
+        }
+        catch (error)
+        {
+            raise(`crosshair:${id}`, new Error(`Interaction could not restore the crosshair of ${id}.`,
+                { cause: error }));
+        }
     };
 
     const startUse = (event: ItemUseEvent): void =>
@@ -1506,7 +1827,19 @@ export function Start(configuration: Configuration): Router
             cancel(gesture, "disposed");
         }
 
+        for (const entry of [ ...edits.values() ])
+        {
+            abort(entry, "disposed");
+        }
+
         closed = true;
+        for (const id of hiddenCrosshairs.keys())
+        {
+            restoreCrosshair(id);
+        }
+
+        actionableViewers.clear();
+        dead.clear();
         for (const id of [ ...proxies.keys() ])
         {
             removeProxy(id);
@@ -1622,20 +1955,39 @@ export function Start(configuration: Configuration): Router
         listen(world.afterEvents.itemCompleteUse, stopUse);
         listen(world.afterEvents.playerLeave, (event: LeaveEvent) =>
         {
+            actionableViewers.delete(event.playerId);
+            hiddenCrosshairs.delete(event.playerId);
+            dead.delete(event.playerId);
             pending.delete(event.playerId);
             cancelPlayer(event.playerId, "disconnect");
+            const editing = edits.get(event.playerId);
+            if (editing)
+            {
+                abort(editing, "disconnect");
+            }
+
             removeProxy(event.playerId);
         });
         listen(world.afterEvents.playerDimensionChange, (event: DimensionEvent) =>
         {
+            actionableViewers.delete(event.player.id);
+            restoreCrosshair(event.player.id);
             pending.delete(event.player.id);
             cancelPlayer(event.player.id, "dimension");
             removeProxy(event.player.id);
         });
+        listen(world.afterEvents.playerSpawn, (event: DimensionEvent) => dead.delete(event.player.id));
         listen(world.afterEvents.entityDie, (event: DieEvent) =>
         {
             if (event.deadEntity?.typeId === "minecraft:player")
             {
+                if (world.afterEvents.playerSpawn)
+                {
+                    dead.add(event.deadEntity.id);
+                }
+
+                actionableViewers.delete(event.deadEntity.id);
+                restoreCrosshair(event.deadEntity.id);
                 pending.delete(event.deadEntity.id);
                 cancelPlayer(event.deadEntity.id, "death");
                 removeProxy(event.deadEntity.id);
@@ -1684,6 +2036,18 @@ export function Start(configuration: Configuration): Router
         {
             return closed;
         },
+        Editing: (viewerId: string): Editing | undefined =>
+        {
+            const entry = edits.get(viewerId);
+            return entry
+                ? Object.freeze({
+                    Source: entry.Source,
+                    TargetId: entry.TargetId,
+                    Type: entry.Type,
+                    ViewerId: entry.ViewerId
+                })
+                : undefined;
+        },
         Gesture: (viewerId: string): Gesture | undefined =>
         {
             const gesture = gestures.get(viewerId);
@@ -1718,6 +2082,7 @@ export function Start(configuration: Configuration): Router
 
             return Object.freeze(result);
         },
+        IsActionable: (viewerId: string): boolean => actionableViewers.has(viewerId),
         Pressed: (source: Pointer.Source, itemId: number): ReadonlyArray<string> =>
         {
             const viewers = new Set<string>();

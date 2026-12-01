@@ -25,7 +25,16 @@
         "ScrollArrowLeft": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowLeft",
         "ScrollArrowRight": "textures/bedform_canvas/widget/widget_visual_skin_ScrollArrowRight",
         "ScrollThumbHorizontal": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHorizontal",
-        "ScrollThumbHorizontalHover": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHorizontalHover"
+        "ScrollThumbHorizontalHover": "textures/bedform_canvas/widget/widget_visual_skin_ScrollThumbHorizontalHover",
+        "ButtonBlueHover": "textures/bedform_canvas/widget/widget_visual_skin_ButtonBlueHover",
+        "ButtonBluePressed": "textures/bedform_canvas/widget/widget_visual_skin_ButtonBluePressed",
+        "ButtonPurpleNormal": "textures/bedform_canvas/widget/widget_visual_skin_ButtonPurpleNormal",
+        "ButtonPurpleHover": "textures/bedform_canvas/widget/widget_visual_skin_ButtonPurpleHover",
+        "ButtonPurplePressed": "textures/bedform_canvas/widget/widget_visual_skin_ButtonPurplePressed",
+        "FrameOpaque": "textures/bedform_canvas/widget/widget_visual_skin_FrameOpaque",
+        "ButtonDarkPressed": "textures/bedform_canvas/widget/widget_visual_skin_ButtonDarkPressed",
+        "SubtleTabHover": "textures/bedform_canvas/widget/widget_visual_skin_SubtleTabHover",
+        "SubtleTabPressed": "textures/bedform_canvas/widget/widget_visual_skin_SubtleTabPressed"
       },
       "geometry": {
         "default": "geometry.bedform_canvas.widget_visual_skin"

@@ -23,7 +23,16 @@
             "Texture.ScrollArrowLeft",
             "Texture.ScrollArrowRight",
             "Texture.ScrollThumbHorizontal",
-            "Texture.ScrollThumbHorizontalHover"
+            "Texture.ScrollThumbHorizontalHover",
+            "Texture.ButtonBlueHover",
+            "Texture.ButtonBluePressed",
+            "Texture.ButtonPurpleNormal",
+            "Texture.ButtonPurpleHover",
+            "Texture.ButtonPurplePressed",
+            "Texture.FrameOpaque",
+            "Texture.ButtonDarkPressed",
+            "Texture.SubtleTabHover",
+            "Texture.SubtleTabPressed"
           ]
         }
       },

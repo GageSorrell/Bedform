@@ -234,13 +234,19 @@ test("viewport offsets clamp and rendering/hit-testing use identical rectangular
 });
 test("scrollbar geometry follows orientation, arrows, offset, resizing and visibility", () =>
 {
-    const first = N(Kind.Panel, { Width: 80, Height: 50 });
-    const second = N(Kind.Panel, { Width: 80, Height: 50 });
-    const scroll = N(Kind.ScrollView, { Width: 40, Height: 24 }, [ first, second ]);
+    const first = N(Kind.Panel, { Width: 80,
+        Height: 50 });
+    const second = N(Kind.Panel, { Width: 80,
+        Height: 50 });
+    const scroll = N(Kind.ScrollView, { Width: 40,
+        Height: 24 }, [ first, second ]);
     const root = V([ scroll ]);
     const commit = (props: Record<string, unknown>, children = [ first, second ]) =>
-        Layout.Compute([ { ...root, Children: [ { ...scroll, Props: { ...scroll.Props, ...props },
-            Children: children } ] } ]);
+        Layout.Compute([ { ...root,
+            Children: [ { ...scroll,
+                Props: { ...scroll.Props,
+                    ...props },
+                Children: children } ] } ]);
     const defaults = commit({});
     const vertical = Item(defaults, scroll).Scrollbar!;
     assert.equal(vertical.Start, undefined);
@@ -248,36 +254,67 @@ test("scrollbar geometry follows orientation, arrows, offset, resizing and visib
     assert.equal(vertical.Rail.Height, 24);
     assert.ok(vertical.Depth > Item(defaults, first).Depth, "the scrollbar is in front of overlapping rows");
 
-    const horizontal = { Arrows: true, Orientation: "horizontal", ScrollX: 999 };
+    const horizontal = { Arrows: true,
+        Orientation: "horizontal",
+        ScrollX: 999 };
     const result = commit(horizontal);
     const item = Item(result, scroll);
     const bar = item.Scrollbar!;
     assert.equal(item.Scroll?.X, 120);
-    assert.deepEqual(Item(result, second).Bounds.X, -40, "horizontal flow follows the orientation by default");
-    assert.deepEqual(bar.Start, { X: 0, Y: 20, Width: 4, Height: 4 });
-    assert.deepEqual(bar.End, { X: 36, Y: 20, Width: 4, Height: 4 });
-    assert.deepEqual(bar.Rail, { X: 4, Y: 20, Width: 32, Height: 4 });
-    assert.deepEqual(bar.Thumb, { X: 28, Y: 20, Width: 8, Height: 4 });
-    const hidden = Item(commit({ ...horizontal, scrollbarVisibility: "hidden" }), scroll);
+    assert.deepEqual(Item(result, second).Bounds.X, -40,
+        "horizontal flow follows the orientation by default");
+    assert.deepEqual(bar.Start, { X: 0,
+        Y: 20,
+        Width: 4,
+        Height: 4 });
+    assert.deepEqual(bar.End, { X: 36,
+        Y: 20,
+        Width: 4,
+        Height: 4 });
+    assert.deepEqual(bar.Rail, { X: 4,
+        Y: 21,
+        Width: 32,
+        Height: 2 }, "the rail is two pixels narrower than the thumb and centered beneath it");
+    assert.deepEqual(bar.Thumb, { X: 28,
+        Y: 20,
+        Width: 8,
+        Height: 4 });
+    const hidden = Item(commit({ ...horizontal,
+        scrollbarVisibility: "hidden" }), scroll);
     assert.equal(hidden.Scrollbar, undefined);
     assert.deepEqual(hidden.Scroll, item.Scroll);
-    const hover = Item(commit({ ...horizontal, scrollbarVisibility: "hover" }), scroll);
+    const hover = Item(commit({ ...horizontal,
+        scrollbarVisibility: "hover" }), scroll);
     assert.deepEqual(hover.Track, item.Track);
     const resized = Item(commit(horizontal, [ first ]), scroll);
     assert.equal(resized.Scroll?.X, 40);
     assert.equal(resized.Scrollbar?.Thumb.Width, 16);
-    const fits = Item(commit({ ...horizontal, Width: 80 }, [ first ]), scroll);
+    const fits = Item(commit({ ...horizontal,
+        Width: 80 }, [ first ]), scroll);
     assert.equal(fits.Track, undefined);
     assert.equal(fits.Scroll?.X, 0);
-    const short = Item(commit({ ...horizontal, Width: 8 }), scroll).Scrollbar!;
+    const short = Item(commit({ ...horizontal,
+        Width: 8 }), scroll).Scrollbar!;
     assert.equal(short.Start, undefined);
-    assert.deepEqual(short.Thumb, short.Rail);
-    assert.equal(Item(commit({ ...horizontal, Width: 0 }), scroll).Track, undefined);
+    assert.deepEqual({ X: short.Thumb.X,
+        Width: short.Thumb.Width }, { X: short.Rail.X,
+        Width: short.Rail.Width });
+    assert.equal(Item(commit({ ...horizontal,
+        Width: 0 }), scroll).Track, undefined);
 
     const upDown = Item(commit({ Arrows: true }), scroll).Scrollbar!;
-    assert.deepEqual(upDown.Start, { X: 36, Y: 0, Width: 4, Height: 4 });
-    assert.deepEqual(upDown.End, { X: 36, Y: 20, Width: 4, Height: 4 });
+    assert.deepEqual(upDown.Start, { X: 36,
+        Y: 0,
+        Width: 4,
+        Height: 4 });
+    assert.deepEqual(upDown.End, { X: 36,
+        Y: 20,
+        Width: 4,
+        Height: 4 });
     assert.equal(upDown.Thumb.Width, upDown.Start?.Width);
+    assert.deepEqual({ X: upDown.Rail.X,
+        Width: upDown.Rail.Width }, { X: 37,
+        Width: 2 });
 });
 
 test("ScrollView rejects native actors through resolved children and transparent scopes", () =>
@@ -287,8 +324,10 @@ test("ScrollView rejects native actors through resolved children and transparent
     {
         assert.doesNotThrow(() => Layout.Compute([ V([ actor ]) ]));
         const wrapped = N(Kind.InputScope, {}, [ N(Kind.Panel, {}, [ actor ]) ]);
-        const scroll = N(Kind.ScrollView, { Width: 20, Height: 10 }, [ wrapped ]);
-        assert.throws(() => Layout.Compute([ V([ scroll ]) ]), /ScrollView cannot clip native ItemStack or Mob/);
+        const scroll = N(Kind.ScrollView, { Width: 20,
+            Height: 10 }, [ wrapped ]);
+        assert.throws(() => Layout.Compute([ V([ scroll ]) ]),
+            /ScrollView cannot clip native ItemStack or Mob/);
     }
 });
 
@@ -509,6 +548,59 @@ test("tabs anchor above the upper-right frame edge and narrow panels hide their 
     assert.equal(Item(hidden, tabs).Hidden, true);
     assert.ok(!Layout.HitTest(hidden, root.Id, { X: 0,
         Y: 8 }).some((item) => item.Id === a.Id));
+});
+test("tab strips bottom-align, clamp overlap, paint over their frame and extend the View", () =>
+{
+    const tall = N(Kind.TabButton, { Width: 24,
+        Height: 16 });
+    const short = N(Kind.TabButton, { Width: 24,
+        Height: 10 });
+    const strip = (overlap: number): Node => N(Kind.Tabs, { Gap: 2,
+        Align: "end",
+        Overlap: overlap }, [ tall, short ]);
+    const frame = (tabs: Node): Node => N(Kind.FramedPanel, { Width: 100,
+        Height: 60,
+        Padding: 4,
+        BackgroundColor: "#313131" }, [ tabs ]);
+    const tabs = strip(3);
+    const panel = frame(tabs);
+    const root = V([ panel ]);
+    const result = Layout.Compute([ root ]);
+    assert.deepEqual(Item(result, tabs).Bounds, { X: 50,
+        Y: -13,
+        Width: 50,
+        Height: 16 });
+    assert.equal(Item(result, short).Bounds.Y, -7, "shorter buttons stand on the frame edge");
+    assert.deepEqual(result.Views[0]!.Bounds, { X: 0,
+        Y: 0,
+        Width: 100,
+        Height: 60 }, "attachments do not enlarge normal flow");
+    assert.deepEqual(result.Views[0]!.Extent, { X: 0,
+        Y: -13,
+        Width: 100,
+        Height: 73 }, "the drawn strip extends the View's visible extent");
+    assert.ok(Item(result, tall).Depth > Item(result, panel).Depth, "tabs paint in front of the frame");
+    assert.equal(Layout.HitTest(result, root.Id, { X: 51,
+        Y: 1 })[0]!.Id, tall.Id, "the overlapped frame edge targets the tab");
+    assert.equal(Layout.HitTest(result, root.Id, { X: 51,
+        Y: 4 })[0]!.Id, panel.Id, "below the overlap the frame is hit");
+
+    const deep = strip(100);
+    const clamped = Layout.Compute([ V([ frame(deep) ]) ]);
+    assert.equal(Item(clamped, deep).Bounds.Y, 0, "overlap never detaches the strip from the edge");
+
+    const scoped = N(Kind.InputScope, { RequiredItem: "test:key" }, [ strip(0) ]);
+    const policy = Layout.Compute([ V([ N(Kind.TitledPanel, { Width: 100,
+        Height: 60 }, [ scoped ]) ]) ]);
+    assert.deepEqual(Item(policy, tall).RequiredItems, [ "test:key" ], "frame scopes govern their tabs");
+
+    const doubled = N(Kind.FramedPanel, { Width: 100 }, [ strip(0), strip(0) ]);
+    assert.throws(() => Layout.Compute([ V([ doubled ]) ]), /at most one Tabs/u);
+    for (const key of [ "Position", "X", "Y", "Grow" ])
+    {
+        const misplaced = N(Kind.Tabs, { [key]: key === "Position" ? "absolute" : 1 }, [ tall ]);
+        assert.throws(() => Layout.Compute([ V([ frame(misplaced) ]) ]), /Tabs placement/u);
+    }
 });
 
 /**
@@ -815,7 +907,10 @@ test("frames allow transparent wrappers and reject hidden visual ancestry", asyn
         )
     );
     await valid.Runtime.Dispose();
-    for (const parent of [ C.Panel, C.Row, C.Column, C.FramedPanel ])
+    const TitledParent = (props: C.ContainerProps): React.ReactElement =>
+        React.createElement(C.TitledPanel, { ...props,
+            Title: React.createElement(C.Text, null, "Parent") });
+    for (const parent of [ C.Panel, C.Row, C.Column, C.Button, C.ScrollView, C.FramedPanel, TitledParent ])
     {
         const fixture = await Fixture(
             React.createElement(
@@ -845,6 +940,71 @@ test("frames allow transparent wrappers and reject hidden visual ancestry", asyn
         }
     }
 });
+test("frame variants reactively update the slice minima and content padding in sibling flow", async () =>
+{
+    const tree = (Variant: C.FrameVariant): React.ReactNode =>
+        React.createElement(C.View, { Dimension: "test:world",
+            Gap: 2 },
+        React.createElement(C.FramedPanel, { Variant,
+            Width: 0,
+            Height: 0,
+            MinWidth: 0,
+            MinHeight: 0 }, React.createElement(C.Panel, { Width: 1,
+            Height: 1 })),
+        React.createElement(C.FramedPanel, { Width: 100,
+            Height: 60 }));
+    const fixture = await Fixture(tree("crafting"));
+    try
+    {
+        const before = fixture.Root.Layout!;
+        const frames = (layout: Layout.Result): ReadonlyArray<Layout.Item> =>
+            layout.Items.filter((item) => item.Type === Kind.FramedPanel);
+        const [ first, sibling ] = frames(before);
+        assert.equal(first!.Bounds.Width, 8);
+        assert.equal(first!.Bounds.Height, 8);
+        assert.equal(first!.Content.X, 8);
+        assert.equal(first!.Content.Y, 8);
+        assert.equal(sibling!.Bounds.Y, 10);
+
+        fixture.Root.Render(tree("loading"));
+        await fixture.Scene.System.Until(() => fixture.Root.Layout!.Revision > before.Revision);
+        const [ updated, nextSibling ] = frames(fixture.Root.Layout!);
+        assert.equal(updated!.Id, first!.Id);
+        assert.equal(updated!.Bounds.Width, 16);
+        assert.equal(updated!.Bounds.Height, 31);
+        assert.equal(updated!.Content.X, 12);
+        assert.equal(updated!.Content.Y, 27);
+        assert.equal(nextSibling!.Id, sibling!.Id);
+        assert.equal(nextSibling!.Bounds.Y, 33);
+    }
+    finally
+    {
+        await fixture.Runtime.Dispose();
+    }
+});
+test("Button restricts light-blue hover to opaque gray pause buttons", () =>
+{
+    const props = { hoverColor: "light-blue",
+        Width: 32,
+        Height: 28 };
+    const compute = (overrides: Record<string, unknown>) =>
+        Layout.Compute([ V([ N(Kind.Button, { ...props,
+            ...overrides }) ]) ]);
+    for (const valid of [ {}, { BackgroundColor: "#C6C6C6",
+        appearance: "pause",
+        variant: "gray" } ])
+    {
+        assert.equal(compute(valid).Items.find((item) => item.Type === Kind.Button)?.Props.hoverColor,
+            "light-blue");
+    }
+
+    for (const invalid of [ { appearance: "raised" }, { variant: "purple" },
+        { BackgroundColor: "#C6C6C680" }, { BackgroundColor: "#7042DF" }, { hoverColor: "green" } ])
+    {
+        assert.throws(() => compute(invalid), /requires a pause button with an opaque gray background/u);
+    }
+});
+
 test("Button appearance changes native default sizing and keeps mounted Button and Text identity", async () =>
 {
     const tree = (appearance?: C.ButtonProps["appearance"], size?: Pick<C.ButtonProps, "Width" | "Height">) =>
@@ -941,7 +1101,195 @@ test("theme changes, titled content insets and controlled tab metadata remain re
         assert.equal(updated.Props.Selected, true);
         assert.equal(updated.Props.appearance, "subtle");
         const text = fixture.Root.Layout!.Items.find((entry) => entry.Text?.Value === "body")!;
-        assert.equal(text.Text!.Runs[0]!.Color, "#4D4D4D");
+        assert.equal(text.Text!.Runs[0]!.Color, "#FFFFFF");
+    }
+    finally
+    {
+        await fixture.Runtime.Dispose();
+    }
+});
+test("the loading title wraps and centers each line as the well grows with its body", async () =>
+{
+    const tree = (width: number, title: string, height: number, tint?: string): React.ReactNode =>
+        React.createElement(C.View, { Dimension: "test:world" },
+            React.createElement(C.TitledPanel, { Variant: "loading",
+                Width: width,
+                Height: 1,
+                MinWidth: 0,
+                MinHeight: 0,
+                BackgroundColor: tint,
+                Title: React.createElement(C.Text, { Measure: (line: string) =>
+                    line.replace(/§./gu, "").trim().length * 6,
+                TextAlign: "end",
+                Width: 500 }, title) },
+            React.createElement(C.Panel, { Height: height })));
+    const fixture = await Fixture(tree(40, "ABCD", 4));
+    try
+    {
+        const inspect = () =>
+        {
+            const items = fixture.Root.Layout!.Items;
+            const frame = items.find((item) => item.Type === Kind.TitledPanel)!;
+            const well = items.find((item) => item.Type === Kind.Content)!;
+            const title = items.find((item) => item.Type === Kind.Text)!;
+            const body = items.find((item) => item.Type === Kind.Panel)!;
+            for (const line of title.Text!.Lines.filter((line) => Layout.TextLineVisible(title, line)))
+            {
+                assert.equal(title.Content.X + line.X + line.Width / 2, frame.Bounds.Width / 2);
+            }
+
+            assert.equal(well.Bounds.X, 8);
+            assert.equal(well.Bounds.Y, title.Bounds.Y + title.Bounds.Height + 4);
+            assert.equal(well.Bounds.Height, body.Bounds.Height + 8);
+            assert.equal(body.Bounds.X, well.Bounds.X + 4);
+            assert.equal(frame.Bounds.Height, well.Bounds.Y + well.Bounds.Height + 8);
+            if (body.Bounds.Width > 0)
+            {
+                assert.ok(well.Depth > frame.Depth && body.Depth > well.Depth && title.Depth > frame.Depth);
+            }
+
+            return { frame,
+                well,
+                title,
+                body };
+        };
+
+        const update = async (element: React.ReactNode) =>
+        {
+            const revision = fixture.Root.Layout!.Revision;
+            fixture.Root.Render(element);
+            await fixture.Scene.System.Until(() => fixture.Root.Layout!.Revision > revision);
+            return inspect();
+        };
+
+        const initial = inspect();
+        assert.equal(initial.title.Text!.Lines.length, 1);
+        assert.equal(initial.well.Bounds.Y, 23);
+        assert.equal(initial.well.Props.BackgroundColor, "#090909CC");
+        const wrapped = await update(tree(34, "ABCDE", 20, "#12345640"));
+        assert.equal(wrapped.title.Id, initial.title.Id);
+        assert.equal(wrapped.body.Id, initial.body.Id);
+        assert.deepEqual(wrapped.title.Text!.Lines.map((line) => line.Value), [ "ABC", "DE" ]);
+        assert.equal(wrapped.well.Props.BackgroundColor, "#12345640");
+        assert.ok(wrapped.frame.Bounds.Height > initial.frame.Bounds.Height);
+        const minimum = await update(tree(1, "F", 4));
+        assert.equal(minimum.frame.Bounds.Width, 16);
+        assert.equal(minimum.title.Clip!.Width, 0);
+        assert.ok(minimum.title.Text!.Lines.every((line) => !Layout.TextLineVisible(minimum.title, line)));
+    }
+    finally
+    {
+        await fixture.Runtime.Dispose();
+    }
+});
+test("keyed tabs keep identity while frames move, resize, transform and narrow, then clean up", async () =>
+{
+    interface State {
+        readonly Keys: ReadonlyArray<string>;
+        readonly X: number;
+        readonly Width: number;
+        readonly Z: number;
+    }
+    const tree = (state: State): React.ReactNode =>
+        React.createElement(
+            C.View,
+            { Dimension: "test:world",
+                Width: 300,
+                Height: 200,
+                Transform: { position: { x: 0,
+                    y: 0,
+                    z: state.Z },
+                rotation: { x: 0,
+                    y: 0,
+                    z: 0,
+                    w: 1 } } },
+            React.createElement(
+                C.FramedPanel,
+                { Position: "absolute",
+                    X: state.X,
+                    Y: 40,
+                    Width: state.Width,
+                    Height: 60 },
+                React.createElement(
+                    C.Tabs,
+                    { Inset: 4 },
+                    state.Keys.map((key) => React.createElement(
+                        C.TabButton,
+                        { key,
+                            Width: 20,
+                            Height: key === "close" ? 12 : 16,
+                            appearance: key === "recipe" ? "recipe" : "subtle" },
+                        React.createElement(C.Text, null, key[0]!)
+                    ))
+                )
+            )
+        );
+    const tabs = (layout: Layout.Result): Record<string, Layout.Item> =>
+        Object.fromEntries(layout.Items.filter((entry) => entry.Type === Kind.TabButton).map((tab) => [
+            layout.Items.find((entry) => entry.ParentId === tab.Id && entry.Text)!.Text!.Value,
+            tab
+        ]));
+    let state: State = { Keys: [ "recipe", "documentation", "close" ],
+        X: 10,
+        Width: 120,
+        Z: 0 };
+    const fixture = await Fixture(tree(state));
+    const update = async (change: Partial<State>): Promise<Layout.Result> =>
+    {
+        const before = fixture.Root.Layout!.Revision;
+        state = { ...state,
+            ...change };
+        fixture.Root.Render(tree(state));
+        await fixture.Scene.System.Until(() => fixture.Root.Layout!.Revision > before);
+        return fixture.Root.Layout!;
+    };
+
+    try
+    {
+        const initial = tabs(fixture.Root.Layout!);
+        const strip = fixture.Root.Layout!.Items.find((entry) => entry.Type === Kind.Tabs)!;
+        assert.deepEqual(strip.Bounds, { X: 62,
+            Y: 24,
+            Width: 64,
+            Height: 16 });
+        assert.equal(initial.c!.Bounds.Y + initial.c!.Bounds.Height, 40, "tabs stand on the frame edge");
+
+        const moved = await update({ Keys: [ "close", "recipe", "documentation" ],
+            X: 30,
+            Width: 150 });
+        const reordered = tabs(moved);
+        for (const key of [ "r", "d", "c" ])
+        {
+            assert.equal(reordered[key]!.Id, initial[key]!.Id, "keys preserve tab identity");
+        }
+
+        assert.deepEqual([ reordered.c!.Bounds.X, reordered.r!.Bounds.X, reordered.d!.Bounds.X ],
+            [ 112, 134, 156 ], "the strip follows the moved, resized frame in key order");
+
+        const removed = tabs(await update({ Keys: [ "close", "recipe" ] }));
+        assert.equal(removed.d, undefined);
+        assert.equal(removed.r!.Id, initial.r!.Id);
+        assert.equal(removed.r!.Bounds.X + removed.r!.Bounds.Width, 176, "the right edge stays anchored");
+
+        const before = fixture.Root.Layout!;
+        const transformed = await update({ Z: 5 });
+        assert.deepEqual(tabs(transformed).r!.Bounds, removed.r!.Bounds,
+            "View transforms keep local anchors");
+        const center = { X: removed.r!.Bounds.X + 10,
+            Y: removed.r!.Bounds.Y + 8 };
+        assert.equal(
+            Layout.Project(transformed.Views[0]!, center).z - Layout.Project(before.Views[0]!, center).z,
+            5,
+            "the strip follows the View's world transform"
+        );
+
+        const narrow = await update({ Width: 40 });
+        assert.ok(Object.values(tabs(narrow)).every((tab) => tab.Hidden), "a narrow frame hides every tab");
+        assert.ok(!narrow.Items.some((entry) => entry.Type === Kind.TabButton &&
+            Layout.HitTest(narrow, narrow.Views[0]!.Id, { X: entry.Bounds.X + 1,
+                Y: entry.Bounds.Y + 1 }).some((hit) => hit.Id === entry.Id)));
+        await fixture.Root.Unmount();
+        assert.equal(fixture.Scene.Live.size, 0, "unmounting releases the frame and its tabs");
     }
     finally
     {

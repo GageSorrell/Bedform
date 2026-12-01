@@ -15,7 +15,8 @@ import * as C from "../../../Package/Bedform/Source/Spatial/Components.js";
 import * as Latency from "./Latency.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
-import { CardContentWidth, CardWidth, Center, Metric, Panel, PixelsPerBlock, Practice, StatusPlate, Top }
+import { BarsWidth, CardContentWidth, CardWidth, Center, Height, Metric, Panel, PixelsPerBlock, Practice,
+    StatusPlate, Toolbar, ToolbarLayerDepth, Top }
     from "./Scene.js";
 import { Catalogue } from "../../BedformCanvas/Public/Glyph.js";
 import { Item } from "./Keys.js";
@@ -185,9 +186,11 @@ function Controls(): ReactElement
     Caption(`Level ${Math.round(level * 100)}%`),
     h(C.Row, { Gap: Metric.RowGap },
         Labeled("No line", { Pointer: { Visible: false },
-            Width: CardButtonWidth }),
+            Width: CardButtonWidth,
+            hoverColor: "light-blue" }),
         Labeled("Near only", { Pointer: { MaxDistance: 5 },
-            Width: CardButtonWidth })));
+            Width: CardButtonWidth,
+            variant: "purple" })));
 }
 
 /**
@@ -303,36 +306,131 @@ function TextSpecimens(): ReactElement
 }
 
 /**
- * Exercises the released panel layout contract with selectable recipe and resize states.
+ * Shows a controlled recipe toggle beside the documentation and close actions. A shallow layer
+ * spacing keeps this toolbar and the panel visually flush. Close switches the panel variant.
  *
  * @category Testing
- * @since 1.0.3
+ * @since 1.0.26
  */
 function FrameSpecimen(): ReactElement
 {
     const [ selected, setSelected ] = React.useState(false);
-    const [ wide, setWide ] = React.useState(true);
-    const width = wide ? 128 : 86;
+    const [ help, setHelp ] = React.useState(false);
+    const [ closed, setClosed ] = React.useState(false);
+    const width = closed ? 86 : 128;
+    const title = h(C.Text, { Color: closed ? "#4D4D4D" : "#FFFFFF" },
+        closed ? "Connecting" : "Frame layout");
     return h(C.View, { Dimension,
+        LayerDepth: ToolbarLayerDepth,
         PixelsPerBlock,
         Transform: Panel(Center.Frame, Width, Top.Frame),
         Width },
     h(C.ThemeProvider, { theme: "dark" },
-        h(C.TitledPanel, { Title: h(C.Text, { Color: "#FFFFFF" }, "Frame layout"),
-            Variant: "crafting",
+        h(C.TitledPanel, { Title: title,
+            Variant: closed ? "loading" : "crafting",
             Width: width },
-        h(C.Tabs, null, h(C.TabButton, { OnActivate: () => setSelected(!selected),
-            Selected: selected,
-            Width: 18,
-            appearance: "recipe" }, h(C.Text, null, "R")),
-        h(C.TabButton, { Disabled: true,
-            Width: 18,
-            appearance: "subtle" }, h(C.Text, null, "?")),
-        h(C.TabButton, { OnActivate: () => setWide(!wide),
-            Width: 18,
-            appearance: "subtle" }, h(C.Text, null, "±"))),
+        h(C.Tabs, Toolbar,
+            h(C.TabButton, { Label: "Recipe book",
+                OnActivate: () => setSelected(!selected),
+                Selected: selected,
+                key: "recipe" }, h(C.Image, { Source: C.TabIcon.RecipeBook })),
+            h(C.TabButton, { Label: "How to Play",
+                OnActivate: () => setHelp(!help),
+                appearance: "subtle",
+                key: "documentation" }, h(C.Image, { Source: C.TabIcon.Documentation })),
+            h(C.TabButton, { Label: "Close",
+                OnActivate: () => setClosed(!closed),
+                appearance: "subtle",
+                key: "close" }, h(C.Image, { Source: C.TabIcon.Close }))),
         h(C.Text, { Color: "#FFFFFF" }, selected ? "Recipe selected" : "Recipe unselected"),
-        h(C.Text, { Color: "#FFFFFF" }, "± resizes this panel"))));
+        h(C.Text, { Color: "#FFFFFF" },
+            closed ? "Closed: x reopens" : help ? "? shows this help" : "x closes"))));
+}
+
+const BarExamples = [
+    [ "Health", "health" ],
+    [ "Hunger", "hunger" ],
+    [ "Armor", "armor" ],
+    [ "Air", "air" ],
+    [ "XP", "experience" ],
+    [ "Boss", "boss" ]
+] as const;
+
+/**
+ * Shows all six native meters under the same controlled values and cycles a mounted sample's kind.
+ *
+ * @category Testing
+ * @since 1.0.24
+ */
+function BarSpecimens(): ReactElement
+{
+    const [ value, setValue ] = React.useState(13);
+    const [ maximum, setMaximum ] = React.useState(20);
+    const [ sample, setSample ] = React.useState(0);
+    const [ name, kind ] = BarExamples[sample]!;
+    return h(C.View, { Dimension,
+        PixelsPerBlock,
+        Transform: Panel(Center.Bars, BarsWidth, Top.Bars),
+        Width: BarsWidth },
+    h(C.Panel, { Gap: Metric.StackGap,
+        Height: Height.Bars,
+        Padding: Metric.Inset,
+        Width: BarsWidth },
+    Caption(`HUD bars   ${value} / ${maximum}`, { Color: "#202020" }),
+    ...BarExamples.map(([ label, barKind ]: typeof BarExamples[number]) => h(C.Row, { Align: "center",
+        Gap: Metric.RowGap,
+        key: barKind }, Caption(label, { Width: 44 }),
+    h(C.Bar, { Kind: barKind,
+        Maximum: maximum,
+        Value: value }))),
+    h(C.Row, { Align: "center",
+        Gap: Metric.RowGap }, Caption(name, { Width: 44 }),
+    h(C.Bar, { Kind: kind,
+        Maximum: maximum,
+        Value: value })),
+    h(C.Row, { Gap: Metric.RowGap },
+        Labeled("-1", { Height: Metric.CompactButton,
+            OnActivate: () => setValue((current: number) => current - 1),
+            Width: 36 }),
+        Labeled("+1", { Height: Metric.CompactButton,
+            OnActivate: () => setValue((current: number) => current + 1),
+            Width: 36 }),
+        Labeled("Max", { Height: Metric.CompactButton,
+            OnActivate: () => setMaximum((current: number) => current === 20 ? 10 : current === 10 ? 0 : 20),
+            Width: 48 }),
+        Labeled("Next style", { Height: Metric.CompactButton,
+            OnActivate: () => setSample((current: number) => (current + 1) % BarExamples.length),
+            Width: 84 }))));
+}
+
+/**
+ * Shares an empty slot, flat item, cube and a slot whose item and quantity cycle together.
+ *
+ * @category Constructor
+ * @since 1.0.25
+ */
+function InventorySpecimens(): ReactElement
+{
+    const [ step, setStep ] = React.useState(0);
+    return h(Card, { Height: Height.Inventory,
+        Title: "Inventory slots",
+        Top: Top.Inventory,
+        X: Center.Inventory },
+    h(C.ThemeProvider, { Tokens: { Foreground: "#FFFFFF" } },
+        h(C.Row, { Gap: 4 },
+            h(C.Slot, null),
+            h(C.Slot, null, h(C.ItemStack, { Item: "minecraft:stick",
+                Presentation: "flat" })),
+            h(C.Slot, null, h(C.ItemStack, { Item: "minecraft:grass_block",
+                Presentation: "block",
+                Quantity: 64 })),
+            h(C.Slot, null, step === 0
+                ? h(C.ItemStack, { Item: "minecraft:cobblestone",
+                    Presentation: "block",
+                    Quantity: 16 })
+                : step === 1 && h(C.ItemStack, { Item: Item.Key,
+                    Presentation: "flat" })))),
+    Labeled("Cycle last slot", { OnActivate: (): void => setStep((value: number) => (value + 1) % 3) }));
 }
 
 /**
@@ -351,6 +449,8 @@ export function Scene(props: { readonly Seat: Access.Controller;
         h(PracticeControls),
         h(TextSpecimens),
         h(FrameSpecimen),
+        h(BarSpecimens),
+        h(InventorySpecimens),
         h(C.View, {
             Dimension,
             PixelsPerBlock,
@@ -385,7 +485,8 @@ export function Describe(state: Pointer.State | undefined): string
  * @category Constructor
  * @since 1.0.0
  */
-export function Status(props: { readonly Name: string;
+export function Status(props: { readonly AlternateInventory: boolean;
+    readonly Name: string;
     readonly PlayerId: string;
     readonly Tracker: () => Pointer.Tracker | undefined; }): ReactElement
 {
@@ -400,5 +501,12 @@ export function Status(props: { readonly Name: string;
             X: Center.Status },
         Caption("You are aiming at:"),
         Caption(aim, { Color: "#1F5FBF" }),
-        Caption("Use up close, or draw and release your bow.", { Color: "#555555" })));
+        Caption("Use up close, or draw and release your bow.", { Color: "#555555" }),
+        h(C.Row, { Align: "center",
+            Gap: 4 },
+        h(C.Slot, null, h(C.ItemStack, {
+            Item: props.AlternateInventory ? "minecraft:grass_block" : "minecraft:emerald",
+            Presentation: props.AlternateInventory ? "block" : "flat"
+        })),
+        Caption("Private item"))));
 }

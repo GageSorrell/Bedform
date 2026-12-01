@@ -85,6 +85,25 @@ test("separate controls own their bounds, including their own labels", () =>
     assert.equal(Focus.HitBox(layout.Items, Of(layout, first), "Track"), undefined);
 });
 
+test("a control owns its icon content, but not a nested interactive descendant", () =>
+{
+    const icon = N(Kind.Image, { Height: 8,
+        Width: 8 });
+    const tab = N(Kind.Button, { Height: 16,
+        Width: 18 }, icon);
+    const inner = N(Kind.Button, { Height: 8,
+        Width: 20 });
+    const outer = N(Kind.Panel, { Height: 16,
+        Width: 40,
+        OnActivate: () => undefined }, inner);
+    const layout = Compute(tab, outer);
+    assert.deepEqual(Focus.HitBox(layout.Items, Of(layout, tab)), Of(layout, tab).Bounds);
+    const region = Pointer.Regions(layout, Of(layout, icon).ViewId, { X: Of(layout, icon).Bounds.X + 1,
+        Y: Of(layout, icon).Bounds.Y + 1 })[0];
+    assert.equal(Pointer.ControlOf(layout, region!)?.Id, tab.Id, "the pointer routes icon hits to it");
+    assert.equal(Focus.HitBox(layout.Items, Of(layout, outer)), undefined);
+});
+
 test("policies, partial clips and overlapping painted items keep hover on the server", () =>
 {
     const button = N(Kind.Button, { Height: 12,

@@ -58,13 +58,29 @@ export const DynamicProperty = Object.freeze({ CursorVisible: "widget_demo:curso
     Scene: "widget_demo:scene" } as const);
 
 /**
- * Dimensions, in blocks, of the synchronized panel geometry.
+ * Synchronized actor properties: the panel geometry's dimensions in blocks, and the pointer beam
+ * actor's owner-only palette index and line and cursor switches, and the hit plane it draws on.
  *
  * @category Constant
  * @since 1.0.4
  */
-export const EntityProperty = Object.freeze({ Height: "widget_demo:panel_height",
+export const EntityProperty = Object.freeze({ BeamColor: "widget_demo:beam_color",
+    BeamLine: "widget_demo:beam_line",
+    BeamPlaneOffset: "widget_demo:beam_plane_offset",
+    BeamPlanePitch: "widget_demo:beam_plane_pitch",
+    BeamPlaneYaw: "widget_demo:beam_plane_yaw",
+    BeamPressed: "widget_demo:beam_pressed",
+    BeamRing: "widget_demo:beam_ring",
+    Height: "widget_demo:panel_height",
     Width: "widget_demo:panel_width" } as const);
+
+/**
+ * Content identifier of the collision-free, per-player pointer beam actor.
+ *
+ * @category Constant
+ * @since 1.0.21
+ */
+export const BeamEntity = "widget_demo:pointer_beam" as const;
 
 /**
  * Content identifier of the collision-free panel actor.
@@ -83,12 +99,16 @@ export const PanelEntity = "widget_demo:panel_quad" as const;
 export const ToggleFill = "widget_demo:toggle_fill" as const;
 
 /**
- * Ticking area keeping the scene loaded while no player is nearby.
+ * Ticking areas keeping both parts of the demonstration loaded.
  *
  * @category Constant
  * @since 1.0.0
  */
-export const TickingArea = "widget_demo" as const;
+export const TickingArea = Object.freeze({
+    Original: "widget_demo_north",
+    Previous: "widget_demo_original",
+    Showcase: "widget_demo"
+} as const);
 
 /**
  * Console markers read by the demonstration launcher and smoke checks.

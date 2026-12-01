@@ -72,16 +72,30 @@ export interface Candidate {
 
 /**
  * Joint reconciliation and visibility state used by the demo scene and the particle backend. Has
- * reports a control drawn by live actors, which the particle backend then skips. Local reports the
- * same controls, whose hover each client resolves itself.
+ * reports a control of a root drawn by live actors, which the particle backend then skips. Local
+ * reports the same controls, whose hover each client resolves itself. Sync reconciles every given
+ * root that has a layout and input and retires the actors of all other roots.
  *
  * @category Model
  * @since 1.0.7
  */
 export interface Visuals {
-    readonly Has: (item: number) => boolean;
-    readonly Local: (item: number) => boolean;
-    readonly Sync: (layout?: Layout.Result, input?: Input) => void;
+    readonly Frame: (root: number, item: number) => boolean;
+    readonly Has: (root: number, item: number) => boolean;
+    readonly Local: (root: number, item: number) => boolean;
+    readonly Sync: (roots?: Iterable<Root>, input?: (root: number) => Input | undefined) => void;
+    readonly SyncFrames: (roots: Iterable<Root>) => void;
+}
+
+/**
+ * A shared root supplying its current layout for actor-drawn controls and persistent frames.
+ *
+ * @category Model
+ * @since 1.0.32
+ */
+export interface Root {
+    readonly Id: number;
+    readonly Layout?: Layout.Result;
 }
 
 // Successive layers of one control sit this far apart in front of its committed depth.
@@ -89,7 +103,8 @@ const LayerStep = 0.002;
 
 /**
  * Finds the controls whose hover a client can resolve from its camera: north-facing Buttons,
- * TabButtons, Toggles, Sliders and ScrollView scrollbars with one owner of their hit rectangle.
+ * TabButtons, Toggles, Sliders and ScrollView scrollbars with one owner of their hit rectangle. A
+ * light-blue Button's face switches here too; its TextPrimitive label follows the server's hover.
  *
  * @category Filtering
  * @since 1.0.15
@@ -137,7 +152,7 @@ function Blocks(view: Layout.View, length: number): number | undefined
  * @category Converting
  * @since 1.0.15
  */
-function PlanOf(candidate: Candidate, input: Input): ReadonlyArray<Plan> | undefined
+function PlanOf(root: number, candidate: Candidate, input: Input): ReadonlyArray<Plan> | undefined
 {
     const { Box: box, Item: item, View: view } = candidate;
     const disabled = item.Props.Disabled === true;
@@ -161,7 +176,7 @@ function PlanOf(candidate: Candidate, input: Input): ReadonlyArray<Plan> | undef
         const position = Layout.Project(view, { X: X + left + 15 * scale,
             Y: Y + Height / 2 }, item.Depth + LayerStep);
         const local = focus(position);
-        return size === undefined || !local ? undefined : [ { Key: `${item.Id}`,
+        return size === undefined || !local ? undefined : [ { Key: `${root}/${item.Id}`,
             Position: position,
             Properties: [ [ EntityProperty.Width, size ], [ EntityProperty.Height, size ],
                 [ EntityProperty.Disabled, disabled ], [ EntityProperty.Hovered, false ],
@@ -175,15 +190,16 @@ function PlanOf(candidate: Candidate, input: Input): ReadonlyArray<Plan> | undef
     {
         const width = Blocks(view, part.Box.Width);
         const height = Blocks(view, part.Box.Height);
+        const depth = (item.Scrollbar?.Depth ?? item.Depth) + LayerStep * (index + 1);
         const position = Layout.Project(view, { X: part.Box.X + part.Box.Width / 2,
-            Y: part.Box.Y + part.Box.Height / 2 }, (item.Scrollbar?.Depth ?? item.Depth) + LayerStep * (index + 1));
+            Y: part.Box.Y + part.Box.Height / 2 }, depth);
         const local = focus(position);
         if (width === undefined || height === undefined || !local)
         {
             return undefined;
         }
 
-        plans.push({ Key: `${item.Id}/${index}`,
+        plans.push({ Key: `${root}/${item.Id}/${index}`,
             Position: position,
             Properties: [ [ EntityProperty.Width, width ], [ EntityProperty.Height, height ],
                 [ SkinProperty.BorderX, Math.min(width / 2, part.Border[0] / view.PixelsPerBlock) ],
@@ -220,70 +236,53 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
     }
 
     const placements = new Map<string, Placement>();
-    const drawn = new Set<number>();
-    const sync = (layout?: Layout.Result, input?: Input): void =>
+    const frames = new Map<string, Placement>();
+    const drawn = new Set<string>();
+    const place = (target: Map<string, Placement>, plan: Plan): void =>
     {
-        const live = new Set<string>();
-        drawn.clear();
-        for (const candidate of layout && input ? Candidates(layout, dimension.id) : [])
+        let placement = target.get(plan.Key);
+        if (placement && (!placement.Actor.isValid || placement.Actor.typeId !== plan.Type))
         {
-            if (input!.Eligible?.(candidate.View, candidate.Item, candidate.Box) === false)
+            if (placement.Actor.isValid)
             {
-                continue;
+                placement.Actor.remove();
             }
 
-            const plans = PlanOf(candidate, input!);
-            for (const plan of plans ?? [])
-            {
-                let placement = placements.get(plan.Key);
-                if (placement && (!placement.Actor.isValid || placement.Actor.typeId !== plan.Type))
-                {
-                    if (placement.Actor.isValid)
-                    {
-                        placement.Actor.remove();
-                    }
-
-                    placement = undefined;
-                }
-
-                if (!placement)
-                {
-                    const actor = dimension.spawnEntity(plan.Type, plan.Position);
-                    actor.setRotation({ x: 0,
-                        y: 0 });
-                    placement = { Actor: actor,
-                        Position: plan.Position,
-                        Properties: new Map() };
-                    placements.set(plan.Key, placement);
-                }
-
-                const last = placement.Position;
-                if (last.x !== plan.Position.x || last.y !== plan.Position.y || last.z !== plan.Position.z)
-                {
-                    placement.Actor.teleport(plan.Position, { rotation: { x: 0,
-                        y: 0 } });
-                    placement.Position = plan.Position;
-                }
-
-                for (const [ key, value ] of [ ...plan.Properties, [ EntityProperty.Ready, true ] as const ])
-                {
-                    if (placement.Properties.get(key) !== value)
-                    {
-                        placement.Actor.setProperty(key, value);
-                        placement.Properties.set(key, value);
-                    }
-                }
-
-                live.add(plan.Key);
-            }
-
-            if (plans)
-            {
-                drawn.add(candidate.Item.Id);
-            }
+            placement = undefined;
         }
 
-        for (const [ key, placement ] of placements)
+        if (!placement)
+        {
+            const actor = dimension.spawnEntity(plan.Type, plan.Position);
+            actor.setRotation({ x: 0,
+                y: 0 });
+            placement = { Actor: actor,
+                Position: plan.Position,
+                Properties: new Map() };
+            target.set(plan.Key, placement);
+        }
+
+        const last = placement.Position;
+        if (last.x !== plan.Position.x || last.y !== plan.Position.y || last.z !== plan.Position.z)
+        {
+            placement.Actor.teleport(plan.Position, { rotation: { x: 0,
+                y: 0 } });
+            placement.Position = plan.Position;
+        }
+
+        for (const [ key, value ] of [ ...plan.Properties, [ EntityProperty.Ready, true ] as const ])
+        {
+            if (placement.Properties.get(key) !== value)
+            {
+                placement.Actor.setProperty(key, value);
+                placement.Properties.set(key, value);
+            }
+        }
+    };
+
+    const prune = (target: Map<string, Placement>, live: ReadonlySet<string>): void =>
+    {
+        for (const [ key, placement ] of target)
         {
             if (!live.has(key))
             {
@@ -292,13 +291,93 @@ export function Create(dimension: Pick<Dimension, "getEntities" | "id" | "spawnE
                     placement.Actor.remove();
                 }
 
-                placements.delete(key);
+                target.delete(key);
             }
         }
     };
 
-    const has = (item: number): boolean => drawn.has(item);
-    return { Has: has,
+    const syncFrames = (roots: Iterable<Root>): void =>
+    {
+        const live = new Set<string>();
+        for (const root of roots)
+        {
+            const views = new Map(root.Layout?.Views.map((view: Layout.View) => [ view.Id, view ] as const));
+            for (const item of root.Layout?.Items ?? [])
+            {
+                if (item.Hidden || item.Clip || item.Props.BackgroundColor !== undefined ||
+                    (item.Type !== Kind.FramedPanel && item.Type !== Kind.TitledPanel) ||
+                    item.Props.Variant === "loading")
+                {
+                    continue;
+                }
+
+                const view = views.get(item.ViewId);
+                if (!view || view.Dimension !== dimension.id || !Focus.NorthFacing(view))
+                {
+                    continue;
+                }
+
+                const { Width, Height, X, Y } = item.Bounds;
+                const width = Blocks(view, Width);
+                const height = Blocks(view, Height);
+                if (width === undefined || height === undefined)
+                {
+                    continue;
+                }
+
+                const key = `${root.Id}/${item.Id}`;
+                const border = WidgetSkin.FrameOpaque.Border[0] / view.PixelsPerBlock;
+                place(frames, { Key: key,
+                    Position: Layout.Project(view, { X: X + Width / 2,
+                        Y: Y + Height / 2 }, item.Depth),
+                    Properties: [ [ EntityProperty.Width, width ], [ EntityProperty.Height, height ],
+                        [ SkinProperty.BorderX, border ], [ SkinProperty.BorderY, border ],
+                        [ SkinProperty.Normal, WidgetSkin.FrameOpaque.Index ] ],
+                    Type: WidgetVisualEntity.Skin });
+                live.add(key);
+            }
+        }
+
+        prune(frames, live);
+    };
+
+    const sync = (roots: Iterable<Root> = [], input?: (root: number) => Input | undefined): void =>
+    {
+        const live = new Set<string>();
+        drawn.clear();
+        for (const root of roots)
+        {
+            const options = input?.(root.Id);
+            for (const candidate of root.Layout && options ? Candidates(root.Layout, dimension.id) : [])
+            {
+                if (options!.Eligible?.(candidate.View, candidate.Item, candidate.Box) === false)
+                {
+                    continue;
+                }
+
+                const plans = PlanOf(root.Id, candidate, options!);
+                for (const plan of plans ?? [])
+                {
+                    place(placements, plan);
+                    live.add(plan.Key);
+                }
+
+                if (plans)
+                {
+                    drawn.add(`${root.Id}/${candidate.Item.Id}`);
+                }
+            }
+        }
+
+        prune(placements, live);
+    };
+
+    const has = (root: number, item: number): boolean => drawn.has(`${root}/${item}`);
+    return {
+        Frame: (root: number, item: number): boolean => frames.get(`${root}/${item}`)?.Actor.isValid === true,
+        Has: has,
         Local: has,
-        Sync: sync };
+        Sync: sync,
+        SyncFrames: syncFrames
+    };
 }

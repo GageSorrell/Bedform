@@ -31,7 +31,7 @@ control and the default particle renderer.
    with one participant unarmed. A block in the spawn lane should return both
    buttons to the authoritative particle path. Clear the obstruction to
    resume local focus. Confirm that Use still follows the server's proxy and
-   aim, and that the server's action bar and HUD cursor color acknowledge
+   aim, and that the server's action bar and pointer beam color acknowledge
    activation.
 
 ## Geometry and limits

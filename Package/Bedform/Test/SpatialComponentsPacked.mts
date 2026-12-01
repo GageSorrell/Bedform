@@ -66,7 +66,8 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
                 encoding: "utf8" }
         );
         const api = await Realm(
-            "export * as Renderer from \"bedform/Spatial/Renderer\";\n" +
+            "export * as Frames from \"bedform/Canvas/Frame\";\n" +
+                "export * as Renderer from \"bedform/Spatial/Renderer\";\n" +
                 "export * as NativeText from \"bedform/Spatial/Text\";\n" +
                 "export * as React from \"bedform/Spatial/React\";\n" +
                 "export * as Spatial from \"bedform/Spatial\";\n" +
@@ -82,7 +83,8 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
         const root = api.Renderer.CreateRoot(runtime, { Player: viewer });
         try
         {
-            const { InvalidFrame, Sample } = api as typeof api & {
+            const { Frames, InvalidFrame, Sample } = api as typeof api & {
+                Frames: typeof import("../Source/Canvas/Frame.js");
                 InvalidFrame: ComponentType;
                 Sample: ComponentType;
             };
@@ -97,6 +99,7 @@ export async function VerifyPackedComponents(directory: string): Promise<void>
             assert.equal(button.Bounds.Width, 128);
             assert.equal(button.Bounds.Height, 26);
             const panel = initial.Items.find((item) => item.Type === Kind.TitledPanel)!;
+            assert.equal(Frames.FrameSprites("furnace", panel.Bounds).length, 9);
             const title = initial.Items.find((item) => item.Text?.Value === "Inventory")!;
             const content = initial.Items.find((item) => item.Type === Kind.Content)!;
             assert.equal(title.Bounds.X + title.Bounds.Width / 2, panel.Bounds.X + panel.Bounds.Width / 2);

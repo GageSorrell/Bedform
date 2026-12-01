@@ -83,8 +83,8 @@ const Motion = [
     "v.initialized = v.ready;"
 ] as const;
 
-// Every preloaded skin is resampled into the same cell: two texels per corner, edge and middle band.
-const SkinBand = 2;
+// Four texels preserve the full opaque frame bevel. Other skins retain their two-texel samples.
+const SkinBand = 4;
 const SkinCell = SkinBand * 3;
 // Unit-space width of the side bands. The root bone scales the unit square to the committed size;
 // each slice bone then rescales about its outer anchor so side bands keep the border thickness.
@@ -121,20 +121,21 @@ function SliceScale(side: number, size: string, border: string): string
 function SkinSource(cell: number, size: number, border: number): number
 {
     const band = Math.floor(cell / SkinBand);
-    const within = cell % SkinBand;
+    const samples = border > 2 ? SkinBand : 2;
+    const within = Math.floor((cell % SkinBand) * samples / SkinBand);
     if (border === 0)
     {
-        const position = band === 1 ? within : band === 0 ? 0 : SkinBand - 1;
-        return Math.min(size - 1, Math.floor(position * size / SkinBand));
+        const position = band === 1 ? within : band === 0 ? 0 : samples - 1;
+        return Math.min(size - 1, Math.floor(position * size / samples));
     }
 
     const [ start, length ] = band === 0 ? [ 0, border ]
         : band === 1 ? [ border, size - 2 * border ] : [ size - border, border ];
-    return start + Math.floor(within * length / SkinBand);
+    return start + Math.floor(within * length / samples);
 }
 
 /**
- * Resamples nine-slice widget art into the shared six-texel skin cell.
+ * Resamples nine-slice widget art into the shared skin cell.
  *
  * @throws { Error } If the art is not larger than its two borders.
  *
@@ -535,7 +536,10 @@ function SkinAssets(identifier: string, art: ReadonlyMap<string, PNG>,
             scripts: { animate: [ "visual" ],
                 pre_animation: [ ...Style, `v.skin = ${SkinIndex};` ] },
             render_controllers: [ { [controller]: Property(EntityProperty.Ready) } ] } } });
-    // A north face's texture runs from +X to -X, so texture-left slices sit on +X.
+    // Texture-left slices sit on +X, but in game each slice's north face shows its band with U
+    // running from -X to +X, mirroring it within the slice. That is invisible for one-texel bevels
+    // but turned the 2-texel scroll-arrow corners inside out, so each slice reads its band backwards
+    // with a negative U size.
     const span = (side: number): readonly [ number, number ] => side === 0
         ? [ -0.5 + SkinCorner, 1 - 2 * SkinCorner ]
         : side > 0 ? [ 0.5 - SkinCorner, SkinCorner ] : [ -0.5, SkinCorner ];
@@ -552,7 +556,7 @@ function SkinAssets(identifier: string, art: ReadonlyMap<string, PNG>,
             parent: "size",
             pivot: [ x / 2, y / 2, 0 ],
             cubes: [ Quad([ span(x)[0], span(y)[0], 0 ], [ span(x)[1], span(y)[1], 0 ],
-                [ (1 - x) * SkinBand, (1 - y) * SkinBand ], [ SkinBand, SkinBand ]) ] })) ] } ] });
+                [ (2 - x) * SkinBand, (1 - y) * SkinBand ], [ -SkinBand, SkinBand ]) ] })) ] } ] });
     write(`${resource}/animations/${slug}.animation.json`, { format_version: "1.8.0",
         animations: { [animation]: { loop: true,
             bones: { size: { scale: [ `v.skin < 0 ? 0 : 16 * ${Property(EntityProperty.Width)}`,

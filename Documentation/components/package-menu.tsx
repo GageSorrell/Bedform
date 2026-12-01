@@ -64,7 +64,7 @@ const columnColors: Record<MenuColor, ColumnStyle> = {
 const textureFade = "linear-gradient(to top, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.9) 33.333%, transparent 100%)";
 
 /**
- * A tiled block texture, turned 30° anticlockwise. The tiled layer is three times the column's
+ * A tiled block texture, turned 15° anticlockwise. The tiled layer is three times the column's
  * size in each direction so that the turned tiles still cover every corner of the column.
  * Each tile is one column wide and keeps the texture's original aspect ratio.
  */
@@ -76,7 +76,7 @@ function ColumnTexture({ texture }: { texture: string }) {
       style={{ maskImage: textureFade, WebkitMaskImage: textureFade }}
     >
       <div
-        className="absolute -inset-full -rotate-30"
+        className="absolute -inset-full -rotate-15"
         style={{
           backgroundImage: `url("${texture}")`,
           backgroundSize: "calc(100% / 3) auto",
@@ -167,17 +167,6 @@ export function PackageMenu() {
             );
           })}
         </div>
-        <p className="mt-3 text-xs text-fd-muted-foreground">
-          Block textures from{" "}
-          <a className="underline underline-offset-2" href="https://github.com/Athemis/PixelPerfectionCE">
-            Pixel Perfection
-          </a>{" "}
-          by XSSheep and contributors, licensed under{" "}
-          <a className="underline underline-offset-2" href="https://creativecommons.org/licenses/by-sa/4.0/">
-            CC BY-SA 4.0
-          </a>
-          .
-        </p>
       </PopoverContent>
     </Popover>
   );

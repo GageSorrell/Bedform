@@ -1,8 +1,8 @@
 /**
  * Demonstration-only particle backend for spatial React roots: paints committed layout items with
- * BedformCanvas widget art (nine-sliced buttons, sliders and scrollbars) and tinted fills for toggles,
- * with per-viewer hover and press states read from the pointer tracker. Bedform's own widget backend
- * is later work; this one exists so the demonstration can show what is built so far.
+ * BedformCanvas widget art (nine-sliced panel frames, buttons, sliders and scrollbars) and tinted
+ * fills for toggles, with per-viewer hover and press states read from the pointer tracker. Bedform's
+ * own widget backend is later work; this one exists so the demonstration can show what is built so far.
  *
  * @module @sorrell/widget-demo/Script/Backend
  *
@@ -12,20 +12,23 @@
  * @license   MIT
  */
 
+import * as BarArt from "../../../Package/Bedform/Source/Spatial/BarArt.js";
 import type * as Interaction from "../../../Package/Bedform/Source/Spatial/Interaction.js";
 import * as Latency from "./Latency.js";
 import * as Layout from "../../../Package/Bedform/Source/Spatial/Layout.js";
 import type * as Pointer from "../../../Package/Bedform/Source/Spatial/Pointer.js";
 import type * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import { Emit, Fill, Flatten, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
-import { FrameAt } from "../../../Package/Bedform/Source/Canvas/Image.js";
-import type { ImageDescriptor } from "../../../Package/Bedform/Source/Canvas/Image.js";
-import { Metric, PanelColor } from "./Scene.js";
-import type { Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
+import type { Node, Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
+import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.generated.js";
+import { FrameAt } from "../../../Package/Bedform/Source/Canvas/Image.js";
+import { FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
+import type { FrameVariant } from "../../../Package/Bedform/Source/Canvas/Frame.js";
+import type { ImageDescriptor } from "../../../Package/Bedform/Source/Canvas/Image.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
+import { PanelColor } from "./Scene.js";
 import { ToggleFill } from "./Keys.js";
-import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
 import { WidgetSkin } from "../../BedformCanvas/Public/WidgetVisual.js";
 
 /**
@@ -99,18 +102,13 @@ export function HoverOf(state: Pointer.State | undefined, source: Pointer.Source
 }
 
 /**
- * Gives labels the white tint used on the green button skin.
+ * Resolves the label tint for a button's rendered state.
  *
  * @category Getter
  * @since 1.0.5
  */
 export function LabelColor(item: Layout.Item, layout: Layout.Result, hover: Hover): Rgba | undefined
 {
-    if (hover.Control === undefined)
-    {
-        return undefined;
-    }
-
     for (let parent = item.ParentId; parent !== undefined;)
     {
         const control = layout.Items.find((candidate: Layout.Item) => candidate.Id === parent);
@@ -119,10 +117,89 @@ export function LabelColor(item: Layout.Item, layout: Layout.Result, hover: Hove
             return undefined;
         }
 
+        if (control?.Type === Kind.TabButton && control.Props.appearance === "subtle")
+        {
+            return Tint(TabFace(control, hover).Ink!);
+        }
+
+        if (control?.Type === Kind.Button && control.Props.Disabled !== true)
+        {
+            const hovered = control.Id === hover.Control;
+            const bluePress = control.Props.hoverColor === "light-blue" && hover.Active?.(control.Id);
+            return control.Props.variant === "purple" || hovered || bluePress ? ActiveLabelTint : undefined;
+        }
+
         if (control?.Type === Kind.Button || control?.Type === Kind.TabButton)
         {
-            return control.Id === hover.Control && control.Props.Disabled !== true
-                ? ActiveLabelTint : undefined;
+            return hover.Control !== undefined && control.Id === hover.Control &&
+                control.Props.Disabled !== true ? ActiveLabelTint : undefined;
+        }
+
+        parent = control?.ParentId;
+    }
+
+    return undefined;
+}
+
+// The crafting screen draws its documentation and close squares with the light-theme textures.
+const SubtleStyle = WidgetStyle.TabButton.Subtle.Documentation.Light;
+const TabIcons: ReadonlySet<string> = new Set([ WidgetImages.RecipeBookIcon.Image.Id,
+    WidgetImages.SubtleDocumentationIcon.Image.Id, WidgetImages.SubtleCloseIcon.Image.Id ]);
+
+/**
+ * One TabButton's resolved face for a viewer, including subtle fill and icon ink.
+ *
+ * @category Model
+ * @since 1.0.26
+ */
+export interface TabFace {
+    readonly Art?: Art;
+    readonly Fill?: TintInput;
+    readonly Ink?: TintInput;
+}
+
+/**
+ * Resolves each button's face independently of the toolbar. Selected recipe buttons retain a
+ * depressed face after release. Subtle actions use their own hover and press fills.
+ *
+ * @category Getter
+ * @since 1.0.26
+ */
+export function TabFace(item: Layout.Item, hover: Hover): TabFace
+{
+    const disabled = item.Props.Disabled === true;
+    const hovered = !disabled && hover.Control !== undefined && hover.Control === item.Id;
+    const pressed = !disabled && (hover.Active?.(item.Id) ?? (hovered && hover.Pressed));
+    if (item.Props.appearance === "subtle")
+    {
+        const state = pressed ? SubtleStyle.Pressed : hovered ? SubtleStyle.Hover : SubtleStyle.Normal;
+        return { ...Tint(state.Background).alpha > 0 ? { Fill: state.Background } : {},
+            Ink: state.Ink };
+    }
+
+    const selected = item.Props.Selected === true;
+    const art = disabled ? "ButtonDisabled"
+        : selected && hovered ? "ButtonDarkPressed"
+            : selected || pressed ? "ButtonLightPressed"
+                : hovered ? "ButtonLightHover" : "ButtonLightNormal";
+    return { Art: art,
+        Ink: disabled || selected || hovered || pressed ? "#FFFFFF" : "#242424" };
+}
+
+/**
+ * The state-dependent icon ink of the TabButton containing an item, if any.
+ *
+ * @category Getter
+ * @since 1.0.26
+ */
+function TabInk(item: Layout.Item, layout: Layout.Result, hover: Hover): TintInput | undefined
+{
+    for (let parent = item.ParentId; parent !== undefined;)
+    {
+        const control = layout.Items.find((candidate: Layout.Item) => candidate.Id === parent);
+        if (control?.Type === Kind.TabButton)
+        {
+            return TabFace(control, hover).Ink;
         }
 
         parent = control?.ParentId;
@@ -155,19 +232,20 @@ export interface Options {
     readonly Pressed?: Interaction.Router["Pressed"];
     readonly DepthWrite: () => boolean;
     readonly CreateVariables: () => Variables;
-    readonly HasVisual?: (item: number) => boolean;
+    readonly HasVisual?: (root: number, item: number) => boolean;
     readonly Tick: () => number;
     readonly OnError: (error: unknown) => void;
 }
 
 /**
  * Splits widget art into up to nine sprites so its border keeps its texel size at any box size.
+ * An optional source height samples only the top rows of the texture.
  *
  * @category Constructor
  * @since 1.0.0
  */
 export function NineSlice(art: Art, bounds: Layout.Box, border: Border, layer: number,
-    texelPixels: number = TexelPixels): Array<Sprite>
+    texelPixels: number = TexelPixels, sourceHeight: number = WidgetImages[art].Image.Height): Array<Sprite>
 {
     const image = WidgetImages[art].Image;
     const [ left, top, right, bottom ] = typeof border === "number"
@@ -185,8 +263,8 @@ export function NineSlice(art: Art, bounds: Layout.Box, border: Border, layer: n
     ] as const;
     const rows = [
         [ 0, top, bounds.Y, top * scale ],
-        [ top, image.Height - top - bottom, bounds.Y + top * scale, bounds.Height - (top + bottom) * scale ],
-        [ image.Height - bottom, bottom, bounds.Y + bounds.Height - bottom * scale, bottom * scale ]
+        [ top, sourceHeight - top - bottom, bounds.Y + top * scale, bounds.Height - (top + bottom) * scale ],
+        [ sourceHeight - bottom, bottom, bounds.Y + bounds.Height - bottom * scale, bottom * scale ]
     ] as const;
     const sprites: Array<Sprite> = [];
     for (const [ u, width, x, w ] of columns)
@@ -478,6 +556,18 @@ export interface SkinPart {
     readonly Disabled?: SkinArt;
 }
 
+const GrayButton = { Disabled: "ButtonDisabled",
+    Hover: "ButtonLightHover",
+    Normal: "ButtonLightNormal",
+    Pressed: "ButtonLightPressed" } as const;
+const BlueHoverButton = { ...GrayButton,
+    Hover: "ButtonBlueHover",
+    Pressed: "ButtonBluePressed" } as const;
+const PurpleButton = { ...GrayButton,
+    Hover: "ButtonPurpleHover",
+    Normal: "ButtonPurpleNormal",
+    Pressed: "ButtonPurplePressed" } as const;
+
 /**
  * Widget art that the Canvas skin actor preloads.
  *
@@ -501,9 +591,67 @@ readonly [ number, number ]
 }
 
 /**
+ * The inset box where Paint draws a recipe TabButton's art, or undefined when the tab is too small.
+ *
+ * @category Converting
+ * @since 1.0.34
+ */
+function TabArtBox(item: Layout.Item): Layout.Box | undefined
+{
+    const { X, Y, Width, Height } = item.Bounds;
+    return Width > 4 && Height > 8 ? { Height: Height - 8,
+        Width: Width - 4,
+        X: X + 2,
+        Y: Y + 3 } : undefined;
+}
+
+/**
+ * Describes a TabButton's face as one skin layer, matching TabFace for every state. A subtle action
+ * is transparent at rest and shows its flat hover or press background. A selected recipe tab rests
+ * depressed and darkens under hover.
+ *
+ * @category Converting
+ * @since 1.0.34
+ */
+function TabParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefined
+{
+    if (item.Props.appearance === "subtle")
+    {
+        return [ { Border: [ 0, 0 ],
+            Box: item.Bounds,
+            Hover: "SubtleTabHover",
+            Pressed: "SubtleTabPressed" } ];
+    }
+
+    const box = TabArtBox(item);
+    if (!box)
+    {
+        return undefined;
+    }
+
+    if (item.Props.Disabled === true)
+    {
+        return [ { Border: [ 0, 0 ],
+            Box: box,
+            Disabled: "ButtonDisabled",
+            Hover: "ButtonDisabled",
+            Normal: "ButtonDisabled",
+            Pressed: "ButtonDisabled" } ];
+    }
+
+    const selected = item.Props.Selected === true;
+    return [ { Border: BorderOf(box, [ 1, 1 ]),
+        Box: box,
+        Hover: selected ? "ButtonDarkPressed" : "ButtonLightHover",
+        Normal: selected ? "ButtonLightPressed" : "ButtonLightNormal",
+        Pressed: selected ? "ButtonDarkPressed" : "ButtonLightPressed" } ];
+}
+
+/**
  * Describes the nine-slice layers that draw a Button, TabButton, Slider or ScrollView scrollbar, back
- * to front, exactly as Paint draws them with particles. Returns undefined for other kinds and for a
- * ScrollView without a shown track. A hover-only scrollbar is hidden at rest.
+ * to front, exactly as Paint draws them with particles. Returns undefined for other kinds, for a
+ * ScrollView without a shown track and for a recipe TabButton too small for its art. A hover-only
+ * scrollbar and a subtle TabButton are hidden at rest.
  *
  * @category Converting
  * @since 1.0.15
@@ -512,8 +660,9 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
 {
     switch (item.Type)
     {
-        case Kind.Button:
         case Kind.TabButton:
+            return TabParts(item);
+        case Kind.Button:
             return [ item.Props.Disabled === true
                 ? { Border: [ 0, 0 ],
                     Box: item.Bounds,
@@ -523,10 +672,8 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
                     Pressed: "ButtonDisabled" }
                 : { Border: BorderOf(item.Bounds, [ 1, 1 ]),
                     Box: item.Bounds,
-                    Disabled: "ButtonDisabled",
-                    Hover: "ButtonLightHover",
-                    Normal: "ButtonLightNormal",
-                    Pressed: "ButtonLightPressed" } ];
+                    ...(item.Props.variant === "purple" ? PurpleButton
+                        : item.Props.hoverColor === "light-blue" ? BlueHoverButton : GrayButton) } ];
         case Kind.Slider:
         {
             const { Progress, Thumb, Track } = SliderBoxes(item);
@@ -562,8 +709,10 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
             return [ part(bar.Rail, "ScrollGutter"),
                 horizontal ? part(bar.Thumb, "ScrollThumbHorizontal", "ScrollThumbHorizontalHover")
                     : part(bar.Thumb, "ScrollThumb", "ScrollThumbHover"),
-                ...(bar.Start && bar.End ? [ part(bar.Start, horizontal ? "ScrollArrowLeft" : "ScrollArrowUp"),
-                    part(bar.End, horizontal ? "ScrollArrowRight" : "ScrollArrowDown") ] : []) ];
+                ...(bar.Start && bar.End
+                    ? [ part(bar.Start, horizontal ? "ScrollArrowLeft" : "ScrollArrowUp"),
+                        part(bar.End, horizontal ? "ScrollArrowRight" : "ScrollArrowDown") ]
+                    : []) ];
         }
 
         default:
@@ -581,10 +730,11 @@ export function SkinParts(item: Layout.Item): ReadonlyArray<SkinPart> | undefine
  */
 export function Paint(layout: Layout.Result, hover: Hover, scrollbar: (item: Layout.Item) => boolean,
     togglePose?: (item: Layout.Item) => TogglePose | undefined, hasVisual?: (item: number) => boolean,
-    elapsedTicks = 0):
+    elapsedTicks: number = 0):
 ReadonlyArray<Group>
 {
     const views = new Map(layout.Views.map((view: Layout.View) => [ view.Id, view ] as const));
+    const items = new Map(layout.Items.map((item: Layout.Item) => [ item.Id, item ] as const));
     const groups = new Map<number, Array<Placed>>();
     for (const item of layout.Items)
     {
@@ -597,11 +747,78 @@ ReadonlyArray<Group>
         const layer = item.Depth / (views.get(item.ViewId)!.LayerDepth / PaintLayersPerItem);
         const hovered = hover.Control === item.Id;
         const disabled = item.Props.Disabled === true;
-        const sprites: Array<Sprite> = [];
+        const sprites: Array<Node> = [];
         switch (item.Type)
         {
-            case Kind.Button:
+            case Kind.Bar:
+                if (item.Props.BackgroundColor !== undefined)
+                {
+                    sprites.push(Fill(item.Bounds, item.Props.BackgroundColor as TintInput,
+                        { Layer: layer }));
+                }
+
+                sprites.push(...BarArt.Paint(item.Bounds, {
+                    Kind: item.Props.Kind as BarArt.BarKind,
+                    Layer: layer + 1,
+                    Maximum: item.Props.Maximum as number,
+                    Tint: item.Props.Color as TintInput,
+                    Value: item.Props.Value as number
+                }));
+                break;
             case Kind.TabButton:
+            {
+                const face = TabFace(item, hover);
+                if (face.Art)
+                {
+                    const bounds = TabArtBox(item);
+                    if (bounds && disabled)
+                    {
+                        sprites.push(Picture(face.Art, bounds, layer));
+                    }
+                    else if (bounds)
+                    {
+                        sprites.push(...ButtonFace(face.Art, bounds, layer));
+                    }
+                }
+                else if (face.Fill)
+                {
+                    sprites.push(Fill(item.Bounds, face.Fill, { Layer: layer }));
+                }
+
+                break;
+            }
+
+            case Kind.Tabs:
+            {
+                const parent = items.get(item.ParentId!);
+                const frame = parent?.Type === Kind.Content ? items.get(parent.ParentId!) : parent;
+                if (frame)
+                {
+                    // Extend the backing behind the two cut corner rows of the frame.
+                    const spacing = views.get(item.ViewId)!.LayerDepth / PaintLayersPerItem;
+                    const border = WidgetStyle.TabButton.Recipe.Border;
+                    const height = frame.Bounds.Y + 2 - item.Bounds.Y;
+                    const visible = { ...item.Bounds,
+                        Height: Math.min(item.Bounds.Height, Math.max(0, height)) };
+                    sprites.push(...NineSlice("RecipeTabNormal", visible, [ border, border, border, 0 ],
+                        frame.Depth / spacing - 1, TexelPixels, 7));
+                }
+
+                break;
+            }
+
+            case Kind.FramedPanel:
+            case Kind.TitledPanel:
+            {
+                const variant = item.Props.Variant as FrameVariant | undefined;
+                const interior = item.Type === Kind.TitledPanel && variant === "loading"
+                    ? false : item.Props.BackgroundColor as TintInput | undefined;
+                sprites.push(...FrameSprites(variant, item.Bounds, { Interior: interior,
+                    Layer: layer }));
+                break;
+            }
+
+            case Kind.Button:
                 if (disabled)
                 {
                     sprites.push(Picture("ButtonDisabled", item.Bounds, layer));
@@ -609,8 +826,8 @@ ReadonlyArray<Group>
                 else
                 {
                     const pressed = hover.Active?.(item.Id) ?? (hovered && hover.Pressed);
-                    const art = pressed ? "ButtonLightPressed"
-                        : hovered ? "ButtonLightHover" : "ButtonLightNormal";
+                    const [ face ] = SkinParts(item)!;
+                    const art = pressed ? face.Pressed : hovered ? face.Hover : face.Normal!;
                     sprites.push(...ButtonFace(art, item.Bounds, layer));
                 }
 
@@ -627,18 +844,26 @@ ReadonlyArray<Group>
             {
                 const image = item.Props.Source as ImageDescriptor;
                 const { U, V, Width, Height } = FrameAt(image, elapsedTicks);
+                // Explicit color wins. Toolbar icon masks otherwise take their button's state ink.
+                const tint = (item.Props.Color as TintInput | undefined) ??
+                    (TabIcons.has(image.Id) ? TabInk(item, layout, hover) : undefined);
                 sprites.push({ Bounds: item.Bounds,
                     Kind: "sprite",
                     Layer: layer,
                     Particle: image.Particle,
-                    UV: { Height, Width, X: U, Y: V } });
+                    ...tint === undefined ? {} : { Tint: tint },
+                    UV: { Height,
+                        Width,
+                        X: U,
+                        Y: V } });
                 break;
             }
 
             case Kind.ScrollView:
                 if (item.Props.BackgroundColor !== undefined)
                 {
-                    sprites.push(Fill(item.Bounds, item.Props.BackgroundColor as TintInput, { Layer: layer }));
+                    const color = item.Props.BackgroundColor as TintInput;
+                    sprites.push(Fill(item.Bounds, color, { Layer: layer }));
                 }
 
                 if (item.Scrollbar && scrollbar(item) &&
@@ -780,10 +1005,12 @@ export function Create(options: Options): Renderer.SurfaceFactory
                     };
                     const shown = (item: Layout.Item): boolean => tracker && source
                         ? tracker.ScrollbarVisible(viewer.id, source, item)
-                        : item.Props.scrollbarVisibility !== "hidden" && item.Props.scrollbarVisibility !== "hover";
+                        : ![ "hidden", "hover" ].includes(item.Props.scrollbarVisibility as string);
                     const tick = options.Tick();
                     const pose = (item: Layout.Item): TogglePose => ToggleAt(toggles.get(item.Id)!, tick);
-                    for (const group of Paint(frame.Layout, hover, shown, pose, options.HasVisual, tick))
+                    const hasVisual = (item: number): boolean =>
+                        options.HasVisual?.(context.RootId, item) === true;
+                    for (const group of Paint(frame.Layout, hover, shown, pose, hasVisual, tick))
                     {
                         const report = Emit({
                             Content: group.Sprites,
@@ -796,7 +1023,7 @@ export function Create(options: Options): Renderer.SurfaceFactory
                         {
                             const view = group.View.Id;
                             const controls = frame.Layout.Items.filter((item: Layout.Item) =>
-                                item.ViewId === view && !item.Hidden && !options.HasVisual?.(item.Id));
+                                item.ViewId === view && !item.Hidden && !hasVisual(item.Id));
                             const active = controls.filter((item: Layout.Item) => hover.Active?.(item.Id))
                                 .map((item: Layout.Item) => item.Id);
                             const hovered = controls.find((item: Layout.Item) => item.Id === hover.Control);

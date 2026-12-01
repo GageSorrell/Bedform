@@ -23,6 +23,14 @@ export const FixtureEvent = Object.freeze({
 } as const);
 
 /**
+ * A custom flat inventory item installed only in the spatial widget fixture.
+ *
+ * @category Testing
+ * @since 1.0.18
+ */
+export const FixtureItem = "bedform_native:slot_item" as const;
+
+/**
  * Driver-owned world dynamic properties; only the disposable fixture world stores them.
  *
  * @category Testing

@@ -13,6 +13,12 @@ control events for spatial widgets. It follows a started
 Importing the module starts nothing. `Interaction.Start` subscribes to native
 events, and proxies appear only once players aim at eligible controls.
 
+The router hides each player's native crosshair while their current aim permits
+widget input. Ordinary Use requires a matching native target under the ray within
+reach. Registered gesture items use the pointer tracker's eligibility and range.
+The router restores the HUD default when the player loses that aim or access, and
+leaves a crosshair that was already hidden alone. HUD changes follow server ticks.
+
 ## Starting a router
 
 ```ts
@@ -99,6 +105,8 @@ A native Use of a managed target works as follows:
    - `Slider`: `OnChange` with the value at the hit point (click-to-set);
    - ScrollView: `OnScroll` with a 16-pixel arrow step, a rail click that centers
      the thumb on the hit, or the current offset when clicking the thumb.
+   - `Input` and `TextArea`: no change callback. The router opens the player's
+     modal editor instead (see [Text fields](#text-fields)).
 5. The router reports the activated control as pressed for `PressTicks` updates
    (default 4). The pointer line shows an observed Use while aiming at that control.
 
@@ -115,6 +123,79 @@ when used without dispatching a callback. At startup the router also sweeps
 the overworld, nether and end for such proxies; the `Sweep` option changes or
 disables this.
 
+## Text fields
+
+`Input` and `TextArea` are the spatial counterparts of HTML `<input>` and
+`<textarea>`. Neither can be typed into in the world. Activating one opens a
+modal editor for that player: a native form with one text box, **Confirm** and
+**Cancel**. The field stays controlled, so `Value` changes only when your
+`OnChange` handler updates it.
+
+Pass a `TextEditor` when you start the router. `Spatial.TextEditor.Create` builds
+the default form editor from the `@minecraft/server-ui` module you inject:
+
+```ts
+import * as ServerUI from "@minecraft/server-ui";
+
+const router = Spatial.Interaction.Start({
+    World: world,
+    System: system,
+    Pointer: tracker,
+    TextEditor: Spatial.TextEditor.Create(ServerUI, { Confirm: "Save", Cancel: "Back" })
+});
+```
+
+```tsx
+<Input
+    Value={name}
+    Placeholder="Name"
+    EditorTitle="Rename sign"
+    MaxLength={32}
+    EditingDisplay="live"
+    OnChange={(value, event) => setName(value)}
+/>
+
+<TextArea Value={notes} Rows={5} EditingDisplay="concealed" OnChange={setNotes} />
+```
+
+Callbacks fire in this order. Each receives the activation that opened the
+editor:
+
+1. `OnActivate`.
+2. `OnFocus` when the editor opens.
+3. `OnInput(value)` for each draft change while the player types.
+4. `OnChange(value)` when the player confirms.
+5. `OnBlur(outcome)` when the editor closes.
+
+| Outcome | Cause |
+| --- | --- |
+| `confirm` | The player confirmed. `OnChange` has received the draft. |
+| `cancel` | The player pressed Cancel or dismissed the form. |
+| `busy` | The client was showing another screen, so the form never opened. |
+| `removed` | The field was unmounted, hidden, disabled or pointer-disabled, or the player lost the root's audience. The router closes the form. |
+| `disconnect` | The player left. |
+| `disposed` | The router was disposed. |
+| `error` | The form failed to show. The router also reports the error to `OnError`. |
+
+Each player can have one editor open. Another Use while the form is open does
+nothing. Several players can edit the same field at once, and each confirmation
+calls `OnChange`. `MaxLength` truncates drafts and writes the truncated text
+back to the form. `EditorTitle` defaults to "Edit text". `EditorLabel` labels the
+text box and defaults to the `Placeholder`, then to "Text". Without a
+`TextEditor`, a text field only calls `OnActivate`, and the router reports one
+error.
+
+`EditingDisplay` sets what other players see while a form is open:
+
+| Value | Field while editing |
+| --- | --- |
+| `"live"` (default) | The draft and a `_` caret, updated as the player types. The border uses the theme's `Field.ActiveBorder`. |
+| `"unchanged"` | No change. The field keeps showing `Value` with its normal border. |
+| `"concealed"` | A pending style: `Field.ActiveBorder`, `Field.PendingSurface` and a `...` marker in place of the text. This differs from the disabled style, and it never shows the draft. |
+
+The native text box is a single line. A `TextArea` wraps its text and keeps
+line breaks already in `Value`, but players cannot type new ones.
+
 ## Registered gesture items
 
 When a player starts using a registered item while aiming at an eligible
@@ -129,8 +210,8 @@ control, a gesture begins:
   During a drag, the change callback receives the gesture's `useStart` event with
   the current `Point`. Unchanged values are not repeated.
 - **Release.** The native release calls `OnUseRelease`. Press-style controls
-  (buttons, toggles, tab buttons and plain `OnActivate` items) are then
-  activated if the player is still aiming at them and is still eligible.
+  (buttons, toggles, tab buttons, text fields and plain `OnActivate` items) are
+  then activated if the player is still aiming at them and is still eligible.
 - **Stop or completion.** These are ambiguous. If no release follows within one
   further update, the gesture is cancelled with reason `"stop"`.
 

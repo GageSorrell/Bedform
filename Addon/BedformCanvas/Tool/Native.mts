@@ -14,7 +14,7 @@
 /* Pack manifests and reports retain their conventional field order. */
 /* eslint-disable sort-keys, @stylistic/max-len */
 
-import { ConsumerId, Marker } from "../Test/Native/Keys.mjs";
+import { ConsumerId, FixtureItem, Marker } from "../Test/Native/Keys.mjs";
 import { cp, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { Build } from "./Build.mts";
 import { WorldFixture } from "../../../Script/WorldFixture.mts";
@@ -51,7 +51,8 @@ const Pack = Object.freeze({
         Id: ConsumerId.B,
         Script: "1b7baee4-3cc0-43ee-afaa-e387db11da64",
         Target: "b" },
-    Driver: { Directory: "bedform_native_driver",
+    Driver: { Data: "049af8cb-21c5-41dd-84f2-db52f8a95ac4",
+        Directory: "bedform_native_driver",
         Header: "bbf248f9-b289-4cae-9a45-84ccf1f62e21",
         Script: "045b4abb-3f0c-42ea-9b58-7f0ab45bc274" }
 } as const);
@@ -151,7 +152,8 @@ async function Bundle(entry: string, define: Record<string, string> = {}, format
  * @category Testing
  * @since 1.0.0
  */
-async function Fixture(identity: { Directory: string;
+async function Fixture(identity: { Data?: string;
+    Directory: string;
     Header: string;
     Script: string }, name: string,
 script: string, dependencies: Array<Record<string, unknown>>): Promise<void>
@@ -171,8 +173,20 @@ script: string, dependencies: Array<Record<string, unknown>>): Promise<void>
             language: "javascript",
             type: "script",
             uuid: identity.Script,
-            version: [ 1, 0, 0 ] } ],
+            version: [ 1, 0, 0 ] }, ...identity.Data ? [ { type: "data",
+            uuid: identity.Data,
+            version: [ 1, 0, 0 ] } ] : [] ],
         dependencies }, null, 2));
+    if (identity.Data)
+    {
+        await mkdir(path.join(directory, "items"), { recursive: true });
+        await writeFile(path.join(directory, "items/slot_item.json"), JSON.stringify({
+            format_version: "1.26.0",
+            "minecraft:item": { description: { identifier: FixtureItem },
+                components: { "minecraft:icon": "stick",
+                    "minecraft:max_stack_size": 8 } }
+        }));
+    }
 }
 
 /**
@@ -340,10 +354,11 @@ try
 
     const driver = SpatialWidgets ? await Bundle("Test/Native/SpatialWidgets.mts")
         : await Bundle("Test/Native/Driver.mts", { NativeTextOnly: JSON.stringify(TextOnly) });
-    await Fixture(Pack.Driver, "Canvas Native Driver", driver,
-        [ { module_name: "@minecraft/server",
-            version: ServerModule }, { module_name: "@minecraft/server-gametest",
-            version: GameTestModule }, ...(SpatialWidgets ? [ canvasDependency ] : []) ]);
+    await Fixture(SpatialWidgets ? Pack.Driver : { ...Pack.Driver,
+        Data: undefined }, "Canvas Native Driver", driver,
+    [ { module_name: "@minecraft/server",
+        version: ServerModule }, { module_name: "@minecraft/server-gametest",
+        version: GameTestModule }, ...(SpatialWidgets ? [ canvasDependency ] : []) ]);
     const original = Buffer.from(behavior["scripts/main.js"]);
     const observed = SpatialWidgets ? original : Buffer.concat([ Buffer.from("import * as BedformNativeObserverServer from " +
         "\"@minecraft/server\";\n" + await Bundle("Test/Native/Observer.mts", {}, "iife") + ObserverSuffix),

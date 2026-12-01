@@ -58,6 +58,14 @@ export * as Renderer from "./Renderer.js";
 export * as Components from "./Components.js";
 
 /**
+ * Vanilla HUD metrics and Canvas painting for committed Bar components.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as BarArt from "./BarArt.js";
+
+/**
  * Shared committed geometry and local/world coordinate conversion.
  *
  * @category Transforming
@@ -99,12 +107,28 @@ export * as Access from "./Access.js";
 export * as Interaction from "./Interaction.js";
 
 /**
+ * Modal text editors for Input and TextArea, and the default native form editor.
+ *
+ * @category Exports
+ * @since 1.0.0
+ */
+export * as TextEditor from "./TextEditor.js";
+
+/**
  * Explicit private TextPrimitive presentation using the committed text layout.
  *
  * @category Factory
  * @since 1.0.0
  */
 export * as Text from "./Text.js";
+
+/**
+ * Canvas inventory frames and viewer-scoped native item holders.
+ *
+ * @category Factory
+ * @since 1.0.0
+ */
+export * as Inventory from "./Inventory.js";
 
 /**
  * Immutable light, dark and inherited theme selections.

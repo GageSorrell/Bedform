@@ -15,6 +15,7 @@ import { EntityProperty, FocusProperty, HiddenSkin, SkinProperty, WidgetSkin }
     from "../Public/WidgetVisual.ts";
 import { GenerateWidgets, Sources } from "../Tool/WidgetArt.mts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
+import { PNG } from "pngjs";
 import type { Vector } from "../../../Package/Bedform/Source/Spatial/ComponentTypes.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -630,19 +631,37 @@ test("skin slices tile the committed rectangle and keep the border thickness at 
     }
 });
 
+test("each skin slice reads its own band with U reversed, so 2-texel arrow corners are not mirrored", () =>
+{
+    for (const bone of SkinModel.bones.slice(1))
+    {
+        const [ x, y ] = bone.pivot.map((value: number) => value * 2);
+        // A texture-left slice (positive pivot X) reads band 0 from U 4 back to U 0.
+        assert.deepEqual(bone.cubes[0].uv.north, { uv: [ (2 - x) * 4, (1 - y) * 4 ],
+            uv_size: [ -4, 4 ] }, bone.name);
+    }
+});
+
 test("skin cells keep each art's corners, edges and stretched middle texels", () =>
 {
     const input = JSON.parse(readFileSync(new URL("../Assets/Widget/Input.json", import.meta.url), "utf8"));
     const textures = SkinEntity.textures as Record<string, string>;
     for (const [ name, entry ] of Object.entries(WidgetSkin))
     {
-        const source = input.Images[Sources[name as keyof typeof Sources]];
-        const rgba = Buffer.from(source.Rgba, "hex");
+        // Captured skins compare against the client capture; derived skins (scroll arrows and the
+        // hover and horizontal thumbs) compare against the art the generator derives from it.
+        const captured = input.Images[Sources[name as keyof typeof Sources]];
+        const slug = name.replace(/[A-Z]/gu, (letter: string) => "_" + letter.toLowerCase()).slice(1);
+        const generated = Assets.get(`${Resource}textures/bedform_canvas/widget/${slug}.png`);
+        const derived = captured ? undefined : PNG.sync.read(Buffer.from(generated!));
+        const source = captured ?? { Height: derived!.height,
+            Width: derived!.width };
+        const rgba = captured ? Buffer.from(captured.Rgba, "hex") : derived!.data;
         const cell = Buffer.from(Assets.get(`${Resource}${textures[name]}.tga`)!);
-        assert.equal(cell.readUInt16LE(12), 6);
+        assert.equal(cell.readUInt16LE(12), 12);
         const texel = (x: number, y: number): string =>
         {
-            const offset = 18 + (y * 6 + x) * 4;
+            const offset = 18 + (y * 12 + x) * 4;
             return Buffer.from([ cell[offset + 2], cell[offset + 1], cell[offset] ]).toString("hex");
         };
 
@@ -651,17 +670,26 @@ test("skin cells keep each art's corners, edges and stretched middle texels", ()
         const [ borderX, borderY ] = entry.Border;
         if (borderX === 0)
         {
-            assert.equal(texel(2, 2), original(0, 0), name);
-            assert.equal(texel(3, 3), original(source.Width - 1, source.Height - 1), name);
+            assert.equal(texel(4, 4), original(0, 0), name);
+            assert.equal(texel(7, 7), original(source.Width - 1, source.Height - 1), name);
             continue;
         }
 
         assert.equal(texel(0, 0), original(0, 0), name);
-        assert.equal(texel(5, 5), original(source.Width - 1, source.Height - 1), name);
-        assert.equal(texel(5, 0), original(source.Width - 1, 0), name);
-        assert.equal(texel(2, 2), original(borderX, borderY), name);
-        assert.equal(texel(3, 3), original(source.Width - borderX - 1, source.Height - borderY - 1), name);
-        assert.equal(texel(1, 1), original(borderX - 1, borderY - 1), name);
+        assert.equal(texel(11, 11), original(source.Width - 1, source.Height - 1), name);
+        assert.equal(texel(11, 0), original(source.Width - 1, 0), name);
+        assert.equal(texel(4, 4), original(borderX, borderY), name);
+        assert.equal(texel(3, 3), original(borderX - 1, borderY - 1), name);
+        if (name === "FrameOpaque")
+        {
+            for (let y = 0; y < 4; y++)
+            {
+                for (let x = 0; x < 4; x++)
+                {
+                    assert.equal(texel(x, y), original(x, y), name);
+                }
+            }
+        }
     }
 });
 

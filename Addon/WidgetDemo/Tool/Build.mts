@@ -12,16 +12,12 @@
 /* Pack content retains authored Bedrock key ordering. */
 /* eslint-disable sort-keys */
 
-import { DepthSuffix, OrientedSuffix, Rectangle,
-    Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
-import { EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
-import { TitleOf, TitlePrefix } from "../Script/Cursor.ts";
+import * as Beam from "../Script/Beam.ts";
+import { BeamEntity, EntityProperty, Item, PanelEntity, ToggleFill } from "../Script/Keys.ts";
+import { DepthSuffix, OrientedSuffix, Rectangle } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { Build as BuildCanvas } from "../../BedformCanvas/Tool/Build.mts";
-import { DefaultColors } from "../../../Package/Bedform/Source/Spatial/Pointer.js";
-import { DeniedColors } from "../Script/App.ts";
-import { PNG } from "pngjs";
 import { PanelColor } from "../Script/Scene.ts";
 import { build } from "esbuild";
 import path from "node:path";
@@ -156,81 +152,362 @@ async function WritePanelQuad(packs: Packs): Promise<void>
         render_controllers: { [controller]: { geometry: "Geometry.default",
             materials: [ { "*": "Material.default" } ],
             textures: [ "Texture.default" ] } } });
-    const tga = Buffer.alloc(18 + 16 * 16 * 4);
+    await WriteEmissiveTexture(packs, texture, PanelColor);
+}
+
+/**
+ * Writes an uncompressed 32-bit TGA whose pixels come from a callback returning red, green, blue
+ * and alpha bytes, with the first row at the top.
+ *
+ * @category Serialization
+ * @since 1.0.22
+ */
+async function WriteTga(packs: Packs, texture: string, width: number, height: number,
+    pixel: (x: number, y: number) => readonly [ number, number, number, number ]): Promise<void>
+{
+    const tga = Buffer.alloc(18 + width * height * 4);
     tga[2] = 2; // Uncompressed true-color image with a BGRA pixel array.
-    tga[12] = 16;
-    tga[14] = 16;
+    tga.writeUInt16LE(width, 12);
+    tga.writeUInt16LE(height, 14);
     tga[16] = 32;
-    tga[17] = 8;
-    const rgb = Buffer.from(PanelColor.slice(1), "hex");
-    // With entity_emissive_alpha, 255 receives lighting. Vanilla spider eyes use mask value 3.
-    tga.fill(Buffer.from([ rgb[2], rgb[1], rgb[0], 3 ]), 18);
+    tga[17] = 8; // Eight alpha bits; rows run from the bottom up.
+    for (let y = 0; y < height; y++)
+    {
+        for (let x = 0; x < width; x++)
+        {
+            const [ red, green, blue, alpha ] = pixel(x, y);
+            tga.set([ blue, green, red, alpha ], 18 + ((height - 1 - y) * width + x) * 4);
+        }
+    }
+
     const file = path.join(packs.Resource, texture + ".tga");
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, tga);
 }
 
 /**
- * Builds a center-anchored HUD line for each pointer color and routes private cursor titles to it.
+ * Writes a 16 by 16 solid-color TGA for entity_emissive_alpha.
  *
  * @category Serialization
- * @since 1.0.20
+ * @since 1.0.21
  */
-async function WriteCursor(packs: Packs): Promise<void>
+async function WriteEmissiveTexture(packs: Packs, texture: string, color: string): Promise<void>
 {
-    const size = 24;
-    const textureDirectory = "textures/ui/widget_demo";
-    await mkdir(path.join(packs.Resource, textureDirectory), { recursive: true });
-    const title = "#widget_demo_cursor_title";
-    const titleBinding = { binding_type: "global",
-        binding_condition: "always",
-        binding_name: "#hud_title_text_string",
-        binding_name_override: title };
-    const colors = new Set([ ...Object.values(DefaultColors), ...Object.values(DeniedColors) ]);
-    const controls = [];
-    for (const color of colors)
-    {
-        const name = `cursor_${color.slice(1).toLowerCase()}`;
-        const texture = `${textureDirectory}/${name}`;
-        const image = new PNG({ width: size,
-            height: size });
-        const rgb = Buffer.from(color.slice(1), "hex");
-        for (let y = 2; y < size - 2; y++)
-        {
-            for (let x = 2; x < size - 2; x++)
-            {
-                if (Math.abs(x - y) <= 1)
-                {
-                    const index = (y * size + x) * 4;
-                    image.data[index] = rgb[0];
-                    image.data[index + 1] = rgb[1];
-                    image.data[index + 2] = rgb[2];
-                    image.data[index + 3] = 255;
-                }
-            }
-        }
-        await writeFile(path.join(packs.Resource, `${texture}.png`), PNG.sync.write(image));
+    const rgb = Buffer.from(color.slice(1), "hex");
+    // With entity_emissive_alpha, 255 receives lighting. Vanilla spider eyes use mask value 3.
+    await WriteTga(packs, texture, 16, 16, (): readonly [ number, number, number, number ] =>
+        [ rgb[0], rgb[1], rgb[2], 3 ]);
+}
 
-        controls.push({ [name]: { type: "image",
-            anchor_from: "center",
-            anchor_to: "center",
-            offset: [ 13, 13 ],
-            size: [ size, size ],
-            texture,
-            layer: 31,
-            visible: false,
-            bindings: [ titleBinding, { binding_type: "view",
-                source_property_name: `(${title} = '${TitleOf(Tint(color))}')`,
-                target_property_name: "#visible" } ] } });
+/**
+ * UV layout for the beam: its tapered tip at the hand, its middle, and the fade of its far end.
+ * The tip and fade strips run along U for the side faces and, from VerticalTip, along V for the top
+ * and bottom faces.
+ *
+ * @category Constant
+ * @since 1.0.32
+ */
+const BeamAtlas = Object.freeze({ Fade: 0,
+    Middle: 96,
+    Padding: 2,
+    Strip: 28,
+    Tip: 64,
+    VerticalTip: 32 });
+
+/**
+ * Solid tiles after the beam's regions, sampled by the cursor's front, inner and outer faces.
+ *
+ * @category Constant
+ * @since 1.0.34
+ */
+const CursorAtlas: Readonly<Record<Beam.Piece.Surface, number>> = Object.freeze({ front: 128,
+    inner: 144,
+    outer: 160 });
+
+/**
+ * Side of each cursor tile in texels.
+ *
+ * @category Constant
+ * @since 1.0.34
+ */
+const CursorTile = 16;
+
+/**
+ * Stencil value that the cursor's fronts write and its other faces test against.
+ *
+ * @category Constant
+ * @since 1.0.35
+ */
+const CursorStencil = 0x5a;
+
+const AtlasWidth = 256;
+const LevelHeight = 64;
+const AtlasHeight = LevelHeight * Beam.OpacityLevels;
+
+/**
+ * Writes the beam's color and opacity ramps to the regions sampled by the beam mesh, and the
+ * cursor's translucent, shaded tiles of the same color. Along each strip, 0 is the beam's end and 1
+ * is its middle: the tip falls from opaque to the middle's opacity, and the fade rises from fully
+ * transparent to it. The atlas repeats once per opacity level, each copy below the last and scaled
+ * toward fully transparent.
+ *
+ * @category Serialization
+ * @since 1.0.32
+ */
+async function WriteBeamTexture(packs: Packs, texture: string, color: string): Promise<void>
+{
+    const rgb = Buffer.from(color.slice(1), "hex");
+    const shades: Readonly<Record<Beam.Piece.Surface, number>> = { front: 1,
+        inner: Beam.Cursor.InnerShade,
+        outer: Beam.Cursor.OuterShade };
+    const opaque = (x: number, y: number): readonly [ number, number, number, number ] =>
+    {
+        const within = (key: Beam.Piece.Surface): boolean =>
+            x >= CursorAtlas[key] && x < CursorAtlas[key] + CursorTile;
+        const surface = (Object.keys(shades) as Array<Beam.Piece.Surface>).find(within);
+        if (surface && y < CursorTile)
+        {
+            const shade = shades[surface];
+            return [ Math.round(rgb[0] * shade), Math.round(rgb[1] * shade), Math.round(rgb[2] * shade),
+                Math.round(255 * Beam.Cursor.Opacity) ];
+        }
+
+        const along = (start: number): number => Math.min(1, Math.max(0,
+            ((y < BeamAtlas.VerticalTip ? x - start : y - BeamAtlas.VerticalTip) - BeamAtlas.Padding) /
+                (BeamAtlas.Strip - 1)));
+        if (x >= BeamAtlas.Fade && x < BeamAtlas.Fade + 32 && y < 64)
+        {
+            // Smoothstep, so the fade meets the middle without a visible edge.
+            const t = along(BeamAtlas.Fade);
+            return [ rgb[0], rgb[1], rgb[2], Math.round(255 * Beam.MiddleAlpha * t * t * (3 - 2 * t)) ];
+        }
+
+        if (x >= 128 || y >= 64 || x < BeamAtlas.Tip)
+        {
+            return [ rgb[0], rgb[1], rgb[2], 0 ];
+        }
+
+        const fraction = along(BeamAtlas.Tip);
+        const fade = x >= BeamAtlas.Middle ? 1 : Math.min(1, Math.max(0, 2 * fraction - 1));
+        return [ rgb[0], rgb[1], rgb[2],
+            Math.round(255 * (Beam.MiddleAlpha + (1 - fade) * (1 - Beam.MiddleAlpha))) ];
+    };
+
+    // Each opacity level repeats the opaque atlas below the last, scaled toward transparent.
+    await WriteTga(packs, texture, AtlasWidth, AtlasHeight,
+        (x: number, y: number): readonly [ number, number, number, number ] =>
+        {
+            const level = Math.floor(y / LevelHeight);
+            const [ red, green, blue, alpha ] = opaque(x, y % LevelHeight);
+            return [ red, green, blue,
+                Math.round(alpha * (Beam.OpacityLevels - 1 - level) / (Beam.OpacityLevels - 1)) ];
+        });
+}
+
+/**
+ * Writes the per-player pointer beam and cursor actor. The client poses it from its own camera on
+ * every frame (see Script/Beam.ts). It renders only while its color property is a palette index,
+ * which only the owner receives.
+ *
+ * @category Serialization
+ * @since 1.0.21
+ */
+async function WriteBeam(packs: Packs): Promise<void>
+{
+    const slug = "pointer_beam";
+    const geometry = `geometry.widget_demo.${slug}`;
+    const animation = `animation.widget_demo.${slug}`;
+    const controller = `controller.render.widget_demo.${slug}`;
+    const passController = (surface: Beam.Piece.Surface): string => `${controller}_cursor_${surface}`;
+    const material = "widget_demo_beam";
+    const cursorMaterial = "widget_demo_cursor";
+    const color = `query.property('${EntityProperty.BeamColor}')`;
+    const angle = (limit: number): object => ({ type: "float",
+        range: [ -limit - 0.5, limit + 0.5 ],
+        default: 0.0001,
+        client_sync: true });
+    const flag = { type: "bool",
+        default: false,
+        client_sync: true };
+    await Json(path.join(packs.Behavior, `entities/${slug}.json`), { format_version: "1.26.50",
+        "minecraft:entity": { description: { identifier: BeamEntity,
+            is_spawnable: false,
+            is_summonable: true,
+            properties: { [EntityProperty.BeamColor]: { type: "int",
+                range: [ Beam.Hidden, Beam.Palette.length - 1 ],
+                default: Beam.Hidden,
+                client_sync: true },
+            [EntityProperty.BeamLine]: flag,
+            [EntityProperty.BeamRing]: flag,
+            [EntityProperty.BeamPressed]: flag,
+            [EntityProperty.BeamPlanePitch]: angle(90),
+            [EntityProperty.BeamPlaneYaw]: angle(180),
+            [EntityProperty.BeamPlaneOffset]: angle(2 * Beam.Reach) } },
+        components: {
+            "minecraft:collision_box": { width: 0,
+                height: 0 },
+            "minecraft:physics": { has_collision: false,
+                has_gravity: false },
+            "minecraft:pushable_by_entity": { presets: [ { push_mode: "none" } ] },
+            "minecraft:damage_sensor": { triggers: [ { cause: "all",
+                deals_damage: "no" } ] },
+            "minecraft:fire_immune": {},
+            "minecraft:body_rotation_blocked": {}
+        } } });
+
+    // The slime's outer layer blends on actors. This variant also neither culls nor writes depth, so
+    // the faint middle does not hide particle widget art drawn after it. The cursor's variant keeps
+    // the slime's back-face culling, so of its translucent faces only those facing the camera draw. It
+    // draws only where the stencil is unmarked and marks what it draws, so across its passes (see
+    // Beam.Passes) each pixel shows one face. It writes no depth either, so widget art behind the
+    // cursor still shows through it.
+    const stencil = { stencilFunc: "NotEqual",
+        stencilFailOp: "Keep",
+        stencilDepthFailOp: "Keep",
+        stencilPassOp: "Replace" };
+    await Json(path.join(packs.Resource, "materials/entity.material"), { materials: { version: "1.0.0",
+        [`${material}:slime_outer`]: { "+states": [ "DisableCulling", "DisableDepthWrite" ] },
+        [`${cursorMaterial}:slime_outer`]: {
+            "+states": [ "DisableDepthWrite", "EnableStencilTest", "StencilWrite" ],
+            frontFace: stencil,
+            backFace: stencil,
+            stencilRefOverride: true,
+            stencilRef: CursorStencil,
+            stencilReadMask: 255,
+            stencilWriteMask: 255 } } });
+
+    const textures: Record<string, string> = {};
+    for (const [ index, hex ] of Beam.Palette.entries())
+    {
+        const texture = `textures/entity/${slug}_${hex.slice(1).toLowerCase()}`;
+        textures[`color${index}`] = texture;
+        await WriteBeamTexture(packs, texture, hex);
     }
 
-    await Json(path.join(packs.Resource, "ui/hud_screen.json"), { namespace: "hud",
-        hud_content: { modifications: [ { array_name: "controls",
-            operation: "insert_back",
-            value: controls } ] },
-        "hud_title_text/title_frame": { bindings: [ titleBinding, { binding_type: "view",
-            source_property_name: `(${title} = (${title} - '${TitlePrefix}'))`,
-            target_property_name: "#visible" } ] } });
+    await Json(path.join(packs.Resource, `entity/${slug}.entity.json`), { format_version: "1.10.0",
+        "minecraft:client_entity": { description: { identifier: BeamEntity,
+            materials: { cursor: cursorMaterial,
+                default: material },
+            textures,
+            geometry: { default: geometry },
+            animations: { pose: animation },
+            scripts: { initialize: [ "v.cursor_progress = 0; v.cursor_alpha = 0;",
+                "v.beam_alpha = 0; v.beam_depth = 0;",
+                "v.cursor_world_x = 0; v.cursor_world_y = 0; v.cursor_world_z = 0;",
+                "v.cursor_pitch = 0; v.cursor_yaw = 0;" ],
+            pre_animation: Beam.Molang.PreAnimation,
+            animate: [ "pose" ] },
+            // Listed in drawing order: the beam, then the cursor's passes in order.
+            render_controllers: [ { [controller]: `${color} >= 0` },
+                ...Beam.Passes.map((surface: Beam.Piece.Surface): object =>
+                    ({ [passController(surface)]: `${color} >= 0` })) ] } } });
+
+    const half = 16 * Beam.Thickness / 2;
+    const tip = 16 * Beam.TipShare;
+    const fade = 16 * Beam.FadeShare;
+    const { Fade, Middle, Padding, Strip, Tip, VerticalTip } = BeamAtlas;
+    const middle = { uv: [ Middle + Padding, Padding ],
+        uv_size: [ Strip, Strip ] };
+    const cap = { uv: [ Tip + Padding, Padding ],
+        uv_size: [ Strip / 4, Strip / 4 ] };
+    // The sides of an end of the beam, sampling a strip so that its start lies at the beam's end.
+    const tipSides = (near: boolean, start: number = Tip): object =>
+    {
+        const horizontal = { uv: [ start + Padding, Padding ],
+            uv_size: [ Strip, Strip ] };
+        const reverseHorizontal = { uv: [ start + Padding + Strip, Padding ],
+            uv_size: [ -Strip, Strip ] };
+        const vertical = { uv: [ start + Padding, VerticalTip + Padding ],
+            uv_size: [ Strip, Strip ] };
+        const reverseVertical = { uv: [ start + Padding, VerticalTip + Padding + Strip ],
+            uv_size: [ Strip, -Strip ] };
+        // East and up start at the cube's maximum Z. West and down start at minimum Z.
+        return { down: near ? reverseVertical : vertical,
+            east: near ? horizontal : reverseHorizontal,
+            up: near ? vertical : reverseVertical,
+            west: near ? reverseHorizontal : horizontal };
+    };
+
+    // Each piece is a unit cube that the animation moves and scales, drawn by one bone per surface,
+    // each with that surface's faces. Each face samples its surface's tile.
+    const pieces = Beam.Pieces.flatMap((piece: Beam.Piece): Array<object> =>
+        Beam.SurfacesOf(piece).map((surface: Beam.Piece.Surface): object => ({
+            name: Beam.BoneOf(piece, surface),
+            parent: "cursor",
+            pivot: [ 0, 0, 0 ],
+            cubes: [ { origin: [ -8, -8, 0 ],
+                size: [ 16, 16, 16 ],
+                uv: Object.fromEntries(Object.entries(piece.Faces)
+                    .filter(([ , drawn ]: [ string, Beam.Piece.Surface ]): boolean => drawn === surface)
+                    .map(([ face ]: [ string, Beam.Piece.Surface ]): [ string, object ] => [ face,
+                        { uv: [ CursorAtlas[surface] + 4, 4 ],
+                            uv_size: [ CursorTile / 2, CursorTile / 2 ] } ])) } ] })));
+    const bonesOf = (surface: Beam.Piece.Surface): Array<string> => Beam.Pieces
+        .filter((piece: Beam.Piece): boolean => Beam.SurfacesOf(piece).includes(surface))
+        .map((piece: Beam.Piece): string => Beam.BoneOf(piece, surface));
+    const hidden = (bones: ReadonlyArray<string>): Array<object> =>
+        bones.map((bone: string): object => ({ [bone]: "0" }));
+    await Json(path.join(packs.Resource, `models/entity/${slug}.geo.json`), { format_version: "1.19.30",
+        "minecraft:geometry": [ { description: { identifier: geometry,
+            texture_width: AtlasWidth,
+            texture_height: AtlasHeight,
+            // The camera may be anywhere within the anchor radius, and draws up to the pointer's range.
+            visible_bounds_width: 2 * Beam.Reach,
+            visible_bounds_height: 2 * Beam.Reach,
+            visible_bounds_offset: [ 0, 0, 0 ] },
+        bones: [ { name: "toward",
+            pivot: [ 0, 0, 0 ] },
+        { name: "eye",
+            parent: "toward",
+            pivot: [ 0, 0, 0 ] },
+        { name: "beam",
+            parent: "eye",
+            pivot: [ 0, 0, 0 ],
+            // One block along -Z, which is forward; the animation scales it to the beam's length, so
+            // the tip at the hand and the fading far end stay the same shares of it. The far end has no
+            // cap, so it vanishes at the cursor.
+            cubes: [ { origin: [ -half, -half, -tip ],
+                size: [ 2 * half, 2 * half, tip ],
+                uv: { ...tipSides(true),
+                    south: cap } },
+            { origin: [ -half, -half, -16 + fade ],
+                size: [ 2 * half, 2 * half, 16 - tip - fade ],
+                uv: { down: middle,
+                    east: middle,
+                    up: middle,
+                    west: middle } },
+            { origin: [ -half, -half, -16 ],
+                size: [ 2 * half, 2 * half, fade ],
+                uv: tipSides(false, Fade) } ] },
+        { name: "cursor",
+            parent: "eye",
+            pivot: [ 0, 0, 0 ] },
+        ...pieces ] } ] });
+    await Json(path.join(packs.Resource, `animations/${slug}.animation.json`), { format_version: "1.8.0",
+        animations: { [animation]: { loop: true,
+            bones: Beam.Molang.Bones } } });
+    const arrays = { textures: { "Array.colors": Beam.Palette.map((_: string, index: number): string =>
+        `Texture.color${index}`) } };
+    await Json(path.join(packs.Resource, `render_controllers/${slug}.json`), { format_version: "1.8.0",
+        render_controllers: { [controller]: {
+            arrays,
+            geometry: "Geometry.default",
+            materials: [ { "*": "Material.default" } ],
+            part_visibility: hidden([ "cursor", ...Beam.Passes.flatMap(bonesOf) ]),
+            uv_anim: { offset: [ 0, `v.beam_level / ${Beam.OpacityLevels}` ],
+                scale: [ 1, 1 ] },
+            textures: [ `Array.colors[math.max(0, ${color})]` ] },
+        // The cursor takes the beam's color, as Meta's cursor and beam share theirs in each state.
+        ...Object.fromEntries(Beam.Passes.map((surface: Beam.Piece.Surface): [ string, object ] =>
+            [ passController(surface), {
+                arrays,
+                geometry: "Geometry.default",
+                materials: [ { "*": "Material.cursor" } ],
+                part_visibility: hidden([ "beam", ...Beam.Passes
+                    .filter((other: Beam.Piece.Surface): boolean => other !== surface).flatMap(bonesOf) ]),
+                uv_anim: { offset: [ 0, `v.cursor_level / ${Beam.OpacityLevels}` ],
+                    scale: [ 1, 1 ] },
+                textures: [ `Array.colors[math.max(0, ${color})]` ] } ])) } });
 }
 
 /**
@@ -313,7 +590,9 @@ export async function Build(): Promise<Packs>
             version },
         references["bedform-canvas-bp.mcpack"],
         { module_name: "@minecraft/server",
-            version: "2.10.0" } ] });
+            version: "2.10.0" },
+        { module_name: "@minecraft/server-ui",
+            version: "2.3.0" } ] });
     const lang: Array<string> = [];
     for (const item of Items)
     {
@@ -337,7 +616,7 @@ export async function Build(): Promise<Packs>
     await writeFile(path.join(packs.Resource, "texts/en_US.lang"), lang.join("\n") + "\n");
     await Json(path.join(packs.Resource, "texts/languages.json"), [ "en_US" ]);
     await WritePanelQuad(packs);
-    await WriteCursor(packs);
+    await WriteBeam(packs);
     await Json(path.join(packs.Resource, "animations/item_use_probe.animation.json"), {
         format_version: "1.8.0",
         animations: {
@@ -356,7 +635,7 @@ export async function Build(): Promise<Packs>
         alias: { "bedform/Canvas/Surface": path.join(Source, "Canvas/Surface.ts") },
         bundle: true,
         entryPoints: [ "Script/Main.ts" ],
-        external: [ "@minecraft/server" ],
+        external: [ "@minecraft/server", "@minecraft/server-ui" ],
         format: "esm",
         legalComments: "none",
         logLevel: "warning",

@@ -12,7 +12,10 @@
 /* Pixel and pack fixtures preserve semantic field order and infer contextual callbacks. */
 /* eslint-disable sort-keys, @typescript-eslint/typedef */
 
-import { GenerateWidgets, Sources } from "../Tool/WidgetArt.mjs";
+import { EntityProperty, Inventory, InventoryAsset } from
+    "../../../Package/Bedform/Source/Spatial/Internal/InventoryAssets.js";
+import { FrameArtOf, FrameMinimum, FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
+import { GenerateWidgets, RecipeTab, Sources, SubtleTab } from "../Tool/WidgetArt.mjs";
 import { WidgetEntity, WidgetImages, WidgetStyle } from "../Public/Widget.generated.js";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { Build } from "../Tool/Build.mjs";
@@ -98,6 +101,148 @@ test("every captured state preserves target-client pixels, alpha and original sl
         "textures/ui/disabledButtonNoBorder");
 });
 
+test("tab button styles and subtle icon masks derive from the crafting-screen references", () =>
+{
+    const outputs = GenerateWidgets(true);
+    const common = Input.References["ui_common.json"] as Record<string, Record<string, unknown>>;
+    const inventory = Input.References["inventory_screen.json"] as Record<string, Record<string, unknown>>;
+    assert.deepEqual(common["help_button@common.button"].size, [ 15, 15 ]);
+    assert.equal(common["help_button@common.button"]["$default_texture|default"],
+        `textures/ui/${Sources.DocumentationLightNormal}`);
+    assert.deepEqual(common["close_button"]["$close_button_panel_size|default"], [ 15, 15 ]);
+    assert.ok(JSON.stringify(common["light_close_button@close_button"]).includes(Sources.CloseLightHover));
+    assert.deepEqual(common["tab_icon_image"].size, [ RecipeTab.Icon, RecipeTab.Icon ]);
+    const navigation = JSON.stringify(inventory["tab_navigation_panel_layout"]);
+    assert.match(navigation, /"construction_tab_panel":\{"type":"panel","size":\[25,"100%"\]/u);
+    assert.match(navigation, /"size":\["100%","100% \+ 4px"\]/u);
+    assert.ok(JSON.stringify(inventory).includes(`"$unchecked_default_image":"textures/ui/${
+        Sources.RecipeTabNormal}LeftMost"`));
+    assert.deepEqual(WidgetStyle.TabButton.Recipe, { ...RecipeTab,
+        Reference: "crafting.top_tab@common_tabs.tab_top",
+        Border: 4 });
+    assert.equal(RecipeTab.Height, 23 + RecipeTab.Overlap);
+    assert.deepEqual({ Width: WidgetStyle.TabButton.Subtle.Width,
+        Height: WidgetStyle.TabButton.Subtle.Height }, SubtleTab);
+
+    const hex = (tint: string): string =>
+        (tint.length === 7 ? tint + "FF" : tint).slice(1).toLowerCase();
+    for (const family of [ "Documentation", "Close" ] as const)
+    {
+        const key = WidgetImages[`Subtle${family}Icon`].Image.Particle.replace(":widget_", "/widget/");
+        const mask = PNG.sync.read(Buffer.from(outputs.get(`${Resource}textures/${key}.png`)!));
+        assert.deepEqual([ mask.width, mask.height ], [ SubtleTab.Width, SubtleTab.Height ]);
+        for (const theme of [ "Light", "Dark" ] as const)
+        {
+            for (const state of [ "Normal", "Hover", "Pressed" ] as const)
+            {
+                // Recomposing the background, mask and ink reproduces every captured texel.
+                const colors = WidgetStyle.TabButton.Subtle[family][theme][state];
+                const source = Input.Images[Sources[`${family}${theme}${state}`]];
+                const texels = Array.from({ length: mask.width * mask.height }, (_, index) =>
+                    (mask.data[index * 4 + 3] === 255 ? hex(colors.Ink) : hex(colors.Background)));
+                assert.equal(texels.join(""), source.Rgba, `${family}${theme}${state}`);
+            }
+        }
+    }
+
+    // Documentation and close share their placement but not their glyphs or hover colors.
+    assert.notDeepEqual(WidgetImages.SubtleDocumentationIcon.Image, WidgetImages.SubtleCloseIcon.Image);
+    assert.notEqual(WidgetStyle.TabButton.Subtle.Documentation.Light.Hover.Background,
+        WidgetStyle.TabButton.Subtle.Close.Light.Hover.Background);
+});
+
+test("framed panels follow the target client references and tile without gaps", () =>
+{
+    const common = Input.References["ui_common.json"] as Record<string, Record<string, unknown>>;
+    const furnace = Input.References["furnace_screen.json"] as Record<string, unknown>;
+    const inventory = Input.References["inventory_screen.json"] as Record<string, unknown>;
+    const progress = Input.References["progress_screen.json"] as Record<string, unknown>;
+    assert.match(JSON.stringify(furnace["right_panel@common.root_panel"]), /@common\.common_panel/u);
+    assert.match(JSON.stringify(inventory["recipe_book@common.root_panel"]), /@common\.common_panel/u);
+    assert.equal(common.common_panel["$dialog_background|default"], "common.dialog_background_opaque");
+    assert.equal(common["dialog_background_opaque@dialog_background_common"].texture,
+        "textures/ui/dialog_background_opaque");
+    for (const panel of [ progress.world_modal_progress_panel, progress.server_fetch_panel ])
+    {
+        assert.match(JSON.stringify(panel), /"\$dialog_background":"dialog_background_hollow_3"/u);
+    }
+
+    assert.equal(common["dialog_background_hollow_3@dialog_background_hollow_common"].texture,
+        "textures/ui/dialog_background_hollow_3");
+    const hollow = common["dialog_background_hollow_common@dialog_background_common"];
+    assert.equal(hollow["$fill_alpha|default"], 0.8);
+    assert.equal(hollow["$dialog_background_texture|default"], "textures/ui/control");
+    assert.equal(Input.Images.control.Rgba, "090909ff".repeat(4));
+    assert.equal(FrameArtOf("crafting"), FrameArtOf("furnace"));
+
+    for (const [ variant, name ] of [ [ "crafting", "FrameOpaque" ], [ "furnace", "FrameOpaque" ],
+        [ "loading", "FrameLoading" ] ] as const)
+    {
+        const art = FrameArtOf(variant);
+        const { Image, Metadata } = WidgetImages[name];
+        assert.deepEqual([ art.Particle, art.Width, art.Height ],
+            [ Image.Particle, Image.Width, Image.Height ]);
+        const slice = Metadata.nineslice_size;
+        const borders = typeof slice === "number" ? [ slice, slice, slice, slice ] : slice;
+        assert.deepEqual([ art.Border.Left, art.Border.Top, art.Border.Right, art.Border.Bottom ], borders);
+        const [ left, top, right, bottom ] = borders!;
+        const min = FrameMinimum(variant);
+        assert.deepEqual(min, { Width: left! + right!,
+            Height: top! + bottom! });
+        const source = Input.Images[Sources[name]];
+        for (const [ Width, Height ] of [ [ min.Width, min.Height ], [ 63, 79 ], [ 214, 114 ] ])
+        {
+            const sprites = FrameSprites(variant, { X: -3,
+                Y: 7,
+                Width,
+                Height }, { Layer: 4 });
+            assert.equal(sprites.length, Width === min.Width ? 4 : 9);
+            assert.ok(sprites.every((sprite) => sprite.Layer === 4));
+            const sourceIndex = (p: number, size: number, original: number, start: number,
+                end: number): number =>
+                p < start ? p : p >= size - end ? p - size + original :
+                    start + Math.floor((p - start) * (original - start - end) / (size - start - end));
+            const output = Array.from({ length: Width * Height }, () => "");
+            for (const sprite of sprites)
+            {
+                const box = sprite.Bounds;
+                for (let y = 0; y < box.Height; y++)
+                {
+                    for (let x = 0; x < box.Width; x++)
+                    {
+                        const index = (box.Y - 7 + y) * Width + box.X + 3 + x;
+                        assert.equal(output[index], "", "frame slices overlap");
+                        if (sprite.Particle !== Image.Particle)
+                        {
+                            assert.equal(variant, "loading");
+                            assert.equal(sprite.Tint, "#090909CC");
+                            output[index] = "090909cc";
+                            continue;
+                        }
+
+                        const uv = sprite.UV!;
+                        const u = uv.X + Math.floor(x * uv.Width / box.Width);
+                        const v = uv.Y + Math.floor(y * uv.Height / box.Height);
+                        const texel = (v * source.Width + u) * 8;
+                        output[index] = source.Rgba.slice(texel, texel + 8);
+                    }
+                }
+            }
+
+            for (let index = 0; index < output.length; index++)
+            {
+                const u = sourceIndex(index % Width, Width, source.Width, left!, right!);
+                const v = sourceIndex(Math.floor(index / Width), Height, source.Height, top!, bottom!);
+                const texel = (v * source.Width + u) * 8;
+                const isWell = variant === "loading" && u >= left! && u < source.Width - right! &&
+                    v >= top! && v < source.Height - bottom!;
+                const expected = isWell ? "090909cc" : source.Rgba.slice(texel, texel + 8);
+                assert.equal(output[index], expected);
+            }
+        }
+    }
+});
+
 test("all sprite particles use shared UV, orientation and tint serialization without glyph allocation", () =>
 {
     const outputs = GenerateWidgets(true);
@@ -170,6 +315,13 @@ test("proxies have no body, collisions, gravity, AI, pickup or loot; holder reta
         assert.ok(geo.bones.every((bone: Record<string, unknown>) => !bone.cubes));
         if (kind === "ItemHolder")
         {
+            assert.equal(id, InventoryAsset.Holder);
+            assert.deepEqual(c["minecraft:transient"], {});
+            assert.equal(entity.description.properties[EntityProperty.Visible].default, false);
+            const client = JSON.parse(Buffer.from(outputs.get(
+                `${Resource}entity/${slug}.entity.json`)!).toString())["minecraft:client_entity"].description;
+            assert.match(client.scripts.scale, new RegExp(EntityProperty.Visible));
+            assert.match(client.scripts.scale, /: 0\.0$/u);
             assert.deepEqual(geo.bones, Input.HolderBones);
             assert.ok(geo.bones.some((bone: Record<string, unknown>) => bone.name === "rightitem"));
             assert.ok(c["minecraft:equipment"].slot_drop_chance.every(
@@ -177,6 +329,9 @@ test("proxies have no body, collisions, gravity, AI, pickup or loot; holder reta
         }
     }
 
+    assert.equal(WidgetImages.SlotNormal.Image.Particle, InventoryAsset.Slot);
+    assert.equal(WidgetImages.SlotNormal.Image.Height, Inventory.SlotPixels);
+    assert.equal(WidgetImages.SlotNormal.Image.Width, Inventory.SlotPixels);
     assert.deepEqual(JSON.parse(Buffer.from(outputs.get(
         "behavior_packs/bedform_canvas/loot_tables/bedform_canvas/empty.json")!).toString()), { pools: [] });
 });

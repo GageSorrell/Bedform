@@ -4,8 +4,8 @@
     {
       "description": {
         "identifier": "geometry.bedform_canvas.widget_visual_skin",
-        "texture_width": 6,
-        "texture_height": 6,
+        "texture_width": 12,
+        "texture_height": 12,
         "visible_bounds_width": 16,
         "visible_bounds_height": 16,
         "visible_bounds_offset": [
@@ -46,12 +46,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    0,
+                    4,
                     0
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -81,12 +81,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    2,
+                    8,
                     0
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -116,12 +116,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    4,
+                    12,
                     0
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -151,12 +151,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    0,
-                    2
+                    4,
+                    4
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -186,12 +186,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    2,
-                    2
+                    8,
+                    4
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -221,12 +221,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    4,
-                    2
+                    12,
+                    4
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -256,12 +256,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    0,
-                    4
+                    4,
+                    8
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -291,12 +291,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    2,
-                    4
+                    8,
+                    8
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }
@@ -326,12 +326,12 @@
               "uv": {
                 "north": {
                   "uv": [
-                    4,
-                    4
+                    12,
+                    8
                   ],
                   "uv_size": [
-                    2,
-                    2
+                    -4,
+                    4
                   ]
                 }
               }

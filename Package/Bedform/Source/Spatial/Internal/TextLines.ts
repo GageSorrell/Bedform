@@ -74,6 +74,19 @@ export interface PreparedLine extends Line {
 }
 
 /**
+ * The nominal line pitch of a font in layout pixels. Legacy lines that need the fine font fall back
+ * to the shorter Unicode pitch.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+export function LinePitch(font: TextProps["Font"]): number
+{
+    return font === TextFont.Ten ? TenCellHeight
+        : font === TextFont.Legacy ? Measurement.Limits.LargePitch : Measurement.Limits.UnicodePitch;
+}
+
+/**
  * Places the visible line within the available width, leaving overwide glyphs at the start.
  *
  * @category Converting

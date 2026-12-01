@@ -1,7 +1,7 @@
 # WidgetDemo focus and Use latency
 
 This procedure covers Bedform-yur.1. It uses the existing focus tracker and
-follow-crosshair interaction proxy, the near-spawn Pause and Quit buttons, and
+follow-crosshair interaction proxy, the relocated Pause and Quit buttons at Z −102.5, and
 the Controls panel's tick-sampled Lamp toggle from Bedform-pfj. Use the same
 conditions when comparing changes under Bedform-yur.4, .6, and .8. The server
 fixture under Bedform-ty2k.17 and the client acceptance under Bedform-ty2k.18

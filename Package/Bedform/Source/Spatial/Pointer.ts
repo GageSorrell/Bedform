@@ -53,6 +53,28 @@ export const DefaultColors = Object.freeze({
 } as const);
 
 /**
+ * Ray-casting presentation values for conventional hand and controller rays. Distances use one
+ * block per metre and transition times are in seconds. Backends opt in to this presentation.
+ *
+ * @category Configuration
+ * @since 1.0.0
+ */
+export const Raycasting = Object.freeze({
+    BeamFade: 0.25,
+    BeamFadeLength: 0.1,
+    BeamStart: 0.1,
+    ControllerLength: 0.35,
+    Hover: 0.3,
+    HoverColor: "#FFFFFF",
+    Press: 0.08,
+    Range: 10,
+    Release: 0.1,
+    Removal: 0.5,
+    SelectColor: "#001E78",
+    SelectedRadius: 0.83
+} as const);
+
+/**
  * Default tracker values. Range is the targeting distance in blocks from the eye. Thickness is the
  * line width in blocks. PressTicks is how long an observed Use is shown. OcclusionTolerance lets a
  * widget flush with a block face win over that block. The hand offsets, in blocks along the view's
@@ -223,8 +245,10 @@ const Containers: ReadonlySet<string> = new Set<string>([
  */
 const Controls: ReadonlySet<string> = new Set<string>([
     Kind.Button,
+    Kind.Input,
     Kind.Slider,
     Kind.TabButton,
+    Kind.TextArea,
     Kind.Toggle
 ]);
 
@@ -403,9 +427,9 @@ function EndOf(layout: Layout.Result, item: Layout.Item): number
 }
 
 /**
- * Checks whether a committed item is an interactive control: a Button, Toggle, Slider or TabButton,
- * or any item with an OnActivate, OnUseStart, OnUseRelease or OnCancel callback. ScrollView tracks are
- * interactive regions of their own.
+ * Checks whether a committed item is an interactive control: a Button, Toggle, Slider, TabButton, Input
+ * or TextArea, or any item with an OnActivate, OnUseStart, OnUseRelease or OnCancel callback.
+ * ScrollView tracks are interactive regions of their own.
  *
  * @category Predicate
  * @since 1.0.0

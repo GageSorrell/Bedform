@@ -17,6 +17,9 @@ import { InternalProp, Kind } from "./Internal/ComponentKind.js";
 import { LineOffset, Prepare, Substitute, UnsupportedGlyph } from "./Internal/TextLines.js";
 import type { PreparedLine, Substitution } from "./Internal/TextLines.js";
 import type { Context } from "./Internal/ComponentRules.js";
+import { FrameMinimum } from "../Canvas/Frame.js";
+import type { FrameVariant } from "../Canvas/Frame.js";
+import { Inventory } from "./Internal/InventoryAssets.js";
 import type { Node } from "./Internal/Surface.js";
 
 /**
@@ -105,7 +108,8 @@ export const ScrollbarThickness = 6 as const;
 
 /**
  * Committed scrollbar artwork in View pixels. Start and End are the optional square arrow buttons.
- * The rail and thumb share their cross-axis thickness. Track on the owning item includes the arrows
+ * The thumb and arrows share one cross-axis thickness; the rail is two pixels narrower (at least
+ * one pixel) and centered beneath them. Track on the owning item includes the arrows
  * and the full pointer strip. Depth is the rail's paint plane.
  *
  * @category Model
@@ -149,6 +153,20 @@ export interface Item extends Policy {
     readonly ScrollRange?: Point;
     readonly Track?: Box;
     readonly Scrollbar?: Scrollbar;
+}
+
+/**
+ * Depth budget for the centered inventory model before it touches the frame or count. The cube's
+ * rotated corners span 10 × (cos(30°) × √2 + sin(30°)) pixels along the normal at default size.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+export function InventoryHalfDepth(item: Item, pixelsPerBlock: number): number
+{
+    const pixels = Math.min(item.Bounds.Width, item.Bounds.Height);
+    return (item.Props.Presentation === "flat" ? 0.5 : 8.625) * pixels /
+        (Inventory.IconPixels * pixelsPerBlock);
 }
 
 /**
@@ -221,6 +239,20 @@ interface Size {
     readonly Width: number;
     readonly Height: number;
     readonly Lines?: ReadonlyArray<PreparedLine>;
+}
+
+/**
+ * One painted box in a View's depth ordering: an item's own bounds, or the scrollbar track
+ * painted after its ScrollView's last descendant.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+interface PaintEntry {
+    readonly Box: Box;
+    readonly Item: Item;
+    readonly Order: number;
+    readonly Track: boolean;
 }
 
 /**
@@ -322,7 +354,8 @@ function Validate(
 
         const childContext = ChildContext(context, node.Type);
         CheckProps(node.Type, node.Props);
-        if ((node.Type === Kind.ItemStack || node.Type === Kind.Mob) && context.Ancestors.includes(Kind.ScrollView))
+        const native = node.Type === Kind.ItemStack || node.Type === Kind.Mob;
+        if (native && context.Ancestors.includes(Kind.ScrollView))
         {
             throw new Error("ScrollView cannot clip native ItemStack or Mob children.");
         }
@@ -341,6 +374,23 @@ function Validate(
         if (node.Type === Kind.Tabs && children.some((child: Node) => child.Type !== Kind.TabButton))
         {
             throw new Error("Tabs accepts only TabButton children.");
+        }
+
+        if (node.Type === Kind.Bar && children.some((child: Node) => child.Type !== Kind.Text))
+        {
+            throw new Error("Bar accepts only explicit Text children.");
+        }
+
+        if (node.Type === Kind.FramedPanel || node.Type === Kind.TitledPanel)
+        {
+            const attached = node.Type === Kind.TitledPanel
+                ? children.flatMap((child: Node) =>
+                    child.Type === Kind.Content ? VisibleChildren(child.Children) : [ child ])
+                : children;
+            if (attached.filter((child: Node) => child.Type === Kind.Tabs).length > 1)
+            {
+                throw new Error("A framed panel accepts at most one Tabs strip.");
+            }
         }
 
         if (
@@ -401,14 +451,16 @@ function ScrollbarOf(track: Box, vertical: boolean, arrows: boolean, range: numb
     const railLength = length - 2 * square;
     const thumbLength = Math.min(railLength, Math.max(8, railLength * length / (length + range)));
     const thumbStart = square + (railLength - thumbLength) * offset / range;
-    const box = (start: number, size: number): Box => vertical
-        ? Rect(track.X + track.Width - width, track.Y + start, width, size)
-        : Rect(track.X + start, track.Y + track.Height - width, size, width);
+    // The rail is two pixels narrower than the thumb and arrows and centered beneath them.
+    const railWidth = Math.min(width, Math.max(1, width - 2));
+    const box = (start: number, size: number, thickness: number = width): Box => vertical
+        ? Rect(track.X + track.Width - (width + thickness) / 2, track.Y + start, thickness, size)
+        : Rect(track.X + start, track.Y + track.Height - (width + thickness) / 2, size, thickness);
     return Object.freeze({ Depth: 0,
-        Rail: box(square, railLength),
+        Rail: box(square, railLength, railWidth),
         Thumb: box(thumbStart, thumbLength),
-        ...(square ? { Start: box(0, square),
-            End: box(length - square, square) } : {}) });
+        ...(square ? { End: box(length - square, square),
+            Start: box(0, square) } : {}) });
 }
 
 /**
@@ -437,15 +489,23 @@ function PolicyOf(props: Types.BoxProps, parent: Policy): Policy
  * @category Mapping
  * @since 1.0.0
  */
-function Plans(nodes: ReadonlyArray<Node>, parent: Policy): ReadonlyArray<Plan>
+function Plans(nodes: ReadonlyArray<Node>, parent: Policy, title: boolean = false): ReadonlyArray<Plan>
 {
     return nodes.flatMap((node: Node): Array<Plan> =>
     {
-        const props = node.Props as Plan["Props"];
+        const props = (title && node.Type === Kind.Text
+            ? { ...node.Props,
+                MinWidth: undefined,
+                Position: undefined,
+                TextAlign: "center",
+                Width: undefined,
+                X: undefined,
+                Y: undefined }
+            : node.Props) as Plan["Props"];
         const policy = PolicyOf(props, parent);
         if (node.Type === Kind.InputScope)
         {
-            return [ ...Plans(node.Children, policy) ];
+            return [ ...Plans(node.Children, policy, title) ];
         }
 
         if (node.Type === "#text")
@@ -471,7 +531,7 @@ function Plans(nodes: ReadonlyArray<Node>, parent: Policy): ReadonlyArray<Plan>
                 };
         return [
             {
-                Children: text ? [] : Plans(node.Children, policy),
+                Children: text ? [] : Plans(node.Children, policy, node.Type === Kind.Title),
                 Node: node,
                 Padding: padding,
                 Policy: policy,
@@ -575,7 +635,99 @@ function Content(node: Node): TextContent
 function Lines(plan: Plan, width?: number): ReadonlyArray<PreparedLine>
 {
     const content = plan.Text!;
-    return Prepare(content.Value, content.Runs, plan.Props as Types.TextProps, width, content.Substituted);
+    const props = plan.Props as Types.TextProps;
+    const lines = Prepare(content.Value, content.Runs, props, width, content.Substituted);
+    const limit = plan.Props[InternalProp.MaxLines] as number | undefined;
+    if (limit === undefined || lines.length <= limit)
+    {
+        return lines;
+    }
+
+    if (plan.Props[InternalProp.Keep] !== "end")
+    {
+        return Object.freeze(lines.slice(0, limit));
+    }
+
+    if (limit === 1 && width !== undefined)
+    {
+        return Object.freeze([ Suffix(content, props, width) ]);
+    }
+
+    const kept = lines.slice(-limit);
+    const top = kept[0]!.Y;
+    return Object.freeze(kept.map((line: PreparedLine) => Object.freeze({ ...line,
+        Y: line.Y - top })));
+}
+
+/**
+ * Prepares the longest suffix of a text that fits one line of the available width, keeping its
+ * source offsets in the full value. Suffixes start on Unicode code point boundaries.
+ *
+ * @category Mapping
+ * @since 1.0.0
+ */
+function Suffix(content: TextContent, props: Types.TextProps, width: number): PreparedLine
+{
+    const value = content.Value;
+    const starts: Array<number> = [];
+    let offset = 0;
+    for (const character of value)
+    {
+        starts.push(offset);
+        offset += character.length;
+    }
+
+    const from = (start: number): ReadonlyArray<PreparedLine> => Prepare(
+        value.slice(start),
+        content.Runs.flatMap((run: Run): Array<Run> =>
+        {
+            const first = Math.max(run.Start, start);
+            const end = run.Start + run.Length;
+            return end > first ? [ Object.freeze({ ...run,
+                Length: end - first,
+                Start: first - start }) ] : [];
+        }),
+        props,
+        width
+    );
+    // Shorter suffixes never need more lines, so the first fitting start is found by bisection.
+    let low = 0;
+    let high = starts.length - 1;
+    while (low < high)
+    {
+        const middle = (low + high) >> 1;
+        if (from(starts[middle]!).length <= 1)
+        {
+            high = middle;
+        }
+        else
+        {
+            low = middle + 1;
+        }
+    }
+
+    const start = starts[low] ?? 0;
+    const line = from(start)[0]!;
+    return Object.freeze({ ...line,
+        Start: line.Start + start });
+}
+
+/**
+ * A node's minimum size: MinWidth and MinHeight, raised for a framed panel to the size at which its
+ * frame's corners and borders draw unscaled.
+ *
+ * @category Getter
+ * @since 1.0.0
+ */
+function MinimumOf(plan: Plan): Size
+{
+    const props = plan.Props;
+    const frame = plan.Node.Type === Kind.FramedPanel || plan.Node.Type === Kind.TitledPanel
+        ? FrameMinimum(props.Variant as FrameVariant | undefined)
+        : { Height: 0,
+            Width: 0 };
+    return { Height: Math.max(props.MinHeight ?? 0, frame.Height),
+        Width: Math.max(props.MinWidth ?? 0, frame.Width) };
 }
 
 /**
@@ -596,15 +748,14 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
         const height = assignedHeight ?? (typeof props.Height === "number" ? props.Height : undefined);
         const px = padding.Left + padding.Right;
         const py = padding.Top + padding.Bottom;
+        const minimum = MinimumOf(plan);
+        const innerWidth = width === undefined ? undefined : Math.max(0, Math.max(width, minimum.Width) - px);
         let naturalWidth = 0;
         let naturalHeight = 0;
         let lines: ReadonlyArray<PreparedLine> | undefined;
         if (plan.Text)
         {
-            const available = width === undefined
-                ? undefined
-                : Math.max(0, Math.max(props.MinWidth ?? 0, width) - px);
-            lines = Lines(plan, available);
+            lines = Lines(plan, innerWidth);
             naturalWidth = Math.max(0, ...lines.map((line: PreparedLine) => line.Width));
             const last = lines.at(-1)!;
             naturalHeight = last.Y + last.Height;
@@ -619,9 +770,8 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
                     child,
                     !plan.Row &&
                         props.Align === "stretch" &&
-                        width !== undefined &&
                         typeof child.Props.Width !== "number"
-                        ? Math.max(0, width - px)
+                        ? innerWidth
                         : undefined,
                     plan.Row &&
                         props.Align === "stretch" &&
@@ -643,20 +793,13 @@ function Measure(plan: Plan, assignedWidth?: number, assignedHeight?: number): S
             );
             naturalWidth = plan.Row ? main : cross;
             naturalHeight = plan.Row ? cross : main;
-            if (
-                plan.Node.Type === Kind.TitledPanel &&
-                height !== undefined &&
-                height < naturalHeight + py
-            )
-            {
-                throw new Error("TitledPanel is too short for its title and content insets.");
-            }
         }
 
         return {
-            Height: Math.max(props.MinHeight ?? 0, height ?? naturalHeight + py),
+            Height: Math.max(minimum.Height, height ?? 0,
+                height === undefined || plan.Node.Type === Kind.TitledPanel ? naturalHeight + py : 0),
             Lines: lines,
-            Width: Math.max(props.MinWidth ?? 0, width ?? naturalWidth + px)
+            Width: Math.max(minimum.Width, width ?? naturalWidth + px)
         };
     }
     catch (error)
@@ -806,9 +949,9 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             ...plan.Policy,
             Scroll: scroll,
             ...(scrollRange ? { ScrollRange: scrollRange } : {}),
-            ...(track ? { Track: track,
-                Scrollbar: ScrollbarOf(track, vertical, props.Arrows === true,
-                    vertical ? scrollRange!.Y : scrollRange!.X, vertical ? scroll!.Y : scroll!.X) } : {}),
+            ...(track ? { Scrollbar: ScrollbarOf(track, vertical, props.Arrows === true,
+                vertical ? scrollRange!.Y : scrollRange!.X, vertical ? scroll!.Y : scroll!.X),
+            Track: track } : {}),
             Text:
                 plan.Text
                     ? Object.freeze({
@@ -836,7 +979,9 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
             }
         }
 
-        const childClip = viewport ? (clip ? Intersect(clip, content) : content) : clip;
+        const childClip = viewport || plan.Node.Type === Kind.Title
+            ? (clip ? Intersect(clip, content) : content)
+            : clip;
         const justifyFree = growth ? 0 : free;
         let cursor =
             props.Justify === "center" ? justifyFree / 2 : props.Justify === "end" ? justifyFree : 0;
@@ -900,11 +1045,13 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
 
                 const tabSize = Measure(child);
                 const inset = (child.Props.Inset as number) ?? 0;
+                // Overlap at most the strip's height keeps the strip attached to the upper edge.
+                const overlap = Math.min((child.Props.Overlap as number) ?? 0, tabSize.Height);
                 place(
                     child,
                     viewId,
                     currentFrame.X + currentFrame.Width - inset - tabSize.Width,
-                    currentFrame.Y - tabSize.Height + ((child.Props.Overlap as number) ?? 0),
+                    currentFrame.Y - tabSize.Height + overlap,
                     plan.Node.Id,
                     tabSize.Width,
                     tabSize.Height,
@@ -965,6 +1112,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                 );
                 const dimension = node.Props.Dimension as string | Types.Dimension;
                 const layerDepth = (node.Props.LayerDepth as number) ?? SurfaceDefaults.LayerDepth;
+                const pixelsPerBlock = (node.Props.PixelsPerBlock as number) ?? DefaultPixelsPerBlock;
                 const painted = items.slice(before).filter((item: Item) => !item.Hidden);
                 const last = new Map<number, number>();
                 for (const item of items.slice(before).reverse())
@@ -975,21 +1123,46 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                     }
                 }
 
-                const entries = painted.flatMap((item: Item) => [
-                    { Box: item.Bounds, Item: item, Order: item.Order, Track: false },
-                    ...(item.Track ? [ { Box: item.Track, Item: item,
-                        Order: (last.get(item.Id) ?? item.Order) + 0.5, Track: true } ] : [])
-                ]).sort((a, b) => a.Order - b.Order || b.Item.Order - a.Item.Order);
-                const depths = Depths(entries.map(({ Box: box, Item: item }) => ({
+                const paintEntries = (item: Item): Array<PaintEntry> =>
+                {
+                    const own: PaintEntry = { Box: item.Bounds,
+                        Item: item,
+                        Order: item.Order,
+                        Track: false };
+                    return item.Track
+                        ? [ own, { Box: item.Track,
+                            Item: item,
+                            Order: (last.get(item.Id) ?? item.Order) + 0.5,
+                            Track: true } ]
+                        : [ own ];
+                };
+
+                const byPaintOrder = (a: PaintEntry, b: PaintEntry): number =>
+                    a.Order - b.Order || b.Item.Order - a.Item.Order;
+                const entries: ReadonlyArray<PaintEntry> = painted.flatMap(paintEntries).sort(byPaintOrder);
+                const clipped = ({ Box: box, Item: item }: PaintEntry): Pick<Item, "Bounds" | "Layer"> => ({
                     Bounds: item.Clip ? Intersect(box, item.Clip) : box,
                     Layer: item.Layer
-                })), layerDepth);
-                entries.forEach(({ Item: { Order }, Track }, index: number): void =>
+                });
+                const depths: ReadonlyArray<number> = Depths(entries.map(clipped), layerDepth);
+                entries.forEach(({ Item: { Order }, Track }: PaintEntry, index: number): void =>
                 {
-                    const item = items[Order]!;
+                    const item: Item = items[Order]!;
+                    const stack = item.Type === Kind.StackCount ? items.find(
+                        (ancestor: Item) => ancestor.Id === item.ParentId
+                    ) : undefined;
+                    const depth = stack
+                        ? Math.max(
+                            depths[index]!,
+                            stack.Depth + 2 * InventoryHalfDepth(stack, pixelsPerBlock) + layerDepth
+                        )
+                        : depths[index]!;
                     items[Order] = Object.freeze(Track
-                        ? { ...item, Scrollbar: Object.freeze({ ...item.Scrollbar!, Depth: depths[index]! }) }
-                        : { ...item, Depth: depths[index]! });
+                        ? { ...item,
+                            Scrollbar: Object.freeze({ ...item.Scrollbar!,
+                                Depth: depths[index]! }) }
+                        : { ...item,
+                            Depth: depth });
                 });
                 views.push(
                     Object.freeze({
@@ -998,7 +1171,7 @@ export function Compute(nodes: ReadonlyArray<Node>, revision: number = 0): Resul
                         Extent: Rect(minX, minY, maxX - minX, maxY - minY),
                         Id: node.Id,
                         LayerDepth: layerDepth,
-                        PixelsPerBlock: (node.Props.PixelsPerBlock as number) ?? DefaultPixelsPerBlock,
+                        PixelsPerBlock: pixelsPerBlock,
                         Transform: PoseOf(node.Props.Transform as Types.Pose | undefined)
                     })
                 );
