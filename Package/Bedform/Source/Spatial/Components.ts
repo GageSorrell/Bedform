@@ -17,12 +17,12 @@ import { DefaultFrameVariant, FrameArtOf, FrameMinimum, FrameVariants, IsFrameVa
     from "../Canvas/Frame.js";
 import { type ImageDescriptor, IsDescriptor } from "../Canvas/Image.js";
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
+import { MaxResolution, PreviewRaster } from "./Internal/RasterGrid.js";
 import type { Raster, RasterInput } from "./Internal/RasterSource.js";
 import type { Activation } from "./ComponentTypes.js";
 import { Core } from "./Internal/React/Core.js";
 import type { FrameVariant } from "../Canvas/Frame.js";
 import { LinePitch } from "./Internal/TextLines.js";
-import { PreviewRaster } from "./Internal/RasterGrid.js";
 import type { ReactElement } from "./React/index.js";
 import { TextFont } from "./ComponentTypes.js";
 import type { TextStyle } from "./Internal/ComponentRules.js";
@@ -863,7 +863,8 @@ export function Image(props: Props.ImageProps): ReactElement
         (!Number.isInteger(Colors) || Colors < 1 || Colors > 256)) ||
         (typeof Dither === "number" && (!Number.isFinite(Dither) || Dither < 0 || Dither > 1)) ||
         (ObjectFit !== undefined && ![ "contain", "cover", "fill" ].includes(ObjectFit)) ||
-        (Resolution !== undefined && (!Number.isInteger(Resolution) || Resolution < 1 || Resolution > 64)) ||
+        (Resolution !== undefined &&
+            (!Number.isInteger(Resolution) || Resolution < 1 || Resolution > MaxResolution)) ||
         (PixelSize !== undefined &&
             (!Number.isFinite(PixelSize) || PixelSize <= 0 || Resolution !== undefined)) ||
         (!Number.isInteger(cells) || cells < 1 || cells > 64) ||

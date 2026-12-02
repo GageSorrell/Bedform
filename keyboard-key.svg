@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="76" height="72" viewBox="0 0 19 18" shape-rendering="crispEdges">
+    <title>Keyboard key</title>
+    <!-- One unit is one texture pixel. Palette matches the controller glyphs. -->
+    <g id="key">
+        <!-- Bottom side of the keycap. -->
+        <rect x="1" y="14" width="17" height="3" fill="#313131"/>
+        <!-- Right side of the keycap, bevelled into the bottom side. -->
+        <rect x="16" y="1" width="2" height="14" fill="#3e3e3e"/>
+        <rect x="17" y="15" width="1" height="1" fill="#3e3e3e"/>
+        <!-- Top face. -->
+        <rect x="1" y="1" width="14" height="12" fill="#4b4b4b"/>
+        <!-- Rim highlight along the face's right and bottom edges. -->
+        <rect x="15" y="1" width="1" height="13" fill="#535353"/>
+        <rect x="1" y="13" width="14" height="1" fill="#535353"/>
+        <!-- Outline, with the corner pixels cut. -->
+        <rect x="1" y="0" width="17" height="1" fill="#151515"/>
+        <rect x="1" y="17" width="17" height="1" fill="#151515"/>
+        <rect x="0" y="1" width="1" height="16" fill="#151515"/>
+        <rect x="18" y="1" width="1" height="16" fill="#151515"/>
+    </g>
+    <!-- Placeholder legend: replace with the key's glyph. The face spans x 1-15, y 1-13. -->
+    <g id="glyph" fill="#ffffff">
+        <rect x="8" y="5" width="1" height="1"/>
+        <rect x="7" y="6" width="1" height="1"/>
+        <rect x="6" y="7" width="5" height="1"/>
+        <rect x="7" y="8" width="1" height="1"/>
+        <rect x="8" y="9" width="1" height="1"/>
+    </g>
+</svg>

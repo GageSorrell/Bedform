@@ -34,6 +34,9 @@ typed widgets, child rules and committed geometry. The
 Build spatial graphs with [NodeEditor](Documentation/spatial-node-editor.md) at
 `bedform/Spatial/NodeEditor` or `Spatial.NodeEditor`.
 
+On a dedicated server, ask one player to type live on their phone, or to send a single image, with
+[phone input](Documentation/spatial-phone-input.md) at `bedform/Spatial/PhoneInput`.
+
 Register static PNGs and vertical flipbooks through
 [Canvas.Images](Documentation/canvas-images.md). Builds supply a typed virtual
 descriptor module and stage image textures and particles into the selected

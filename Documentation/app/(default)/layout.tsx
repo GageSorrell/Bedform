@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Provider } from "@/components/provider";
-import { favicon, metadata } from "@/lib/metadata";
+import { metadata } from "@/lib/metadata";
+import { ThemeFavicon } from "../../../Website/Shared/ThemeFavicon";
 
 // Load the library stylesheet through the bundler rather than with an @import in
 // global.css: Tailwind rebases the url()s of an inlined stylesheet with a
@@ -17,8 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="icon" href={favicon.svg} type="image/svg+xml" />
-        <link rel="icon" href={favicon.ico} sizes="32x32" />
+        <ThemeFavicon />
       </head>
       <body className="flex min-h-screen flex-col font-sans">
         <Provider>{children}</Provider>

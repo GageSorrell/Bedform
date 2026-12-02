@@ -9,8 +9,46 @@
  * @license   MIT
  */
 
-import type { GifReader } from "omggif";
 import type { Raster } from "./RasterSource.js";
+
+export namespace GifReader
+{
+    /**
+     * The placement, timing and disposal of one GIF frame, as omggif reports them. Delay is in
+     * hundredths of a second, and transparent_index is null when the frame has no transparent color.
+     *
+     * @category Model
+     * @since 1.0.0
+     */
+    export interface Frame
+    {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+        readonly delay: number;
+        readonly disposal: number;
+        readonly transparent_index: number | null;
+    }
+}
+
+/**
+ * The part of omggif's GifReader that GIF decoding uses. Bedform declares it, instead of importing
+ * omggif's community types, so published declarations never refer to a types-only package that
+ * consumers do not install. loopCount returns null when the GIF has no looping extension.
+ *
+ * @category Model
+ * @since 1.0.0
+ */
+export interface GifReader
+{
+    readonly width: number;
+    readonly height: number;
+    numFrames(): number;
+    frameInfo(frame: number): GifReader.Frame;
+    loopCount(): number | null;
+    decodeAndBlitFrameRGBA(frame: number, pixels: Uint8Array): void;
+}
 
 /**
  * Fully composited frames with exclusive end times in milliseconds.

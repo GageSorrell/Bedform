@@ -87,7 +87,7 @@
 }
 
 :where(
-  button.ore-icon-button:active:not(:disabled),
+  button.ore-icon-button:active:not(:disabled, [data-ore-suppress-press] *),
   button.ore-icon-button.preview-pressed:not(:disabled)
 ) {
   --ore-icon-button-background: var(--ore-color-neutral-background-pressed);

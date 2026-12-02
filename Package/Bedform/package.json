@@ -63,6 +63,10 @@
       "types": "./Distribution/Spatial/NodeEditor.d.ts",
       "import": "./Distribution/Spatial/NodeEditor.js"
     },
+    "./Spatial/PhoneInput": {
+      "types": "./Distribution/Spatial/PhoneInput.d.ts",
+      "import": "./Distribution/Spatial/PhoneInput.js"
+    },
     "./Canvas/Image": {
       "types": "./Distribution/Canvas/Image.d.ts",
       "import": "./Distribution/Canvas/Image.js"
@@ -350,7 +354,7 @@
     "typecheck:tools": "tsc -p tsconfig.tools.json",
     "lint": "eslint Source Test Tool",
     "test": "npm run build && node --import tsx --test Test/*.test.mts",
-    "verify": "npm run text-metrics:check && npm run react-vendor:check && npm run check:config && npm run typecheck && npm test && npm run typecheck:tools && npm run lint",
+    "verify": "npm run text-metrics:check && npm run react-vendor:check && npm run phone-input-protocol:check && npm run check:config && npm run typecheck && npm test && npm run typecheck:tools && npm run lint",
     "lint:vectors": "eslint Source/Vector2.ts Source/Vector3.ts Source/Internal/Vector.ts Test/Vector*.mts",
     "test:vectors": "npm run build:pure && node --import tsx --test Test/Vector*.test.mts",
     "verify:vectors": "npm run typecheck:pure && npm run build:pure && npm run typecheck:tools && npm run lint && npm run test:pure",
@@ -402,6 +406,8 @@
     "text-metrics:check": "node --import tsx Tool/TextMetrics.mts --check",
     "react-vendor": "node --import tsx Tool/ReactVendor.mts",
     "react-vendor:check": "node --import tsx Tool/ReactVendor.mts --check",
+    "phone-input-protocol": "node --import tsx Tool/PhoneInputProtocol.mts",
+    "phone-input-protocol:check": "node --import tsx Tool/PhoneInputProtocol.mts --check",
     "test:react-vendor": "npm run build && node --import tsx --test Test/ReactVendor.test.mts",
     "test:canvas-images": "npm run build && node --import tsx --test Test/CanvasImages.test.mts",
     "build:canvas": "node --import tsx Tool/PrepareCanvas.mts",
@@ -412,7 +418,8 @@
     "test:spatial-layout": "npm run build && node --import tsx --test Test/SpatialLayout.test.mts Test/ReactPacked.test.mts",
     "test:spatial-pointer": "node --import tsx --test Test/SpatialPointer.test.mts",
     "test:spatial-access": "node --import tsx --test Test/SpatialAccess.test.mts",
-    "test:spatial-interaction": "node --import tsx --test Test/SpatialInteraction.test.mts"
+    "test:spatial-interaction": "node --import tsx --test Test/SpatialInteraction.test.mts",
+    "test:phone-input": "node --import tsx --test Test/PhoneInput.test.mts"
   },
   "peerDependenciesMeta": {
     "effect": {

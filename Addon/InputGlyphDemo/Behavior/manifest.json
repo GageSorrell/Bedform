@@ -1,0 +1,27 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Input Glyph Demo",
+    "description": "Displays native Bedrock input glyphs in the action bar.",
+    "uuid": "3821e804-bb8e-4e2c-97ef-9a4151a74a25",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 60]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "224ce289-b632-4e39-a83e-bddae45b4e14",
+      "version": [1, 0, 0]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "entry": "scripts/main.js",
+      "uuid": "a18318c8-c11d-445b-8ccd-8859b3c608a4",
+      "version": [1, 0, 0]
+    }
+  ],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "2.11.0" }
+  ]
+}

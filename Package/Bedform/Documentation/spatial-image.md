@@ -111,8 +111,8 @@ Preview configurations apply to runtime raster sources.
   parent dimensions or size it with other layout content. `ObjectFit="contain"`
   centers the whole image and leaves margins as needed. `ObjectFit="cover"`
   centers and crops it. `ObjectFit="fill"` stretches it and is the default.
-- `Resolution` selects 1–64 sample pixels along the longest displayed image
-  edge. `PixelSize` instead requests a sample size in world blocks (one block
+- `Resolution` selects 1–128 sample pixels along the longest displayed image
+  edge. At 128, a square image spans 64 octant cells across and 32 down. `PixelSize` instead requests a sample size in world blocks (one block
   is approximately one meter). These are mutually exclusive. Samples are
   square and the renderer rounds to the nearest grid it can fit inside the box.
 - Automatic resolution uses source dimensions, sampled local contrast, the

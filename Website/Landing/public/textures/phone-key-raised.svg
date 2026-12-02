@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="19" height="18" viewBox="0 0 19 18" shape-rendering="crispEdges">
+  <!-- Keycap from keyboard-key.svg. The button supplies the legend. -->
+  <rect x="1" y="14" width="17" height="3" fill="#313131"/>
+  <rect x="16" y="1" width="2" height="14" fill="#3e3e3e"/>
+  <rect x="17" y="15" width="1" height="1" fill="#3e3e3e"/>
+  <rect x="1" y="1" width="14" height="12" fill="#4b4b4b"/>
+  <rect x="15" y="1" width="1" height="13" fill="#535353"/>
+  <rect x="1" y="13" width="14" height="1" fill="#535353"/>
+  <path fill="#151515" d="M1 0h17v1H1zM1 17h17v1H1zM0 1h1v16H0zM18 1h1v16h-1z"/>
+</svg>

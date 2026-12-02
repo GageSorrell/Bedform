@@ -5,9 +5,14 @@ import "@bedform/ui/styles.css";
 import "./monospace.css";
 import "./site.css";
 
+import { ThemeFavicon } from "./ThemeFavicon";
+
 export function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <ThemeFavicon />
+      </head>
       <body>
         <header className="site-header">
           <a className="site-brand" href="https://bedform.dev">

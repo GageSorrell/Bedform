@@ -153,6 +153,7 @@
 
 :where(
   .ore-launch-button:active:not(
+      [data-ore-suppress-press] *,
       :disabled,
       [data-disabled],
       [aria-disabled="true"]

@@ -1,0 +1,10 @@
+{
+  "name": "@sorrell/input-glyph-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo:prepare": "node --import tsx Tool/Demonstration.mts",
+    "demo:input-glyph": "node --import tsx \"../../Script/Deprecated/Demonstration/Source/start.mts\" --server \"Demonstration/input-glyph/server\""
+  }
+}

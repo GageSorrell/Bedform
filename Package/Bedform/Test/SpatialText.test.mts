@@ -19,7 +19,7 @@ import * as React from "../Source/Spatial/React/index.js";
 import * as Renderer from "../Source/Spatial/Renderer.js";
 import * as Text from "../Source/Spatial/Text.js";
 import { Decode, Download } from "../Source/Spatial/Internal/RasterSource.js";
-import { Estimate, Rasterize } from "../Source/Spatial/Internal/RasterGrid.js";
+import { Estimate, MaxResolution, Rasterize } from "../Source/Spatial/Internal/RasterGrid.js";
 import { GlyphWidth, Utf8Bytes } from "../Source/Spatial/Measurement.js";
 import { InternalProp, Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import { Canvas } from "../Source/Spatial/Internal/TextMetrics.generated.js";
@@ -847,6 +847,10 @@ test("runtime raster formats, palette controls and automatic physical resolution
         PixelSize: 0.25 }, 32, 1), 16);
     assert.equal(Estimate(raster, box, { Source: bytes,
         Resolution: 13 }, 32, 1), 13);
+    assert.equal(Estimate(raster, box, { Source: bytes,
+        PixelSize: 0.001 }, 32, 1), MaxResolution);
+    const finest = Rasterize(raster, box, { Source: bytes }, MaxResolution)!;
+    assert.deepEqual([ MaxResolution, finest.Width, finest.Height ], [ 128, 128, 64 ]);
     assert.ok(Estimate(raster, box, { Source: bytes }, 128, 1) >
         Estimate(raster, box, { Source: bytes }, 128, 16));
     assert.ok(Estimate(raster, box, { Source: bytes }, 256, 1) >

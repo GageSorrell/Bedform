@@ -1,0 +1,484 @@
+/* The phone input page. Touch targets are at least 48 px. */
+
+.phone-page {
+  --phone-shell-width: 40rem;
+  --phone-panel-gap: 1rem;
+  --phone-strip-edge: var(--ore-size-unit);
+  --phone-strip-height: calc(3.5rem + max(0.5rem, env(safe-area-inset-bottom)) + var(--phone-strip-edge));
+  min-height: 100dvh;
+  margin-bottom: calc(-1 * clamp(3rem, 7vw, 6rem));
+  padding-bottom: calc(6rem + var(--phone-keyboard-inset, 0px));
+  background-color: #2b1e14;
+  /* Pixel Perfection CE dirt, CC BY-SA 4.0; see /terms. Darkened so text stays readable. */
+  background-image:
+    linear-gradient(rgb(10 8 6 / 62%), rgb(10 8 6 / 62%)),
+    url("/textures/pixel-perfection/dirt.png");
+  background-size: auto, 4rem 4rem;
+  image-rendering: pixelated;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (width < 48rem) {
+  .phone-page:has(.phone-strip) {
+    padding-bottom: calc(var(--phone-strip-height) + var(--phone-keyboard-inset, 0px));
+  }
+}
+
+.phone-shell {
+  box-sizing: border-box;
+  display: grid;
+  gap: 1.25rem;
+  width: min(100%, var(--phone-shell-width));
+  margin-inline: auto;
+  padding: 1.25rem var(--landing-gutter);
+  image-rendering: auto;
+}
+
+.phone-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.phone-heading {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.phone-heading h1 {
+  margin: 0;
+  font-family: var(--ore-font-prose);
+  font-size: clamp(1.5rem, 6vw, 2.125rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.phone-heading h1.phone-keyboard-heading {
+  font-family: var(--ore-font-label);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.phone-purpose {
+  margin: 0.5rem 0 0;
+  color: var(--ore-color-gray-20);
+  overflow-wrap: anywhere;
+}
+
+.phone-touch,
+.phone-page .ore-button {
+  min-height: 3rem;
+  min-width: 3rem;
+}
+
+.phone-card {
+  padding: 1.25rem;
+  border: 1px solid var(--landing-rule);
+  background: rgb(25 28 25 / 94%);
+}
+
+.phone-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.phone-card h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.phone-card p,
+.phone-hint,
+.phone-steps {
+  color: var(--ore-color-gray-20);
+  line-height: 1.55;
+}
+
+.phone-proof-digits {
+  margin: 0.75rem 0;
+  color: white !important;
+  font-family: var(--ore-font-monospace);
+  font-size: clamp(2.75rem, 16vw, 4rem);
+  letter-spacing: 0.3em;
+  text-align: center;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.phone-steps {
+  margin: 0 0 1rem;
+  padding-inline-start: 1.5rem;
+}
+
+.phone-working {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--ore-color-gray-20);
+}
+
+.phone-working .ore-button-spinner,
+.phone-banner .ore-button-spinner {
+  position: static;
+  display: inline-block;
+}
+
+.phone-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--landing-rule);
+  background: rgb(25 28 25 / 94%);
+  line-height: 1.5;
+}
+
+.phone-banner p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.phone-banner-warning {
+  border-color: var(--ore-color-gold-10, #e9b115);
+}
+
+.phone-warning {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  border: 1px solid var(--ore-color-gold-10, #e9b115);
+  background: rgb(40 32 8 / 92%);
+  color: white;
+  line-height: 1.45;
+}
+
+.phone-warning strong {
+  padding-block: 0.75rem;
+}
+
+.phone-warning-close {
+  display: grid;
+  flex: 0 0 3rem;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.phone-field {
+  --ore-textfield-width: 100%;
+}
+
+.phone-field .ore-textfield-input {
+  min-height: 3rem;
+  font-size: 1.125rem;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.phone-field .ore-textfield-input[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.phone-field:has(.ore-textfield-input[aria-disabled="true"]) {
+  --ore-textfield-focus-ring: transparent;
+}
+
+.phone-notice {
+  margin: 0;
+  color: var(--ore-color-gray-20);
+}
+
+.phone-link-button {
+  min-height: 3rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--landing-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.phone-keyboard,
+.phone-image {
+  display: grid;
+  gap: var(--phone-panel-gap);
+}
+
+/* The full-width bar meets the bottom of the visual viewport with a single beveled edge. */
+.phone-strip {
+  --phone-key-focus-ring: var(--ore-color-green-70);
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 var(--phone-keyboard-inset, 0px) 0;
+  min-width: 0;
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.5rem max(0.5rem, env(safe-area-inset-left));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  overflow-x: auto;
+  border: 0 solid var(--ore-color-gray-100);
+  border-top-width: var(--phone-strip-edge);
+  background: #c6c6c6;
+  box-shadow: inset 0 var(--phone-strip-edge) 0 var(--ore-color-white);
+  scrollbar-width: none;
+}
+
+@media (min-width: 48rem) {
+  .phone-page {
+    --phone-strip-height: calc(4rem + 2 * var(--phone-strip-edge));
+    padding-bottom: 0;
+  }
+
+  .phone-strip {
+    position: static;
+    padding: 0.5rem;
+    border-width: var(--phone-strip-edge);
+    box-shadow:
+      inset var(--phone-strip-edge) var(--phone-strip-edge) 0 var(--ore-color-white),
+      inset calc(-1 * var(--phone-strip-edge)) calc(-1 * var(--phone-strip-edge)) 0 var(--ore-color-gray-50);
+  }
+
+  [data-phone-keyboard-open] .phone-page {
+    padding-bottom: calc(var(--phone-strip-height) + var(--phone-keyboard-inset) + var(--phone-panel-gap));
+  }
+
+  [data-phone-keyboard-open] .phone-strip {
+    position: fixed;
+    bottom: calc(var(--phone-keyboard-inset) + var(--phone-panel-gap));
+    inset-inline: max(var(--landing-gutter), calc((100% - var(--phone-shell-width)) / 2 + var(--landing-gutter)));
+  }
+}
+
+.phone-chords {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+  gap: 0.375rem;
+}
+
+.phone-key {
+  /* Each SVG unit scales with the 18-unit key height. */
+  --phone-key-unit: calc(3rem / 18);
+  --phone-key-legend-y: calc(-2 * var(--phone-key-unit));
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: white;
+  font-family: var(--ore-font-monospace);
+  font-size: 1rem;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.phone-key::before,
+.phone-key::after {
+  position: absolute;
+  inset: -1px;
+  /* Stretch the center for longer legends while keeping the bevels the same width. */
+  border-image-slice: 4 4 5 1 fill;
+  border-image-width: calc(4 * var(--phone-key-unit)) calc(4 * var(--phone-key-unit))
+    calc(5 * var(--phone-key-unit)) var(--phone-key-unit);
+  image-rendering: pixelated;
+  pointer-events: none;
+  content: "";
+}
+
+.phone-key::before {
+  border-image-source: url("/textures/phone-key-raised.svg");
+}
+
+.phone-key::after {
+  border-image-source: url("/textures/phone-key-pressed.svg");
+  opacity: 0;
+}
+
+.phone-key-legend {
+  z-index: 1;
+  line-height: 1;
+  transform: translate(calc(-1.5 * var(--phone-key-unit)), var(--phone-key-legend-y));
+}
+
+.phone-arrow-glyph {
+  display: block;
+  width: calc(5 * var(--phone-key-unit));
+  height: calc(5 * var(--phone-key-unit));
+}
+
+.phone-key:is(:is(:active, [data-touch-pressed]):not(:disabled), [aria-pressed="true"]) {
+  --phone-key-legend-y: 0px;
+
+  &::before {
+    opacity: 0;
+  }
+
+  &::after {
+    opacity: 1;
+  }
+}
+
+.phone-key[aria-pressed="true"] {
+  color: var(--landing-accent);
+}
+
+.phone-key:focus-visible {
+  outline: 2px solid var(--phone-key-focus-ring, var(--landing-accent));
+  outline-offset: 2px;
+}
+
+.phone-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .phone-strip {
+    border-color: CanvasText;
+  }
+
+  .phone-key::before,
+  .phone-key::after {
+    content: none;
+  }
+
+  .phone-key {
+    border-color: ButtonText;
+  }
+
+  .phone-key:is(:is(:active, [data-touch-pressed]):not(:disabled), [aria-pressed="true"]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .phone-key:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .phone-key:disabled {
+    border-color: GrayText;
+  }
+}
+
+.phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.phone-actions .ore-button {
+  flex: 1 1 10rem;
+}
+
+.phone-hint {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.phone-problem {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ore-color-red-10, #d03f3f);
+  background: rgb(48 14 14 / 92%);
+  color: white;
+}
+
+.phone-success {
+  margin: 0;
+  color: var(--landing-accent);
+  font-weight: 700;
+}
+
+.phone-preview {
+  display: grid;
+  gap: 1rem;
+}
+
+.phone-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 55dvh;
+  object-fit: contain;
+  background: #0b0d0b;
+}
+
+.phone-progress {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.phone-progress progress {
+  width: 100%;
+}
+
+.phone-dialog .ore-modal-title {
+  /* Keep two title lines within the header's 17-unit inner height. */
+  line-height: calc(var(--ore-modal-unit) * 8.5);
+}
+
+.phone-dialog .phone-dialog-close {
+  /* A 13-unit highlight leaves two border widths inside the 17-unit title panel. */
+  margin-inline-end: calc(var(--ore-modal-unit) / 2);
+  padding: calc(var(--ore-modal-unit) * 1.5);
+  background-clip: content-box;
+}
+
+.phone-dialog .phone-dialog-body {
+  max-height: 60dvh;
+  overflow-y: auto;
+  line-height: 1.55;
+}
+
+.phone-dialog p {
+  margin: 0 0 0.75rem;
+}
+
+.phone-dialog-list {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.phone-dialog-list li + li {
+  margin-top: 0.375rem;
+}
+
+.phone-dialog a {
+  color: var(--landing-accent);
+}
+
+.phone-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  justify-content: flex-end;
+}
+
+.phone-dialog-actions .ore-button {
+  flex: 1 1 8rem;
+}
+
+.phone-end-button {
+  flex: none;
+}

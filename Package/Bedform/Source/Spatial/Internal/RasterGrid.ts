@@ -14,6 +14,15 @@ import type { ImageProps } from "../ComponentTypes.js";
 import type { Raster } from "./RasterSource.js";
 
 /**
+ * The most samples an explicit Resolution or PixelSize can request along the longest displayed edge:
+ * 128 samples span 64 octant cells across and 32 down.
+ *
+ * @category Constant
+ * @since 1.0.0
+ */
+export const MaxResolution = 128 as const;
+
+/**
  * Square-pixel sampling bounds and packed RGB values, with -1 marking transparent samples.
  *
  * @category Model
@@ -96,7 +105,7 @@ export function Estimate(
     const blocks = edge / pixelsPerBlock;
     if (props.PixelSize !== undefined)
     {
-        return Math.max(1, Math.min(64, Math.round(blocks / props.PixelSize)));
+        return Math.max(1, Math.min(MaxResolution, Math.round(blocks / props.PixelSize)));
     }
 
     if (props.Resolution !== undefined)

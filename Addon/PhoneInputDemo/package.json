@@ -1,0 +1,17 @@
+{
+  "name": "@sorrell/phone-input-demo",
+  "version": "1.0.0",
+  "description": "Demonstration server for Bedform phone input: live phone typing or a phone photo shown on spatial widgets.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --import tsx Tool/Build.mts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tools.json",
+    "lint": "eslint Script Tool Test --max-warnings 0",
+    "test": "node --import tsx --test Test/*.test.mts",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "demo:phone-text": "node --import tsx Tool/Start.mts --mode text",
+    "demo:phone-image": "node --import tsx Tool/Start.mts --mode image",
+    "demo:phone-input": "node --import tsx \"../../Script/Deprecated/Demonstration/Source/start.mts\" --server \"Demonstration/phone-input/server\""
+  }
+}

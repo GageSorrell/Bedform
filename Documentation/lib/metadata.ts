@@ -2,19 +2,7 @@ import type { Metadata } from "next";
 
 import siteConfig from "@/site-config.json";
 
-const isDevelopment = process.env.NODE_ENV === "development";
-const isVercelPreview = process.env.VERCEL_ENV === "preview";
 const metadataBase = new URL(siteConfig.origin);
-const faviconVariant = isDevelopment
-  ? ".dev"
-  : isVercelPreview
-    ? ".preview"
-    : "";
-
-export const favicon = {
-  ico: `/favicon/favicon${faviconVariant}.ico`,
-  svg: `/favicon/favicon${faviconVariant}.svg`,
-};
 
 export const metadata: Metadata = {
   metadataBase,

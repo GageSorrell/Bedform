@@ -11,6 +11,7 @@
  */
 
 import "../core/styles.css";
+import "../core/components/button/press-input.js";
 import React from "react";
 import type { OreLaunchButtonElement } from "../core/components/launch-button/launch-button.js";
 

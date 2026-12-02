@@ -113,7 +113,10 @@
 }
 
 :where(
-  .ore-tab-button[aria-selected="true"]:active:not([disabled]),
+  .ore-tab-button[aria-selected="true"]:active:not(
+      [disabled],
+      [data-ore-suppress-press] *
+    ),
   .ore-tab-button[aria-selected="true"][data-pressed]:not([disabled])
 ) {
   --ore-button-face-offset: 0px;
@@ -123,7 +126,10 @@
 }
 
 :where(
-  .ore-tab-button:not([aria-selected="true"]):active:not([disabled]),
+  .ore-tab-button:not([aria-selected="true"]):active:not(
+      [disabled],
+      [data-ore-suppress-press] *
+    ),
   .ore-tab-button:not([aria-selected="true"])[data-pressed]:not([disabled])
 ) {
   --ore-button-shadow: transparent;

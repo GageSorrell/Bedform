@@ -1,4 +1,5 @@
 import { HeroMotion } from "./HeroMotion";
+import { PairForm } from "./PairForm";
 
 const Repository = "https://github.com/GageSorrell/Bedform";
 const FrameworkDocs = `${Repository}/blob/Master/Package/Bedform/Documentation`;
@@ -20,19 +21,20 @@ export default function HomePage() {
       <section className="landing-hero" aria-labelledby="hero-title">
         <HeroMotion />
         <div className="landing-shell landing-hero-content">
-          <p className="landing-eyebrow">The Minecraft Bedrock add-on toolkit</p>
-          <h1 id="hero-title">Build more into<br className="landing-hero-break" /> Bedrock.</h1>
-          <p className="landing-hero-description">
-            Build add-ons in TypeScript, put React interfaces in the world, and give your models custom physics.
-          </p>
-          <div className="landing-actions">
-            <a className="ore-button" data-color="primary" href="https://docs.bedform.dev">
-              Read the docs
-            </a>
-            <a className="ore-button" data-color="secondary" href={Repository}>
-              <GitHubIcon />
-              View source
-            </a>
+          <div className="landing-hero-copy">
+            <h1 id="hero-title">Build more into<br className="landing-hero-break" /> Bedrock.</h1>
+            <p className="landing-hero-description">
+              Build add-ons in TypeScript, put React interfaces in the world, and give your models custom physics.
+            </p>
+            <div className="landing-actions">
+              <a className="ore-button" data-color="primary" data-petal-surface="" href="https://docs.bedform.dev">
+                Read the docs
+              </a>
+              <a className="ore-button" data-color="secondary" data-petal-surface="" href={Repository}>
+                <GitHubIcon />
+                View source
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -68,6 +70,16 @@ export default function HomePage() {
             <a href={`${FrameworkDocs}/configuration.md#physics-compilation-and-migration`}>Physics configuration</a>
           </article>
         </div>
+      </section>
+
+      <section className="landing-shell landing-pair" id="pair" aria-labelledby="pair-title">
+        <div className="landing-pair-copy">
+          <h2 id="pair-title">Pair phone</h2>
+          <p>
+            When a Minecraft add-on asks for text or an image from your phone, enter the code it shows here.
+          </p>
+        </div>
+        <PairForm />
       </section>
     </>
   );

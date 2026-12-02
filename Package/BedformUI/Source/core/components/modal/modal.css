@@ -107,6 +107,7 @@
   font-weight: 400;
   line-height: calc(var(--ore-modal-unit) * 10);
   text-align: center;
+  user-select: none;
 }
 
 :where(dialog.ore-modal .ore-modal-header-button) {

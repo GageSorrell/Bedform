@@ -23,8 +23,15 @@ import { runInNewContext } from "node:vm";
  */
 export const VerifyPackedIntent = async (directory: string): Promise<void> =>
 {
+    // The packed consumer has no dependencies installed, so every package the bundle reaches must be
+    // external. esbuild also resolves dynamic imports whose specifier is a string literal, such as the
+    // lazy WebP decoder in RasterSource. RasterSource loads the AVIF decoder the same way
+    // (import("@stacksjs/ts-avif/index.js")) and could fail this build in the same way, but it does
+    // not today, for reasons not yet investigated. If it starts failing with "Could not resolve
+    // @stacksjs/ts-avif", add "@stacksjs/ts-avif/*" here.
     const bundle = await build({ bundle: true,
-        external: [ "@minecraft/*", "@bedform/effect", "@bedform/effect/*", "jpeg-js", "omggif/*", "pako" ],
+        external: [ "@minecraft/*", "@bedform/effect", "@bedform/effect/*", "jpeg-js", "omggif/*", "pako",
+            "@stacksjs/ts-webp/*" ],
         format: "iife",
         platform: "neutral",
         stdin: { contents: `

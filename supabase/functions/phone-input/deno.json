@@ -1,0 +1,29 @@
+{
+    "name": "@bedform/phone-input-relay",
+    "version": "1.0.0",
+    "exports": {
+        ".": "./index.ts",
+        "./Protocol": "./Source/Protocol.ts"
+    },
+    "imports": {
+        "postgres": "npm:postgres@3.4.10",
+        "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0"
+    },
+    "compilerOptions": {
+        "strict": true,
+        "noImplicitOverride": true,
+        "noUncheckedIndexedAccess": true
+    },
+    "lint": {
+        "rules": {
+            "tags": [ "recommended" ],
+            "exclude": [ "no-namespace" ]
+        }
+    },
+    "tasks": {
+        "check": "deno check index.ts Source/ Test/ Tool/",
+        "lint": "deno lint",
+        "test": "deno run --allow-all Tool/Test.ts",
+        "verify": "deno task check && deno task lint && deno task test"
+    }
+}

@@ -3,6 +3,8 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { HeroPetals } from "./HeroPetals";
+
 const MotionPreference = "(prefers-reduced-motion: reduce)";
 
 function subscribeToMotionPreference(listener: () => void) {
@@ -105,6 +107,7 @@ export function HeroMotion() {
           )}
         </video>
       </div>
+      {!reducedMotion && !failed && <HeroPetals Running={playing} Shown={started} />}
       {!reducedMotion && !failed && (
         <button
           aria-label={playing ? "Pause background" : started ? "Resume background" : "Play background"}

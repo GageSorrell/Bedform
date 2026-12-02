@@ -261,6 +261,7 @@
 
 :where(
   :is(.ore-button, .ore-tab-button):active:not(
+      [data-ore-suppress-press] *,
       [disabled],
       [form-disabled],
       [loading]
