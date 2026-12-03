@@ -7,8 +7,8 @@
  * shading along the bottom. The whole silhouette casts a hard shadow 2 units
  * straight down; pressing the button lowers its face into that shadow.
  *
- * The label uses the display font at 10 units. The local Cinnangles Ten face
- * uses 1/20-em texels, each covering one CSS pixel at the default 2px unit.
+ * The label uses the display font at 10 units. The Cinnangles Ten face uses
+ * 1/20-em texels, each covering one CSS pixel at the default 2px unit.
  */
 :where(.ore-launch-button) {
   --ore-launch-button-unit: var(--ore-size-unit);

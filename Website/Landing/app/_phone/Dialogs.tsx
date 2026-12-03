@@ -11,6 +11,7 @@ import { Modal } from "@bedform/ui/modal";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { ImageAcknowledgement } from "../content-policy/PolicyCopy";
+import { PixelCross } from "../PixelCross";
 
 function DialogHeader({ titleId, children }: { readonly titleId: string; readonly children: ReactNode }) {
   return (
@@ -23,13 +24,7 @@ function DialogHeader({ titleId, children }: { readonly titleId: string; readonl
         aria-label="Close"
         data-modal-close="close"
       >
-        <svg viewBox="0 0 8 8" aria-hidden="true">
-          <path
-            d="M.5.5h1v1h.966v1h-1v-1H.5zm7 1h-1v-1h1zm-2 1v-1h1v1zm-1 1h1v-1h-1zm0 1v-1h-1v-1h-1v1h1v1h-1v1h-1v1h-1v1h1v-1h1v-1h1v-1zm0 0h1v1h-1zm1.034 2H6.5v1h1v-1h-.966v-1h-1z"
-            fill="currentColor"
-            fillRule="evenodd"
-          />
-        </svg>
+        <PixelCross />
       </button>
     </header>
   );

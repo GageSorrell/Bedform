@@ -8,17 +8,24 @@
  *   lifetime, the release from rest, the spin and its spin-up, the 0-60 degree spread of headings a
  *   petal drifts on, and the `pow(age / curve_len, 1.25)` ramp by which a released petal comes to
  *   feel the wind.
- * - Real petals supply drag-limited falling at about 0.7 m/s, flutter and tumbling (a pitch
+ * - Real petals supply drag-limited falling at about 0.63 m/s, flutter and tumbling (a pitch
  *   oscillator whose energy settles at each petal's own amplitude, so turbulence can tip a petal
  *   between the two), glide while tilted, faster falls while edge-on, rotation with the local eddy,
- *   and a friction threshold that holds a petal on a surface until the wind there beats it.
- * - The wind (see Wind.ts) supplies a wandering mean, gust fronts, sweeps and eddies.
+ *   and friction on a surface: a static threshold that holds a petal until the wind there beats it,
+ *   and a lower kinetic one that lets it glide on and coast to a stop.
+ * - The wind (see Wind.ts) supplies a wandering mean, gust fronts, sweeps and eddies, and the
+ *   visitor's pointer stirs the air as well (see Stir.ts).
  *
  * Positions are in CSS px within the hero, with x to the right, y down and z toward the viewer;
  * z = 0 is the plane of the buttons. Time is in seconds.
+ *
+ * Each button's top is a shallow surface seen from slightly above: across its depth it spans a band
+ * reaching down into the button from just inside its top edge, with its ends just inside the
+ * button's sides. A petal lands at the height in that band that matches its depth.
  */
 
 import { Clamp, Drift, Random, Smoothstep } from "./Random";
+import { Stir, type StirSample } from "./Stir";
 import { Block, GustArrival, type Air, type AirSample, type Gust } from "./Wind";
 
 /** Bedrock's `minecraft:cherry_leaves_particle`, from the vanilla resource pack (format 1.26.10). */
@@ -48,8 +55,11 @@ export const CherryLeavesParticle = Object.freeze({
 
 /** How a real petal moves through air. Speeds are in px/s. */
 export const PetalPhysics = Object.freeze({
-  /** Broadside terminal speed in still air: about 0.7 m/s for a cherry petal, one block being 1 m. */
-  TerminalSpeed: 0.7 * Block,
+  /**
+   * Broadside terminal speed in still air, one block being 1 m: 0.63 m/s, a little under the
+   * 0.7 m/s of a typical cherry petal, so the shower drifts down more gently.
+   */
+  TerminalSpeed: 0.63 * Block,
   /**
    * Gravity, px/s^2. With the terminal speed it sets how quickly a petal takes up a change in the
    * air: about 0.12 s, a little slower than a real petal's 0.07 s, which steadies the pixel sprites.
@@ -74,6 +84,8 @@ export const PetalPhysics = Object.freeze({
   TorqueMemory: 0.35,
   TorqueCalm: 0.35,
   TorqueGust: 0.9,
+  /** Strength of the pitch torque per block per second of air stirred by the pointer. */
+  TorqueStir: 0.5,
   /** Share of the wind a petal feels at release, before Bedrock's ramp brings it to the whole. */
   ShelteredShare: 0.35,
   /** Spin rate, rad/s, at which air drag stops Bedrock's spin-up. */
@@ -88,18 +100,46 @@ export const PetalPhysics = Object.freeze({
 
 /** How petals settle on the buttons and blow off. Speeds are in px/s. */
 export const Settling = Object.freeze({
+  /** The surface's outer edges lie this share of the button's height and width inside its own. */
+  Inset: 0.075,
+  /** The surface reaches this share of the button's height down into it, across its depth. */
+  Reach: 0.2,
+  /** Rows of a pile's height map across the surface's depth. */
+  DepthCells: 4,
   /** Restitution of an impact that glances off. */
   Restitution: 0.22,
   /** Chance that an edge-on impact glances off rather than settling. */
   GlanceChance: 0.6,
-  /** Median wind speed at a petal that slides it off its rest, and the log-space spread. */
+  /** Median wind speed at a petal that would lift it off its rest, and the log-space spread. */
   Threshold: 1.45 * Block,
   ThresholdSpread: 0.25,
+  /** Static friction: a resting petal starts to slide when the wind beats this share of its hold. */
+  StartRatio: 0.7,
+  /** Kinetic friction: a sliding petal is driven only by the wind beyond this share of its hold. */
+  KineticRatio: 0.45,
+  /** Sliding speed per px/s of wind beyond the kinetic share, at steady state. */
+  SlideGain: 0.35,
+  /** Seconds for a sliding petal to take up a change in the wind. */
+  SlideResponse: 0.5,
+  /** Deceleration of a petal coasting with too little wind to drive it, px/s^2. */
+  SlideDeceleration: 0.4 * Block,
+  /** A sliding petal comes to rest below this speed, px/s. */
+  StopSpeed: 1.5,
+  /** Turning of a sliding petal, rad per px slid, and the seconds it takes to follow the slide. */
+  TurnRate: 0.004,
+  TurnResponse: 0.6,
+  /** Range of seconds a petal lies on a button before a small push sends it on its way. */
+  LongestRest: [ 30, 50 ] as const,
+  /** That push: its upward speed and its speed downwind. */
+  NudgeLift: [ 0.2 * Block, 0.35 * Block ] as const,
+  NudgeAlong: [ 0.3 * Block, 0.6 * Block ] as const,
   /** How far the surface's hold wanders either side of 1 (dew, dust, the petals' own state). */
   HoldSwing: 0.15,
   HoldPeriod: 55,
   /** Share of the free wind felt by a petal lying on a button, inside the surface's boundary layer. */
   SurfaceShare: 0.55,
+  /** Share of the pointer's air felt by a lying petal: that air is sampled right at the petal. */
+  StirShare: 0.9,
   /** Extra share at the windward edge, where the flow meets the button, decaying over EdgeLength px. */
   EdgeShare: 0.3,
   EdgeLength: 0.35 * Block,
@@ -110,9 +150,7 @@ export const Settling = Object.freeze({
   /** Drying petals curl and catch the wind: hold falls toward this share, with this time constant. */
   AgedHold: 0.6,
   AgingTime: 50,
-  /** A sliding petal stops when the wind falls below this share of its hold. */
-  StopRatio: 0.6,
-  /** Above this share of its hold a sliding petal may lift off, at this rate per second. */
+  /** Above this share of its hold a petal may lift off, at this rate per second, growing e-fold per third of a share beyond. */
   LiftRatio: 1.35,
   LiftRate: 2.5,
   /** Upward speed range of a petal the wind lifts off. */
@@ -132,7 +170,7 @@ export const Settling = Object.freeze({
 /** How petals are released over the hero. */
 export const Shower = Object.freeze({
   /** Mean petals per second aimed to cross the buttons, and released elsewhere over the hero copy. */
-  AimedRate: 0.45,
+  AimedRate: 0.6,
   StrayRate: 0.3,
   /** Log-space swing of the release rate, and the period of its slowest wander. */
   RateSwing: 0.45,
@@ -209,22 +247,26 @@ export interface Petal {
   threshold: number;
   /** Sliding speed along the button, px/s. */
   slide: number;
-  /** Orientation lying on the button, rad, and progress of settling flat, 0 to 1. */
+  /** Orientation lying on the button, rad, its rate of turning while sliding, and progress of settling flat, 0 to 1. */
   restRoll: number;
+  turn: number;
   settle: number;
   /** The airborne transform at landing, which settling blends from. */
   readonly landed: [ number, number, number, number ];
-  /** How hard the wind makes a lying petal tremble, 0 to 1, and the tremble's phase. */
-  tremble: number;
-  phase: number;
+  /** Seconds this petal may lie on a button before it is pushed off. */
+  patience: number;
+  /** Pushed off for lying too long: it does not land again. */
+  spent: boolean;
 }
 
-/** A button's box within the hero, px. Top is the top of its face, so it drops while pressed. */
+/** A button's box within the hero, px. */
 export interface SurfaceRect {
   readonly left: number;
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+  /** How far the button's face has sunk while pressed, px; petals on it sink with it. */
+  readonly drop?: number;
 }
 
 /** Where and how to draw a petal: a 2D transform from sprite texels (centered) to hero px. */
@@ -257,7 +299,15 @@ export interface SimulationOptions {
   readonly Release?: boolean;
 }
 
+/** A button's top as petals meet it. */
 interface Surface extends SurfaceRect {
+  /** The ends of the surface, px. */
+  readonly start: number;
+  readonly end: number;
+  /** Screen height of the surface's back edge, px, and how far down its front edge lies from it. */
+  readonly rim: number;
+  readonly reach: number;
+  /** Pile heights by cell along the surface, then across its depth. */
   heights: Float32Array;
 }
 
@@ -286,6 +336,16 @@ function MeanWindShare(Age: number): number {
   return PetalPhysics.ShelteredShare + (1 - PetalPhysics.ShelteredShare) * ramp;
 }
 
+/** Where depth Z falls across a button's surface: 0 at its back edge, 1 at its front. */
+function DepthShare(Z: number): number {
+  return Clamp((Z + PetalPhysics.SurfaceHalfDepth) / (2 * PetalPhysics.SurfaceHalfDepth), 0, 1);
+}
+
+/** Screen height of a surface at depth Z, px, before any pile. */
+function SurfaceLine(Item: Surface, Z: number): number {
+  return Item.rim + DepthShare(Z) * Item.reach;
+}
+
 /** Smallest signed difference To - From between two angles, rad. */
 function AngleDelta(From: number, To: number): number {
   return Math.atan2(Math.sin(To - From), Math.cos(To - From));
@@ -295,15 +355,19 @@ function AngleDelta(From: number, To: number): number {
 export class PetalSimulation {
   /** Petals in release order. */
   public readonly Petals: Petal[] = [];
+  /** Air stirred by the visitor's pointer, which petals feel along with the wind. */
+  public readonly Stirred: Stir = new Stir();
   private readonly random: Random;
   private readonly air: Air;
   private readonly release: boolean;
   private readonly rate: Drift;
   private readonly hold: Drift;
   private readonly sample: AirSample = { x: 0, y: 0, z: 0, vorticity: 0, gust: 0 };
+  private readonly stirred: StirSample = { x: 0, y: 0, speed: 0 };
   private readonly pending: PendingRelease[] = [];
   /** Petals on the buttons, in landing order, so later ones lie on earlier ones. */
   private readonly landed: Petal[] = [];
+  private readonly ordered: Petal[] = [];
   private surfaces: Surface[] = [];
   private aim: SurfaceRect | undefined;
   private width: number = 0;
@@ -347,10 +411,25 @@ export class PetalSimulation {
   /** Sets the buttons' boxes. Petals on a button that is gone take to the air. */
   public SetSurfaces(Rects: readonly SurfaceRect[]): void {
     const next: Surface[] = Rects.map((Rect, Index) => {
-      const cells: number = Math.max(1, Math.ceil((Rect.right - Rect.left) / PileCell));
+      const width: number = Rect.right - Rect.left;
+      const height: number = Rect.bottom - Rect.top;
+      const start: number = Rect.left + Settling.Inset * width;
+      const end: number = Rect.right - Settling.Inset * width;
+      const cells: number = Math.max(1, Math.ceil((end - start) / PileCell)) * Settling.DepthCells;
       const previous: Surface | undefined = this.surfaces[Index];
       const heights: Float32Array = previous?.heights.length === cells ? previous.heights : new Float32Array(cells);
-      return { left: Rect.left, top: Rect.top, right: Rect.right, bottom: Rect.bottom, heights };
+      return {
+        left: Rect.left,
+        top: Rect.top,
+        right: Rect.right,
+        bottom: Rect.bottom,
+        drop: Rect.drop ?? 0,
+        start,
+        end,
+        rim: Rect.top + (Rect.drop ?? 0) + Settling.Inset * height,
+        reach: Settling.Reach * height,
+        heights,
+      };
     });
     this.surfaces = next;
     for (const petal of [ ...this.landed ]) {
@@ -435,10 +514,11 @@ export class PetalSimulation {
       threshold: 0,
       slide: 0,
       restRoll: 0,
+      turn: 0,
       settle: 0,
       landed: [ 1, 0, 0, 1 ],
-      tremble: 0,
-      phase: random.Range(0, 2 * Math.PI),
+      patience: 0,
+      spent: false,
     };
     this.Petals.push(petal);
     return petal;
@@ -467,6 +547,26 @@ export class PetalSimulation {
     return (Shower.AimedRate + Shower.StrayRate) * Math.exp(Shower.RateSwing * this.rate.At(this.time));
   }
 
+  /**
+   * Petals in the order to draw them: those lying on the buttons first, back to front with piled
+   * petals over the ones beneath, then those in the air.
+   */
+  public Ordered(): readonly Petal[] {
+    const ordered: Petal[] = this.ordered;
+    ordered.length = 0;
+    ordered.push(...this.landed);
+    // A pile layer is a few px of depth on screen; the depth band is about four times its screen height.
+    const key = (Item: Petal): number => Item.z + 6 * Item.lift;
+    ordered.sort((First, Second) => key(First) - key(Second) || First.order - Second.order);
+    for (const petal of this.Petals) {
+      if (petal.state === "airborne") {
+        ordered.push(petal);
+      }
+    }
+
+    return ordered;
+  }
+
   /** The surface's hold now: a slowly wandering multiplier on every petal's threshold. */
   public SurfaceHold(): number {
     return 1 + Settling.HoldSwing * this.hold.At(this.time);
@@ -490,11 +590,9 @@ export class PetalSimulation {
     }
 
     // Lying flat: turned to its rest orientation, then flattened by the view from slightly above.
-    const tremble: number = Item.tremble * Math.sin(Item.phase);
-    const roll: number = Item.restRoll + 0.22 * tremble;
-    const flatten: number = Settling.Flatten * (1 + 0.3 * Item.tremble * Math.max(0, Math.sin(Item.phase * 0.7)));
-    const cos: number = Math.cos(roll);
-    const sin: number = Math.sin(roll);
+    const flatten: number = Settling.Flatten;
+    const cos: number = Math.cos(Item.restRoll);
+    const sin: number = Math.sin(Item.restRoll);
     const blend: number = 1 - Math.pow(1 - Item.settle, 3);
     const [ a, b, c, d ] = Item.landed;
     Out.a = a + (cos * size - a) * blend;
@@ -521,6 +619,7 @@ export class PetalSimulation {
   private Tick(Delta: number): void {
     this.time += Delta;
     this.air.Step(Delta);
+    this.Stirred.Step(Delta);
     if (this.release) {
       this.Release(Delta);
     }
@@ -621,39 +720,56 @@ export class PetalSimulation {
     }
 
     const ease: number = 1 - Math.exp(-Delta / 0.08);
+    const rows: number = Settling.DepthCells;
     for (const petal of this.landed) {
       const surface: Surface | undefined = this.surfaces[petal.surface];
-      if (surface === undefined || petal.state !== "resting") {
+      if (surface === undefined) {
         continue;
       }
 
+      const columns: number = surface.heights.length / rows;
       const half: number = 1.5 * petal.texel;
       const first: number = Math.max(0, Math.floor((petal.offset - half) / PileCell));
-      const last: number = Math.min(surface.heights.length - 1, Math.floor((petal.offset + half) / PileCell));
+      const last: number = Math.min(columns - 1, Math.floor((petal.offset + half) / PileCell));
+      const depth: number = DepthShare(petal.z);
+      const spread: number = half / (2 * PetalPhysics.SurfaceHalfDepth);
+      const near: number = Clamp(Math.floor((depth - spread) * rows), 0, rows - 1);
+      const far: number = Clamp(Math.floor((depth + spread) * rows), 0, rows - 1);
       let base: number = 0;
       for (let cell: number = first; cell <= last; cell++) {
-        base = Math.max(base, surface.heights[cell]);
+        for (let row: number = near; row <= far; row++) {
+          base = Math.max(base, surface.heights[cell * rows + row]);
+        }
       }
 
       petal.lift += (base - petal.lift) * ease;
       for (let cell: number = first; cell <= last; cell++) {
-        surface.heights[cell] = base + Settling.Layer;
+        for (let row: number = near; row <= far; row++) {
+          surface.heights[cell * rows + row] = base + Settling.Layer;
+        }
       }
     }
   }
 
-  /** The pile's height on a surface at x, px. */
-  private PileAt(Index: Surface, X: number): number {
-    const cell: number = Math.floor((X - Index.left) / PileCell);
-    return cell >= 0 && cell < Index.heights.length ? Index.heights[cell] : 0;
+  /** The pile's height on a surface at x and depth z, px. */
+  private PileAt(Item: Surface, X: number, Z: number): number {
+    const rows: number = Settling.DepthCells;
+    const cell: number = Math.floor((X - Item.start) / PileCell);
+    if (cell < 0 || cell >= Item.heights.length / rows) {
+      return 0;
+    }
+
+    return Item.heights[cell * rows + Math.min(rows - 1, Math.floor(DepthShare(Z) * rows))];
   }
 
   private Fly(Item: Petal, Delta: number): void {
     const air: AirSample = this.air.Sample(Item.x, Item.y, this.sample);
-    // Bedrock's ramp: a released petal comes to feel the wind, along its own heading.
+    const stirred: StirSample = this.Stirred.Sample(Item.x, Item.y, this.stirred);
+    // Bedrock's ramp: a released petal comes to feel the wind, along its own heading. The pointer's
+    // air is right beside it, so it feels all of that.
     const share: number = WindShare(Item.windAge);
-    const windX: number = air.x * share * Item.headingAlong;
-    const windY: number = air.y;
+    const windX: number = air.x * share * Item.headingAlong + stirred.x;
+    const windY: number = air.y + stirred.y;
     // Bedrock's heading also turns some of the drift into depth; mostly the petal drifts across.
     const windZ: number = air.z + Math.abs(air.x) * share * Item.headingAside * 0.15;
 
@@ -667,7 +783,8 @@ export class PetalSimulation {
     const tipping: number = 0.5 * omega2;
     const memory: number = PetalPhysics.TorqueMemory;
     Item.torque += (-Item.torque / memory) * Delta + Math.sqrt((2 * Delta) / memory) * this.random.Normal();
-    const turbulence: number = PetalPhysics.TorqueCalm + PetalPhysics.TorqueGust * Math.abs(air.gust);
+    const turbulence: number = PetalPhysics.TorqueCalm + PetalPhysics.TorqueGust * Math.abs(air.gust)
+      + (PetalPhysics.TorqueStir * stirred.speed) / Block;
     const torque: number = -0.5 * omega2 * Math.sin(2 * Item.pitch)
       - PetalPhysics.FlutterRegulation * (energy / (Item.swing * tipping) - 1) * Item.pitchRate
       + 0.25 * omega2 * turbulence * Item.torque;
@@ -701,16 +818,17 @@ export class PetalSimulation {
     Item.roll += (Item.spin + 0.5 * air.vorticity) * Delta;
 
     const previousY: number = Item.y;
+    const previousZ: number = Item.z;
     Item.x += Item.vx * Delta;
     Item.y += Item.vy * Delta;
     Item.z += Item.vz * Delta;
     Item.age += Delta;
     Item.windAge += Delta;
-    this.Collide(Item, previousY);
+    this.Collide(Item, previousY, previousZ);
   }
 
-  /** Lands a petal that crosses a button's top within its depth, and keeps others out of the buttons. */
-  private Collide(Item: Petal, PreviousY: number): void {
+  /** Lands a petal that comes down on a button's surface at its own depth, and keeps others out of the buttons. */
+  private Collide(Item: Petal, PreviousY: number, PreviousZ: number): void {
     if (Math.abs(Item.z) > PetalPhysics.SurfaceHalfDepth) {
       return;
     }
@@ -722,14 +840,21 @@ export class PetalSimulation {
         continue;
       }
 
-      const top: number = surface.top - this.PileAt(surface, Item.x);
-      if (PreviousY + bottom <= top && Item.y + bottom > top && Item.x > surface.left + 1 && Item.x < surface.right - 1) {
-        this.Impact(Item, index, top - bottom);
-        return;
+      // Past the surface's ends the button's top is its own edge, which nothing lands on.
+      const within: boolean = Item.x > surface.start && Item.x < surface.end;
+      const line: number = within ? SurfaceLine(surface, Item.z) : surface.top + (surface.drop ?? 0);
+      if (within && !Item.spent) {
+        // The surface's height follows depth, so the petal was above it where it was a step ago.
+        const pile: number = this.PileAt(surface, Item.x, Item.z);
+        const contact: number = line - pile;
+        if (PreviousY + bottom <= SurfaceLine(surface, PreviousZ) - pile && Item.y + bottom > contact) {
+          this.Impact(Item, index, contact - bottom);
+          return;
+        }
       }
 
-      if (Item.y + bottom > surface.top && Item.y < surface.bottom) {
-        // Drifted into the button's depth beside or below its top: slip past its face instead.
+      if (Item.y + bottom > line && Item.y < surface.bottom) {
+        // Drifted into the button's depth below its surface: slip past its face instead.
         const side: number = Item.z !== 0 ? Math.sign(Item.z) : this.random.Sign();
         Item.z = side * (PetalPhysics.SurfaceHalfDepth + 1);
         Item.vz = side * Math.abs(Item.vz);
@@ -740,7 +865,7 @@ export class PetalSimulation {
 
   private Impact(Item: Petal, Index: number, ContactY: number): void {
     const surface: Surface = this.surfaces[Index];
-    const full: boolean = this.landed.filter((Other) => Other.surface === Index).length >= (surface.right - surface.left) / Settling.Capacity;
+    const full: boolean = this.landed.filter((Other) => Other.surface === Index).length >= (surface.end - surface.start) / Settling.Capacity;
     if (full) {
       // No room: it rolls off the pile, over the front or back of the button.
       const side: number = Item.z !== 0 ? Math.sign(Item.z) : this.random.Sign();
@@ -765,12 +890,14 @@ export class PetalSimulation {
     Item.landed[3] = pose.d;
     Item.state = "resting";
     Item.surface = Index;
-    Item.offset = Item.x - surface.left;
-    Item.lift = surface.top - (ContactY + 1.5 * Item.texel * Settling.Flatten);
+    Item.offset = Item.x - surface.start;
+    Item.lift = SurfaceLine(surface, Item.z) - (ContactY + 1.5 * Item.texel * Settling.Flatten);
     Item.order = this.landings++;
     Item.restTime = 0;
+    Item.patience = this.random.Range(Settling.LongestRest[0], Settling.LongestRest[1]);
     Item.threshold = this.random.LogNormal(Settling.Threshold, Settling.ThresholdSpread);
     Item.slide = 0;
+    Item.turn = 0;
     Item.restRoll = Item.roll;
     Item.settle = 0;
     Item.vx = 0;
@@ -779,7 +906,17 @@ export class PetalSimulation {
     this.landed.push(Item);
   }
 
-  /** A petal on a button: settling, trembling in the wind, sliding when it beats the hold, lifting off. */
+  /** Puts a lying petal at its place on its surface. */
+  private Place(Item: Petal, On: Surface): void {
+    Item.x = On.start + Item.offset;
+    Item.y = SurfaceLine(On, Item.z) - Item.lift - 1.5 * Item.texel * Settling.Flatten;
+  }
+
+  /**
+   * A petal on a button: settling flat, held by static friction until the wind beats it, then
+   * gliding against a lower kinetic friction and coasting to a stop, lifting off in strong air, and
+   * pushed off once it has lain there long enough.
+   */
   private Lie(Item: Petal, Delta: number): void {
     const surface: Surface | undefined = this.surfaces[Item.surface];
     if (surface === undefined) {
@@ -793,60 +930,73 @@ export class PetalSimulation {
 
     Item.restTime += Delta;
     Item.settle = Math.min(1, Item.settle + Delta / Settling.SettleTime);
+    const length: number = surface.end - surface.start;
     if (Item.state === "resting") {
       // A button can narrow on resize; keep its petals on it.
-      Item.offset = Clamp(Item.offset, 1, surface.right - surface.left - 1);
+      Item.offset = Clamp(Item.offset, 1, length - 1);
     }
 
-    Item.x = surface.left + Item.offset;
-    Item.y = surface.top - Item.lift - 1.5 * Item.texel * Settling.Flatten;
+    this.Place(Item, surface);
+    if (Item.restTime > Item.patience) {
+      // Lain too long: a small push downwind sends it on its way, and it does not settle again.
+      Item.spent = true;
+      this.Launch(Item, this.random.Range(Settling.NudgeLift[0], Settling.NudgeLift[1]), this.air.Direction * this.random.Range(Settling.NudgeAlong[0], Settling.NudgeAlong[1]));
+      return;
+    }
 
-    const air: AirSample = this.air.Sample(Item.x, surface.top - 3, this.sample);
-    const direction: number = this.air.Direction;
-    const windward: number = direction < 0 ? surface.right - Item.x : Item.x - surface.left;
+    const air: AirSample = this.air.Sample(Item.x, Item.y, this.sample);
+    const stirred: StirSample = this.Stirred.Sample(Item.x, Item.y, this.stirred);
+    const windward: number = this.air.Direction < 0 ? surface.end - Item.x : Item.x - surface.start;
     const exposure: number = Settling.SurfaceShare
       + Settling.EdgeShare * Math.exp(-Math.max(0, windward) / Settling.EdgeLength)
       + (Settling.LayerShare * Item.lift) / Settling.Layer;
-    const push: number = air.x * exposure;
+    const push: number = air.x * exposure + stirred.x * Settling.StirShare;
+    const uplift: number = Math.max(0, -stirred.y) * Settling.StirShare;
     const aging: number = Settling.AgedHold + (1 - Settling.AgedHold) * Math.exp(-Item.restTime / Settling.AgingTime);
     const hold: number = Item.threshold * this.SurfaceHold() * aging * (Item.lift > 0.5 ? Settling.PileHold : 1);
     const ratio: number = Math.abs(push) / hold;
-    Item.tremble = Smoothstep(0.35, 1, ratio);
-    Item.phase += Delta * 2 * Math.PI * (5 + 4 * Math.min(ratio, 1.5));
+    if (Item.state === "resting" && ratio > Settling.StartRatio) {
+      Item.state = "sliding";
+      Item.slide = 0;
+    }
 
-    if (Item.state === "resting") {
-      if (ratio > 1) {
-        Item.state = "sliding";
-        Item.slide = 0;
+    if (Item.state === "sliding") {
+      // Kinetic friction takes a fixed share of the hold; the wind beyond it drives the glide, which
+      // follows the wind smoothly. With too little wind the petal coasts to a stop.
+      const kinetic: number = Settling.KineticRatio * hold;
+      if (Math.abs(push) > kinetic) {
+        const target: number = Math.sign(push) * (Math.abs(push) - kinetic) * Settling.SlideGain;
+        Item.slide += (target - Item.slide) * (1 - Math.exp(-Delta / Settling.SlideResponse));
+      } else {
+        Item.slide -= Math.sign(Item.slide) * Math.min(Math.abs(Item.slide), Settling.SlideDeceleration * Delta);
       }
 
-      return;
+      Item.turn += (Item.slide * Settling.TurnRate - Item.turn) * (1 - Math.exp(-Delta / Settling.TurnResponse));
+      Item.restRoll += Item.turn * Delta;
+      Item.offset += Item.slide * Delta;
+      this.Place(Item, surface);
+      if (Item.offset < 0 || Item.offset > length) {
+        // Over the end of the surface: it tips off.
+        this.Launch(Item, this.random.Range(0, 0.1 * Block));
+        return;
+      }
+
+      if (Math.abs(Item.slide) < Settling.StopSpeed && ratio < Settling.StartRatio) {
+        Item.state = "resting";
+        Item.slide = 0;
+        Item.turn = 0;
+      }
     }
 
-    // Sliding: kinetic friction leaves the petal the wind's excess over a share of its hold.
-    const excess: number = Math.max(0, Math.abs(push) - Settling.StopRatio * hold);
-    Item.slide += (Math.sign(push) * excess * 0.6 - Item.slide) * (1 - Math.exp(-Delta / 0.3));
-    Item.offset += Item.slide * Delta;
-    Item.restRoll += (Item.slide * Delta) / (1.5 * Item.texel);
-    Item.x = surface.left + Item.offset;
-    if (ratio < Settling.StopRatio && Math.abs(Item.slide) < 0.15 * Block) {
-      Item.state = "resting";
-      Item.slide = 0;
-      return;
-    }
-
-    if (Item.offset < 0 || Item.offset > surface.right - surface.left) {
-      this.Launch(Item, this.random.Range(0, 0.1 * Block));
-      return;
-    }
-
-    if (ratio > Settling.LiftRatio && this.random.Next() < Settling.LiftRate * Delta) {
+    // Strong air along the surface, or the pointer's air lifting under it, carries it off.
+    const lifting: number = Math.hypot(push, 2 * uplift) / hold;
+    if (lifting > Settling.LiftRatio && this.random.Next() < Settling.LiftRate * Math.exp(3 * (lifting - Settling.LiftRatio)) * Delta) {
       this.Launch(Item, this.random.Range(Settling.LiftSpeed[0], Settling.LiftSpeed[1]));
     }
   }
 
-  /** Puts a petal on a button back in the air with an upward speed Kick, px/s. */
-  private Launch(Item: Petal, Kick: number): void {
+  /** Puts a petal on a button back in the air with an upward speed Kick and a speed Along the button, px/s. */
+  private Launch(Item: Petal, Kick: number, Along: number = Item.slide): void {
     const index: number = this.landed.indexOf(Item);
     if (index >= 0) {
       this.landed.splice(index, 1);
@@ -854,7 +1004,7 @@ export class PetalSimulation {
 
     Item.state = "airborne";
     Item.surface = -1;
-    Item.vx = Item.slide;
+    Item.vx = Along;
     Item.vy = -Kick;
     Item.vz = this.random.Range(-0.1, 0.1) * Block;
     Item.y -= 1;
@@ -864,6 +1014,6 @@ export class PetalSimulation {
     Item.windAge = Math.max(Item.windAge, CherryLeavesParticle.CurveLength);
     Item.life = Item.age + this.random.Range(Settling.AfterLife[0], Settling.AfterLife[1]);
     Item.slide = 0;
-    Item.tremble = 0;
+    Item.turn = 0;
   }
 }

@@ -57,7 +57,7 @@ else
         Logger: ConsoleLogger,
         Random: SecureRandom,
         Secret: secret,
-        PublicUrl: Environment("PHONE_INPUT_PUBLIC_URL") ?? "https://bedform.dev/"
+        PublicUrl: Environment("PHONE_INPUT_PUBLIC_URL") ?? "https://bedform.dev/pair/"
     });
 
     const timer: ReturnType<typeof setInterval> = setInterval(() => void relay.Tick(), 1_000);

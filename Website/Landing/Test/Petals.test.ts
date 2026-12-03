@@ -1,11 +1,13 @@
 /**
  * The hero petal simulation: Bedrock's wind ramp, falling and flutter in still air, drift in wind,
- * landing, holding and blowing off a button, the canopy breeze, and the shower over ten minutes.
+ * landing, holding, gliding and blowing off a button, air stirred by the pointer, the canopy breeze,
+ * the shower over ten minutes, and the petals' depth of field.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { DepthOfField, DistanceToBox, FocusBlur, type FocusBox } from "../app/_petals/Focus";
 import { Random } from "../app/_petals/Random";
 import {
   CherryLeavesParticle,
@@ -19,6 +21,7 @@ import {
   type SurfaceRect,
 } from "../app/_petals/Simulation";
 import { PetalShapes, SpriteTexels } from "../app/_petals/Sprites";
+import { Hand } from "../app/_petals/Stir";
 import { Block, Breeze, Eddies, Wind, type Air, type AirSample, type Gust } from "../app/_petals/Wind";
 
 /** Uniform air whose speed a test can change. */
@@ -150,7 +153,12 @@ describe("a button", () => {
     const [ simulation, petal ] = Landed(3, new TestAir());
     assert.equal(petal.state, "resting");
     assert.equal(petal.surface, 0);
-    assert.ok(Math.abs(petal.y + 1.5 * petal.texel * Settling.Flatten - Buttons[0].top) < 0.5);
+    // It lies across the surface at its own depth; the surface reaches down into the button from just inside its top.
+    const height: number = Buttons[0].bottom - Buttons[0].top;
+    const across: number = (petal.z + PetalPhysics.SurfaceHalfDepth) / (2 * PetalPhysics.SurfaceHalfDepth);
+    assert.ok(across >= 0 && across <= 1, "landed within the surface's depth");
+    const line: number = Buttons[0].top + (Settling.Inset + across * Settling.Reach) * height;
+    assert.ok(Math.abs(petal.y + 1.5 * petal.texel * Settling.Flatten - line) < 0.5);
     const pose: PetalPose = simulation.Pose(petal, NewPose());
     const flattening: number = Math.hypot(pose.b, pose.d) / Math.hypot(pose.a, pose.c);
     assert.ok(Math.abs(flattening - Settling.Flatten) < 1e-6, `lies flattened (${flattening.toFixed(3)})`);
@@ -185,11 +193,99 @@ describe("a button", () => {
 
   it("drops its petals with a face that sinks when pressed", () => {
     const [ simulation, petal ] = Landed(3, new TestAir());
-    const pressed: SurfaceRect[] = [ { ...Buttons[0], top: Buttons[0].top + 4 }, Buttons[1] ];
+    const pressed: SurfaceRect[] = [ { ...Buttons[0], drop: 4 }, Buttons[1] ];
     const before: number = petal.y;
     simulation.SetSurfaces(pressed);
     Run(simulation, 0.1);
     assert.ok(Math.abs(petal.y - before - 4) < 0.5);
+  });
+
+  it("catches petals on a surface inset from its edges, higher toward the back", () => {
+    const height: number = Buttons[0].bottom - Buttons[0].top;
+    const width: number = Buttons[0].right - Buttons[0].left;
+    const depth: number = 0.8 * PetalPhysics.SurfaceHalfDepth;
+    const lying: number[] = [];
+    for (const z of [ -depth, depth ]) {
+      const simulation: PetalSimulation = Quiet(4);
+      simulation.SetSurfaces(Buttons);
+      const petal: Petal = simulation.Spawn(900, Buttons[0].top - 10, z);
+      // Fall straight, so it lands at the depth it started at.
+      Object.assign(petal, { glideDepth: 0 });
+      Run(simulation, 2);
+      assert.equal(petal.state, "resting");
+      const bottom: number = petal.y + 1.5 * petal.texel * Settling.Flatten;
+      assert.ok(bottom >= Buttons[0].top + Settling.Inset * height - 0.5, "below the surface's pulled-in top edge");
+      assert.ok(bottom <= Buttons[0].top + (Settling.Inset + Settling.Reach) * height + 0.5, "within its reach into the button");
+      lying.push(bottom);
+    }
+
+    assert.ok(lying[0] < lying[1] - 2, "the back of the surface is higher on screen than its front");
+
+    // Just inside the button's side but outside the surface's end, nothing lands.
+    const simulation: PetalSimulation = Quiet(4);
+    simulation.SetSurfaces(Buttons);
+    const outside: Petal = simulation.Spawn(Buttons[0].left + 0.5 * Settling.Inset * width, Buttons[0].top - 10, 0);
+    Object.assign(outside, { glideAcross: 0, glideDepth: 0 });
+    Run(simulation, 2);
+    assert.equal(outside.state, "airborne");
+  });
+
+  it("lies still at rest in a breeze, without trembling", () => {
+    const air: TestAir = new TestAir();
+    const [ simulation, petal ] = Landed(3, air);
+    air.Speed = 0.5 * Block;
+    Run(simulation, 1);
+    assert.equal(petal.state, "resting");
+    const first: PetalPose = simulation.Pose(petal, NewPose());
+    Run(simulation, 5, () => {
+      const pose: PetalPose = simulation.Pose(petal, NewPose());
+      assert.ok(Math.abs(pose.a - first.a) + Math.abs(pose.b - first.b) + Math.abs(pose.c - first.c) + Math.abs(pose.d - first.d) < 1e-9);
+      assert.ok(Math.abs(pose.e - first.e) < 1e-9 && Math.abs(pose.f - first.f) < 1e-9);
+    });
+  });
+
+  it("glides on a wind that beats its hold, turning slowly one way, and coasts to a stop", () => {
+    const air: TestAir = new TestAir();
+    const [ simulation, petal ] = Landed(3, air);
+    assert.equal(petal.state, "resting");
+    const start: number = petal.x;
+    // Push it at a little over its hold, short of lifting it.
+    air.Speed = (1.05 * petal.threshold * simulation.SurfaceHold()) / Settling.SurfaceShare / 1.06;
+    let slid: boolean = false;
+    let turning: number = 0;
+    let previousRoll: number = petal.restRoll;
+    const step = (): void => {
+      assert.notEqual(petal.state, "airborne", "stays on the button");
+      slid ||= petal.state === "sliding";
+      const change: number = petal.restRoll - previousRoll;
+      if (Math.abs(change) > 1e-12) {
+        assert.ok(turning === 0 || Math.sign(change) === turning, "never turns back and forth");
+        turning = Math.sign(change);
+      }
+
+      previousRoll = petal.restRoll;
+    };
+    Run(simulation, 0.8, step);
+    assert.ok(slid, "the wind set it sliding");
+    const windless: number = petal.x;
+    air.Speed = 0;
+    Run(simulation, 3, step);
+    assert.equal(petal.state, "resting", "came to rest");
+    assert.ok(petal.x < start - 2, `slid downwind (${(petal.x - start).toFixed(1)} px)`);
+    assert.ok(petal.x < windless - 0.5, "coasted on after the wind dropped");
+  });
+
+  it("pushes off a petal that has lain too long, which then does not settle again", () => {
+    const [ simulation, petal ] = Landed(3, new TestAir());
+    assert.equal(petal.state, "resting");
+    assert.ok(petal.patience >= Settling.LongestRest[0] && petal.patience <= Settling.LongestRest[1]);
+    const restingX: number = petal.x;
+    Run(simulation, petal.patience + 0.2);
+    assert.equal(petal.state, "airborne");
+    assert.equal(petal.spent, true);
+    Run(simulation, 3, () => assert.equal(petal.state, "airborne"));
+    assert.ok(petal.y > Buttons[0].bottom || petal.x < Buttons[0].left, "left the button");
+    assert.ok(petal.x < restingX, "pushed downwind");
   });
 
   it("lets petals that miss its depth pass in front of or behind it", () => {
@@ -200,6 +296,88 @@ describe("a button", () => {
     assert.equal(behind.state, "airborne");
     assert.ok(behind.y > Buttons[0].bottom, "fell past the button");
     assert.equal(simulation.Pose(behind, NewPose()).behind, true);
+  });
+});
+
+describe("the pointer", () => {
+  /** Where a petal in still air has drifted after a pointer stroke passes Gap px below it at Speed px/s. */
+  function AfterStroke(Speed: number, Gap: number): number {
+    const simulation: PetalSimulation = Quiet(21);
+    const petal: Petal = simulation.Spawn(600, 200, 0);
+    petal.life = 1000;
+    Run(simulation, 1);
+    const x: number = petal.x;
+    if (Speed > 0) {
+      const y: number = petal.y + Gap;
+      const length: number = Speed / 30;
+      simulation.Stirred.Stroke(x - length / 2, y, x + length / 2, y, Speed, 0);
+    }
+
+    Run(simulation, 0.8);
+    return petal.x - x;
+  }
+
+  it("moves petals near it without touching them, more the faster it moves", () => {
+    const still: number = AfterStroke(0, 0);
+    const slow: number = AfterStroke(400, Hand.Reach * 0.6) - still;
+    const fast: number = AfterStroke(1600, Hand.Reach * 0.6) - still;
+    const far: number = AfterStroke(1600, Hand.Reach * 5) - still;
+    assert.ok(slow > 2, `a slow stroke moves it ${slow.toFixed(1)} px`);
+    assert.ok(fast > 2 * slow, `a fast stroke moves it further (${fast.toFixed(1)} px)`);
+    assert.ok(Math.abs(far) < 0.5, "a distant stroke leaves it be");
+  });
+
+  it("blows resting petals off a button in a quick sweep, but not in a slow one", () => {
+    const swept = (Seed: number, Speed: number): boolean => {
+      const simulation: PetalSimulation = Quiet(Seed);
+      simulation.SetSurfaces(Buttons);
+      const petal: Petal = simulation.Spawn(900, Buttons[0].top - 30, 0);
+      Run(simulation, 3);
+      assert.equal(petal.state, "resting");
+      const y: number = petal.y - 10;
+      const x: number = petal.x + 120;
+      const step: number = Speed / 60;
+      for (let at: number = 0; at < 240; at += step) {
+        simulation.Stirred.Stroke(x - at, y, x - at - step, y, -Speed, 0);
+        Run(simulation, 1 / 60);
+      }
+
+      Run(simulation, 0.6);
+      return simulation.Census().airborne === 1;
+    };
+
+    const seeds: number[] = [ 1, 2, 3, 4, 5, 6, 7, 8 ];
+    const quick: number = seeds.filter((Seed) => swept(Seed, 2400)).length;
+    const slow: number = seeds.filter((Seed) => swept(Seed, 200)).length;
+    assert.ok(quick >= 6, `a quick sweep cleared ${quick} of 8`);
+    assert.ok(slow <= 1, `a slow sweep cleared ${slow} of 8`);
+  });
+
+  it("pushes petals out in every direction with a tap", () => {
+    const center: [ number, number ] = [ 600, 300 ];
+    const spread = (Tap: boolean): number[] => {
+      const simulation: PetalSimulation = Quiet(30);
+      const petals: Petal[] = [ 0, 1, 2, 3 ].map((Index) => {
+        const angle: number = (Index * Math.PI) / 2;
+        const petal: Petal = simulation.Spawn(center[0] + 40 * Math.cos(angle), center[1] + 40 * Math.sin(angle), 0);
+        petal.life = 1000;
+        return petal;
+      });
+      if (Tap) {
+        simulation.Stirred.Tap(center[0], center[1]);
+      }
+
+      Run(simulation, 0.5);
+      return petals.map((Item) => Math.hypot(Item.x - center[0], Item.y - center[1]));
+    };
+
+    const calm: number[] = spread(false);
+    const tapped: number[] = spread(true);
+    for (let index: number = 0; index < 4; index++) {
+      assert.ok(tapped[index] > calm[index] + 5, `petal ${index} pushed out (${(tapped[index] - calm[index]).toFixed(1)} px)`);
+    }
+
+    assert.ok(Math.max(...tapped) - Math.min(...tapped) < 60, "a small push, alike all round");
   });
 });
 
@@ -343,5 +521,33 @@ describe("sprites", () => {
 
     const filled = (Shape: readonly string[]): number => Shape.join("").replaceAll(".", "").length;
     assert.ok(Math.min(filled(PetalShapes[0]), filled(PetalShapes[1])) >= Math.max(filled(PetalShapes[2]), filled(PetalShapes[3])) - 1);
+  });
+});
+
+describe("depth of field", () => {
+  const box: FocusBox = { left: 700, top: 300, right: 1100, bottom: 480 };
+
+  it("keeps petals over the subtitle and buttons sharp", () => {
+    for (const [ x, y ] of [ [ 700, 300 ], [ 900, 400 ], [ 1100, 480 ], [ 1000, 300 ] ]) {
+      assert.equal(FocusBlur(x, y, box), 0);
+    }
+
+    assert.equal(FocusBlur(0, 0, undefined), 0);
+  });
+
+  it("blurs petals more the further they are from it, up to a gentle limit", () => {
+    let previous: number = 0;
+    for (let distance: number = 0; distance <= 2 * DepthOfField.Range; distance += 10) {
+      const blur: number = FocusBlur(1100 + distance, 390, box);
+      assert.ok(blur >= previous, `blur never falls with distance (${distance} px)`);
+      assert.ok(blur <= DepthOfField.MaximumBlur);
+      previous = blur;
+    }
+
+    assert.ok(FocusBlur(1100 + DepthOfField.Range / 4, 390, box) > 0, "a petal a little way out is already soft");
+    assert.equal(FocusBlur(1100 + DepthOfField.Range, 390, box), DepthOfField.MaximumBlur);
+    // Corners measure to the nearest point of the box.
+    assert.equal(DistanceToBox(1103, 484, box), 5);
+    assert.ok(DepthOfField.MaximumBlur >= 1.5 && DepthOfField.MaximumBlur <= 3, "noticeable, not too much");
   });
 });

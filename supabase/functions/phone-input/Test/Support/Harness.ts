@@ -317,7 +317,7 @@ export class Harness
                 Logger: this.logger,
                 Random: Options.random ?? SecureRandom,
                 Secret: TestSecret,
-                PublicUrl: "https://bedform.dev/",
+                PublicUrl: "https://bedform.dev/pair/",
                 Limits: Options.limits
             }));
         }

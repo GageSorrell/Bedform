@@ -21,7 +21,7 @@ All endpoints are under `https://<project-ref>.supabase.co/functions/v1/phone-in
 
 Every endpoint keys its limits on `cf-connecting-ip`, the address the gateway observed (q56.2). Spoofable headers such as `X-Forwarded-For` are ignored, and a request without a single valid address is refused. The `POST` endpoints accept `application/json` or `text/plain` bodies of at most 1 KiB with exactly the listed keys.
 
-Pairing codes are seven Crockford Base32 characters whose first character is a digit. The page's static routes (`terms`, `content-policy` and so on) all start with a letter, so `bedform.dev/<code>` never collides with a route.
+Pairing codes are seven Crockford Base32 characters whose first character is a digit. A pairing link is `bedform.dev/pair/<code>`; `bedform.dev/pair` itself takes a code typed by hand.
 
 ## Configuration
 
@@ -30,7 +30,7 @@ Pairing codes are seven Crockford Base32 characters whose first character is a d
 | `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Yes | Provided by Supabase in hosted functions. Used only inside the function. |
 | `PHONE_INPUT_SECRET` | Yes | At least 32 random bytes, base64. Keys the HMAC digests of codes and player IDs. |
 | `PHONE_INPUT_ALLOWED_ORIGINS` | No | Comma-separated exact origins. Defaults to `https://bedform.dev,https://www.bedform.dev`. `http` is accepted only for `localhost`. |
-| `PHONE_INPUT_PUBLIC_URL` | No | Prefix of the pairing link. Defaults to `https://bedform.dev/`. |
+| `PHONE_INPUT_PUBLIC_URL` | No | Prefix of the pairing link. Defaults to `https://bedform.dev/pair/`. |
 
 When a required variable is missing or malformed, the function answers every request with `503` and logs only `{"event":"fault","code":"configuration"}`.
 

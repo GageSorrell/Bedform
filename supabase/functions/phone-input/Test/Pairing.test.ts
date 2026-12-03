@@ -23,7 +23,7 @@ Deno.test("a keyboard session pairs across workers and delivers text and keys in
 
     const { session, code, frame } = await bds.Open("player-1");
     assertMatch(code, CodePattern);
-    assertEquals(frame.url, `https://bedform.dev/${code}`);
+    assertEquals(frame.url, `https://bedform.dev/pair/${code}`);
     assertEquals(frame.expiresInMs, 300_000);
 
     const phone = H.Phone(1);

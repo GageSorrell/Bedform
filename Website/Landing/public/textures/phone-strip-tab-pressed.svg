@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="12" height="11" viewBox="0 0 12 11" shape-rendering="crispEdges">
+  <!-- The hovered selected top tab of Bedrock's crafting and inventory screens (textures/ui/TabTopFrontHover),
+       texel for texel, shown while the tab is pressed. Nine-slice it with 4-texel borders. -->
+  <path fill="#ffffff" d="M2 0h7v1H2zM1 1h1v1H1zM9 1h1v1H9zM0 2h1v1H0zM10 2h1v1H10zM0 3h1v1H0zM11 3h1v1H11zM0 4h1v1H0zM11 4h1v1H11zM0 5h1v1H0zM11 5h1v1H11zM0 6h1v1H0zM11 6h1v1H11zM0 7h1v1H0zM11 7h1v1H11zM1 8h1v1H1zM10 8h1v1H10zM2 9h1v1H2zM9 9h1v1H9zM3 10h6v1H3z"/>
+  <path fill="#64a851" d="M2 1h7v1H2zM1 2h8v1H1zM1 3h3v1H1zM1 4h2v1H1zM1 5h2v1H1zM1 6h2v1H1zM1 7h2v1H1zM2 8h1v1H2z"/>
+  <path fill="#1c7a03" d="M9 2h1v1H9z"/>
+  <path fill="#218306" d="M4 3h5v1H4zM3 4h6v1H3zM3 5h6v1H3zM3 6h6v1H3zM3 7h6v1H3zM3 8h6v1H3zM3 9h6v1H3z"/>
+  <path fill="#175d04" d="M9 3h2v1H9zM9 4h2v1H9zM9 5h2v1H9zM9 6h2v1H9zM9 7h2v1H9zM9 8h1v1H9z"/>
+</svg>

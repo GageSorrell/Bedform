@@ -196,7 +196,7 @@ export interface RelayOptions
     readonly Random: RandomSource;
     /** At least 32 bytes; keys the code and player digests. */
     readonly Secret: Uint8Array;
-    /** The page URL prefix that a code is appended to, such as `https://bedform.dev/`. */
+    /** The page URL prefix that a code is appended to, such as `https://bedform.dev/pair/`. */
     readonly PublicUrl: string;
     readonly Limits?: Partial<RelayLimits>;
 }

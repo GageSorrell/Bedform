@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 
-import { CodeLength, NormalizeCode } from "./_phone/Protocol";
+import { CodeLength, NormalizeCode } from "../_phone/Protocol";
 
 /** Manual entry of a phone input pairing code from Minecraft. */
 export function PairForm() {
@@ -20,7 +20,7 @@ export function PairForm() {
       return;
     }
 
-    window.location.assign(`/${code}`);
+    window.location.assign(`/pair/${code}`);
   };
 
   return (

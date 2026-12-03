@@ -47,31 +47,72 @@ export function FormatRemaining(Milliseconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** The part of the VirtualKeyboard API the page uses. Chromium has it; the DOM typings do not. */
+interface VirtualKeyboardLike extends EventTarget {
+  overlaysContent: boolean;
+  readonly boundingRect: DOMRectReadOnly;
+}
+
 /**
- * Tracks the keyboard inset and whether the visual viewport is occluded, so the control strip
- * stays reachable on browsers that overlay the page with the on-screen keyboard.
+ * Tracks the on-screen keyboard: its inset from the bottom of the layout viewport, as
+ * `--phone-keyboard-inset`, and whether it is shown, as `data-phone-keyboard-open` and the return
+ * value. Where the VirtualKeyboard API exists (Chromium in a secure, top-level page), the keyboard
+ * overlays the page instead of resizing it, and its reported geometry gives both. Elsewhere the inset is
+ * how far the visual viewport stops short of the layout viewport, which detects keyboards that overlay
+ * the page, as on iOS.
  */
-export function useKeyboardInset(): void {
+export function useKeyboardInset(): boolean {
+  const [ open, setOpen ] = useState<boolean>(false);
   useEffect(() => {
-    const viewport: VisualViewport | null = window.visualViewport;
-    if (viewport === null) {
-      return;
+    const root: HTMLElement = document.documentElement;
+    const apply = (Inset: number): void => {
+      root.style.setProperty("--phone-keyboard-inset", `${Inset}px`);
+      root.toggleAttribute("data-phone-keyboard-open", Inset > 0);
+      setOpen(Inset > 0);
+    };
+
+    const keyboard: VirtualKeyboardLike | undefined =
+      (navigator as Navigator & { readonly virtualKeyboard?: VirtualKeyboardLike }).virtualKeyboard;
+    let detach: () => void;
+    if (keyboard !== undefined) {
+      const overlaid: boolean = keyboard.overlaysContent;
+      keyboard.overlaysContent = true;
+      const update = (): void => {
+        const rect: DOMRectReadOnly = keyboard.boundingRect;
+        apply(rect.height > 0 ? Math.max(0, Math.round(window.innerHeight - rect.top)) : 0);
+      };
+      update();
+      keyboard.addEventListener("geometrychange", update);
+      window.addEventListener("resize", update);
+      detach = () => {
+        keyboard.removeEventListener("geometrychange", update);
+        window.removeEventListener("resize", update);
+        keyboard.overlaysContent = overlaid;
+      };
+    } else {
+      const viewport: VisualViewport | null = window.visualViewport;
+      if (viewport === null) {
+        return;
+      }
+
+      const update = (): void => {
+        apply(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)));
+      };
+      update();
+      viewport.addEventListener("resize", update);
+      viewport.addEventListener("scroll", update);
+      detach = () => {
+        viewport.removeEventListener("resize", update);
+        viewport.removeEventListener("scroll", update);
+      };
     }
 
-    const root: HTMLElement = document.documentElement;
-    const update = (): void => {
-      const inset: number = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
-      root.style.setProperty("--phone-keyboard-inset", `${inset}px`);
-      root.toggleAttribute("data-phone-keyboard-open", inset > 0);
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
     return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
+      detach();
       root.style.removeProperty("--phone-keyboard-inset");
       root.removeAttribute("data-phone-keyboard-open");
     };
   }, []);
+
+  return open;
 }

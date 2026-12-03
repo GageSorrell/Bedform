@@ -3,11 +3,15 @@
 /**
  * The hero's cherry blossom petals: two canvases over the hero that draw the petal simulation, one
  * under the copy for petals behind the buttons' plane and one over it for the rest. The hero buttons
- * marked `data-petal-surface` are what petals land on.
+ * marked `data-petal-surface` are what petals land on. The visitor's pointer stirs the air the petals
+ * fly in. The text marked `data-petal-focus` and the buttons are in focus: petals away from the box
+ * that bounds them blur with the distance (see _petals/Focus.ts).
  */
 
 import { useEffect, useRef } from "react";
 
+import { FocusBlur, type FocusBox } from "./_petals/Focus";
+import { FollowPointer } from "./_petals/Pointer";
 import { Random } from "./_petals/Random";
 import { PetalSimulation, type PetalPose, type SurfaceRect } from "./_petals/Simulation";
 import { BuildSprites } from "./_petals/Sprites";
@@ -28,6 +32,9 @@ interface PetalEngine {
 
 /** Elements petals land on. */
 const SurfaceSelector: string = "[data-petal-surface]";
+
+/** Text kept in focus along with the buttons. */
+const FocusSelector: string = "[data-petal-focus]";
 
 /** A pressed Ore button lowers its face by its top padding; petals on it drop with it. */
 function FaceDrop(Button: HTMLElement): number {
@@ -57,6 +64,10 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
   let last: number = 0;
   let running: boolean = false;
   let visible: boolean = true;
+  let focus: FocusBox | undefined;
+  // Browsers without canvas filters draw every petal sharp.
+  const blurs: boolean = "filter" in backContext;
+  const filters: Map<CanvasRenderingContext2D, string> = new Map();
 
   function Measure(): void {
     const box: DOMRect = Hero.getBoundingClientRect();
@@ -70,6 +81,9 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
         canvas.height = Math.round(height * scale);
       }
 
+      // Resizing a canvas resets its state, filter included.
+      filters.clear();
+
       simulation.Resize(width, height);
     }
 
@@ -82,13 +96,40 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
 
       surfaces.push({
         left: rect.left - box.left,
-        top: rect.top - box.top + FaceDrop(button),
+        top: rect.top - box.top,
         right: rect.right - box.left,
         bottom: rect.bottom - box.top,
+        drop: FaceDrop(button),
       });
     }
 
     simulation.SetSurfaces(surfaces);
+
+    // The focus box bounds the focused text itself, not its block, and the buttons.
+    const boxes: DOMRect[] = [ ...Hero.querySelectorAll<HTMLElement>(SurfaceSelector) ].map((Button) => Button.getBoundingClientRect());
+    for (const element of Hero.querySelectorAll<HTMLElement>(FocusSelector)) {
+      const text: Range = document.createRange();
+      text.selectNodeContents(element);
+      boxes.push(text.getBoundingClientRect());
+    }
+
+    const shown: DOMRect[] = boxes.filter((Rect) => Rect.width > 0 && Rect.height > 0);
+    focus = shown.length === 0 ? undefined : {
+      left: Math.min(...shown.map((Rect) => Rect.left)) - box.left,
+      top: Math.min(...shown.map((Rect) => Rect.top)) - box.top,
+      right: Math.max(...shown.map((Rect) => Rect.right)) - box.left,
+      bottom: Math.max(...shown.map((Rect) => Rect.bottom)) - box.top,
+    };
+  }
+
+  /** Sets a canvas's blur, in CSS px, unless it is already set. */
+  function Blur(Context: CanvasRenderingContext2D, Radius: number): void {
+    // Canvas filters work in bitmap pixels, untouched by the transform.
+    const filter: string = Radius > 0 ? `blur(${Radius * scale}px)` : "none";
+    if (filters.get(Context) !== filter) {
+      Context.filter = filter;
+      filters.set(Context, filter);
+    }
   }
 
   function Draw(): void {
@@ -96,9 +137,12 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, context.canvas.width, context.canvas.height);
       context.imageSmoothingEnabled = false;
+      if (blurs) {
+        Blur(context, 0);
+      }
     }
 
-    for (const petal of simulation.Petals) {
+    for (const petal of simulation.Ordered()) {
       simulation.Pose(petal, pose);
       if (pose.alpha < 0.004) {
         continue;
@@ -106,6 +150,10 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
 
       const context: CanvasRenderingContext2D = pose.behind ? backContext! : frontContext!;
       context.globalAlpha = pose.alpha;
+      if (blurs) {
+        Blur(context, FocusBlur(pose.e, pose.f, focus));
+      }
+
       context.setTransform(pose.a * scale, pose.b * scale, pose.c * scale, pose.d * scale, pose.e * scale, pose.f * scale);
       context.drawImage((pose.underside ? sprites.back : sprites.face)[petal.sprite], -1.5, -1.5);
     }
@@ -149,6 +197,7 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
     Schedule();
   });
   viewport.observe(Hero);
+  const unfollow: () => void = FollowPointer(Hero, simulation.Stirred, () => running && visible);
 
   Measure();
   simulation.Prewarm();
@@ -165,6 +214,7 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
     Schedule();
     resize.disconnect();
     viewport.disconnect();
+    unfollow();
   };
   return [ engine, dispose ];
 }

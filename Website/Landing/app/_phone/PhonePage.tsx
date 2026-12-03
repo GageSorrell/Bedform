@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * The bedform.dev/<code> page: looks the code up, gates image sessions behind the per-load
+ * The bedform.dev/pair/<code> page: looks the code up, gates image sessions behind the per-load
  * acknowledgement, claims the code, shows the four-digit proof, then hands over to the keyboard or
- * image panel. Every state offers End session, and every end shows the reason and how to start again.
+ * image panel. Every state offers End session, which returns to the landing page once the session has
+ * ended; every other end shows the reason and how to start again.
  */
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ResumeStoragePrefix } from "./Config";
@@ -50,6 +52,9 @@ function BrowserEnvironment(): SessionEnvironment {
 export function PhonePage({ code }: { readonly code: string }) {
   const [ session ] = useState<PhoneSession>(() => new PhoneSession(code, BrowserEnvironment()));
   const view: SessionView = useSessionView(session);
+  const router = useRouter();
+  // The player chose End session, so the page leaves for the landing page instead of an end screen.
+  const [ leaving, setLeaving ] = useState<boolean>(false);
 
   useEffect(() => {
     void session.Start();
@@ -64,6 +69,12 @@ export function PhonePage({ code }: { readonly code: string }) {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [ session ]);
+
+  useEffect(() => {
+    if (leaving && view.phase.name === "ended") {
+      router.replace("/");
+    }
+  }, [ leaving, view.phase.name, router ]);
 
   const accept = useCallback(() => session.AcceptAcknowledgement(), [ session ]);
   const reject = useCallback(() => session.RejectAcknowledgement(false), [ session ]);
@@ -82,7 +93,13 @@ export function PhonePage({ code }: { readonly code: string }) {
               <p className="phone-purpose">{view.purpose}</p>
             ) : null}
           </div>
-          {showEnd ? <EndSessionControl ending={view.ending} onConfirm={() => session.EndSession()} /> : null}
+          {showEnd ? <EndSessionControl
+            ending={view.ending}
+            onConfirm={() => {
+              setLeaving(true);
+              session.EndSession();
+            }}
+          /> : null}
         </header>
 
         {phase.name === "lookup" || phase.name === "connecting" ? (
@@ -107,7 +124,7 @@ export function PhonePage({ code }: { readonly code: string }) {
           </>
         ) : null}
 
-        {phase.name === "ended" ? <EndScreen view={view} /> : null}
+        {phase.name === "ended" && !leaving ? <EndScreen view={view} /> : null}
       </div>
     </div>
   );
@@ -213,7 +230,7 @@ function Restart() {
       <ol className="phone-steps">
         {RestartSteps.map((Step) => <li key={Step}>{Step}</li>)}
       </ol>
-      <a className="ore-button phone-touch" data-color="secondary" href="/#pair">Enter a new code</a>
+      <a className="ore-button phone-touch" data-color="secondary" href="/pair">Enter a new code</a>
     </>
   );
 }

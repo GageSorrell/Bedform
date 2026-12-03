@@ -1,7 +1,6 @@
 @layer reset, theme, base, tokens, components, recipes, utilities;
 
 @import "./fonts.css";
-@import "./fonts-local.css";
 @import "./tokens.css";
 @import "./reset.css" layer(components);
 @import "../components/accordion/accordion.css" layer(components);

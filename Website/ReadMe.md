@@ -14,7 +14,7 @@ Use Node 24.19.0 and npm 12.1.0. From the repository root, install the web works
 npm ci --ignore-scripts --workspace @bedform/ui --workspace @bedform/website --workspace @bedform/ui-documentation --workspace @bedform/blog
 ```
 
-Run the following commands from the repository root. Each app builds `@bedform/ui` in public-site mode before development, typechecking, or a production build. The public stylesheet uses Minecraft Regular and the existing display-font fallbacks.
+Run the following commands from the repository root. Each app builds `@bedform/ui` before development, typechecking, or a production build. Its stylesheet ships every font the library uses, including Cinnangles Ten for titles and display text.
 
 ```sh
 npm run dev --workspace @bedform/website
@@ -22,7 +22,7 @@ npm run typecheck --workspace @bedform/website --workspace @bedform/ui-documenta
 npm run build --workspace @bedform/website --workspace @bedform/ui-documentation --workspace @bedform/blog
 ```
 
-To run another app locally, pass its workspace name to `npm run dev`. The standard UI workspace build remains available for local consumers with the Cinnangles Ten font.
+To run another app locally, pass its workspace name to `npm run dev`.
 
 ## Documentation content
 
@@ -40,7 +40,7 @@ Set the **Install Command** for each project to the line below, substituting its
 cd ../.. && npx --yes npm@12.1.0 ci --ignore-scripts --workspace @bedform/ui --workspace <site-workspace>
 ```
 
-Set the **Build Command** to the following. npm runs the workspace's `prebuild` hook, which explicitly invokes `npm run build:public-site --workspace @bedform/ui` before Next.js starts. For the documentation workspace, the Next.js MDX plugin generates the content collections during the build.
+Set the **Build Command** to the following. npm runs the workspace's `prebuild` hook, which explicitly invokes `npm run build --workspace @bedform/ui` before Next.js starts. For the documentation workspace, the Next.js MDX plugin generates the content collections during the build.
 
 ```sh
 npx --yes npm@12.1.0 run build

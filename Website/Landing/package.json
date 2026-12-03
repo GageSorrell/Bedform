@@ -3,12 +3,12 @@
   "private": true,
   "scripts": {
     "stage:model": "node Tool/stage-screening-model.mjs",
-    "predev": "npm run build:public-site --workspace @bedform/ui && npm run stage:model",
+    "predev": "npm run build --workspace @bedform/ui && npm run stage:model",
     "dev": "next dev",
-    "prebuild": "npm run build:public-site --workspace @bedform/ui && npm run stage:model",
+    "prebuild": "npm run build --workspace @bedform/ui && npm run stage:model",
     "build": "next build",
     "start": "next start",
-    "pretypecheck": "npm run build:public-site --workspace @bedform/ui",
+    "pretypecheck": "npm run build --workspace @bedform/ui",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --import tsx --test \"Test/**/*.test.ts\""
   },

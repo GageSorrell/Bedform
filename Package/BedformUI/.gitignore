@@ -1,6 +1,2 @@
 Distribution/
 node_modules/
-
-# Cinnangles Ten has no asserted license yet; like Package/Cinnabar, keep it local.
-# Copy it from Package/Cinnabar/assets/fonts/CinnanglesTen.ttf.
-Source/core/assets/fonts/cinnangles-ten.ttf

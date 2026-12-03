@@ -1,5 +1,4 @@
 import { HeroMotion } from "./HeroMotion";
-import { PairForm } from "./PairForm";
 
 const Repository = "https://github.com/GageSorrell/Bedform";
 const FrameworkDocs = `${Repository}/blob/Master/Package/Bedform/Documentation`;
@@ -23,7 +22,7 @@ export default function HomePage() {
         <div className="landing-shell landing-hero-content">
           <div className="landing-hero-copy">
             <h1 id="hero-title">Build more into<br className="landing-hero-break" /> Bedrock.</h1>
-            <p className="landing-hero-description">
+            <p className="landing-hero-description" data-petal-focus="">
               Build add-ons in TypeScript, put React interfaces in the world, and give your models custom physics.
             </p>
             <div className="landing-actions">
@@ -70,16 +69,6 @@ export default function HomePage() {
             <a href={`${FrameworkDocs}/configuration.md#physics-compilation-and-migration`}>Physics configuration</a>
           </article>
         </div>
-      </section>
-
-      <section className="landing-shell landing-pair" id="pair" aria-labelledby="pair-title">
-        <div className="landing-pair-copy">
-          <h2 id="pair-title">Pair phone</h2>
-          <p>
-            When a Minecraft add-on asks for text or an image from your phone, enter the code it shows here.
-          </p>
-        </div>
-        <PairForm />
       </section>
     </>
   );
