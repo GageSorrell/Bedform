@@ -395,20 +395,29 @@ main.landing-main {
   inset: auto 1rem 1rem auto;
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 0;
+  background: rgb(0 0 0 / 12%);
   color: var(--ore-color-gray-10);
   cursor: pointer;
 }
 
+.landing-hero-toggle:hover {
+  background: rgb(0 0 0 / 24%);
+}
+
+/* The icon is dimmed so the control stays quiet over the scene. */
 .landing-motion-icon {
   display: block;
   box-sizing: border-box;
-  width: 0.875rem;
-  height: 1rem;
+  color: var(--ore-color-gray-30);
+  opacity: 0.7;
+  width: 0.75rem;
+  height: 0.875rem;
   border: solid currentColor;
   border-width: 0 0.1875rem;
 }
@@ -416,7 +425,7 @@ main.landing-main {
 .landing-hero-toggle[data-playing="false"] .landing-motion-icon {
   width: 0;
   height: 0;
-  border-width: 0.5rem 0 0.5rem 0.875rem;
+  border-width: 0.4375rem 0 0.4375rem 0.75rem;
   border-color: transparent transparent transparent currentColor;
 }
 
@@ -582,10 +591,36 @@ main.landing-main {
 }
 
 @media (max-width: 38rem) {
+  /*
+   * On a phone the hero fills most of the screen below the header, leaving a peek of what follows.
+   * Its copy centers on the line a third of the way up from the hero's bottom edge: the rows split
+   * the content box 1 : 2 and the copy centers in the second. The top padding is twice the bottom,
+   * so that line is exactly a third of the hero's whole height up, and the bottom padding clears the
+   * motion toggle in the corner. The height is definite, so copy taller than the second row takes
+   * room from the first and sits higher instead of stretching the hero past the screen. It is
+   * rounded to whole pixels, so the hero's bottom edge never falls between them.
+   */
   .landing-hero {
-    align-items: end;
-    min-height: 31rem;
-    padding-bottom: 4.5rem;
+    grid-template-rows: 1fr 2fr;
+    height: max(31rem, calc(100vh - var(--landing-mobile-header-height) - 3.5rem));
+    height: max(31rem, calc(100svh - var(--landing-mobile-header-height) - 3.5rem));
+    height: max(31rem, round(down, 100svh - var(--landing-mobile-header-height) - 3.5rem, 1px));
+    padding-block: 7rem 3.5rem;
+  }
+
+  /*
+   * Mobile browsers composite the zoomed video on its own layer and may clip it a device pixel wider
+   * than the tint over it, which shows as an untinted line along the hero's bottom edge. The tint
+   * is solid there, so a strip of its color over the edge, reaching a pixel past it, hides any seam.
+   */
+  .landing-hero::after {
+    position: absolute;
+    z-index: 0;
+    inset: auto 0 -1px;
+    height: 4px;
+    background: #101610;
+    content: "";
+    pointer-events: none;
   }
 
   .landing-hero-media::after {
@@ -594,16 +629,20 @@ main.landing-main {
 
   /*
    * A tall phone hero fits the whole height of the 2.39:1 loop, sky and all. Zoom in so it shows
-   * the middle half of the frame's height, as a wide desktop hero does, cutting most of the sky.
-   * The zoom is about the visible center, so the horizontal framing is unchanged.
+   * 57% of the frame's height from 30% down, cutting the sky much as a wide desktop hero does; the
+   * ground below sits under the copy's scrim. The zoom is about the horizontal center, so the
+   * horizontal framing is unchanged.
    */
   .landing-hero-poster,
   .landing-hero-video {
-    transform: scale(2);
+    transform: scale(1.75);
+    transform-origin: 50% 70%;
   }
 
   .landing-hero-content {
     display: block;
+    grid-row: 2;
+    align-self: center;
   }
 
   .landing-hero-break {
