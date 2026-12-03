@@ -19,7 +19,7 @@
  * @copyright (c) 2026 Gage Sorrell
  * @license   MIT
  */
-import { UnicodeFontPages } from "./GlyphWidths.js";
+import { UnicodeFontPages } from "./GlyphWidths.Generated.js";
 
 /**
  * Copies of the measured character on its line.

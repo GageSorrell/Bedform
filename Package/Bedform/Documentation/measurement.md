@@ -40,7 +40,7 @@ truncation. `WrapText` preserves explicit newlines and keeps an overwide word in
 ## Generation and provenance
 
 `Tool/TextMetrics.mts` generates the tracked
-`Source/Spatial/Internal/TextMetrics.generated.ts` from Minecraft for Windows
+`Source/Spatial/Internal/TextMetrics.Generated.ts` from Minecraft for Windows
 **1.26.6501.0**. It reads the installed client's `font.brarchive` PNGs and executable's
 extended character-to-cell table. Ten advances reuse the Canvas catalogue generated
 from its checked-in `minecraft-ten.ttf` capture; this shares the existing source and

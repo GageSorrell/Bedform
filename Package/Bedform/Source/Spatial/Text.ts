@@ -15,7 +15,7 @@ import { DefaultTint, Tint } from "../Canvas/Surface.js";
 import { Estimate, type Grid, Rasterize } from "./Internal/RasterGrid.js";
 import type { ImageProps, Vector } from "./ComponentTypes.js";
 import { InternalProp, Kind } from "./Internal/ComponentKind.js";
-import { Canvas } from "./Internal/TextMetrics.generated.js";
+import { Canvas } from "./Internal/TextMetrics.Generated.js";
 import type { Raster } from "./Internal/RasterSource.js";
 import type { Rgba } from "../Canvas/Color.js";
 import { SelectFrame } from "./Internal/RasterAnimation.js";
@@ -24,12 +24,6 @@ import { Tiles } from "./Internal/RasterText.js";
 import type { Viewer } from "./Renderer.js";
 import { WithAssets } from "../Canvas/Dependency.js";
 
-/**
- * Fonts selectable by Text.
- *
- * @category Constant
- * @since 1.0.0
- */
 export { TextFont };
 
 let LegacyStandIns: ReadonlyMap<string, string> | undefined;

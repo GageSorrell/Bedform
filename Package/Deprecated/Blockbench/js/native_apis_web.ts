@@ -12,7 +12,6 @@
 // Dummy exports for native APIs when running on web
 
 const NULL = null;
-/** @internal */
 export {
 	NULL as electron,
 	NULL as clipboard,

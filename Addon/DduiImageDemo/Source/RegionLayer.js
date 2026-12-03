@@ -12,7 +12,7 @@ import { GlyphOnly, GlyphOnlyLineGap } from "./GlyphOverlay.js";
 import { LegacyExtraGlyphs, LegacyGlyph, LegacyWideGlyph } from "./LegacyComputing.js";
 import { LineByteLimit } from "./Layout.js";
 import { BrailleDotBase } from "./Octant.js";
-import { RegionOctants } from "./RegionGlyphs.js";
+import { RegionOctants } from "./RegionGlyphs.Generated.js";
 
 /**
  * Sub-pixels per cell for each family. Braille uses page EC's octant-style

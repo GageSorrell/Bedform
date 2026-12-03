@@ -26,7 +26,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { BatchColumns, HeaderLines, ProbeCharacters } from "../Source/GlyphProbePlan.js";
-import { UnicodeFontWidthTable } from "../Source/GlyphWidths.js";
+import { UnicodeFontWidthTable } from "../Source/GlyphWidths.Generated.js";
 import { ScriptEvent } from "../Source/Keys.js";
 import { FindClient, FontArchive, OpaqueColumns, ReadArchive, SheetReader, UnicodePageName } from "./ClientFont.mjs";
 import { Analyze, Convert, ReadBmp, SavePng } from "./GlyphShot.mjs";
@@ -169,7 +169,7 @@ function ImageInk(Sheet, CodePoint)
 
 /**
  * Writes the measurements and a summary comparing them with the font image
- * and the width model in Source/GlyphWidths.js.
+ * and the width model in Source/GlyphWidths.Generated.js.
  *
  * @category Tool
  * @since 1.1.37

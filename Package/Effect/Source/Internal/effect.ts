@@ -1678,14 +1678,6 @@ export const failSync = <E>(error: LazyArg<E>): Effect.Effect<never, E> => suspe
  */
 const void_: Effect.Effect<void> = succeed(void 0);
 
-/**
- * Runtime helper from the pinned Effect implementation.
- *
- * @internal
- *
- * @category Utilities
- * @since 1.0.0
- */
 export { void_ as void };
 
 /**
@@ -1720,14 +1712,6 @@ const try_ = <A, E = Cause.UnknownError>(
     });
 };
 
-/**
- * Runtime helper from the pinned Effect implementation.
- *
- * @internal
- *
- * @category Utilities
- * @since 1.0.0
- */
 export { try_ as try };
 
 /**
@@ -7857,14 +7841,6 @@ const let_: {
     ): Effect.Effect<Simplify<Omit<A, N> & Record<N, B>>, E, R>
 } = doNotation.let_<Effect.EffectTypeLambda>(map);
 
-/**
- * Runtime helper from the pinned Effect implementation.
- *
- * @internal
- *
- * @category Utilities
- * @since 1.0.0
- */
 export { let_ as let };
 
 // ----------------------------------------------------------------------------
@@ -10140,14 +10116,6 @@ export function interruptChildrenPatch()
  */
 const undefined_ = succeed(undefined);
 
-/**
- * Runtime helper from the pinned Effect implementation.
- *
- * @internal
- *
- * @category Utilities
- * @since 1.0.0
- */
 export { undefined_ as undefined };
 
 // ----------------------------------------------------------------------------

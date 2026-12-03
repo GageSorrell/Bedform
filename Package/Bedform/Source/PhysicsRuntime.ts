@@ -175,20 +175,8 @@ export interface Runtime
     readonly dispose: () => void;
 }
 
-/**
- * Runtime terrain extension contracts, reused by the Bedrock host and add-on adapters.
- *
- * @category Types
- * @since 1.0.0
- */
 export type { Block, Resolver } from "./Internal/PhysicsTerrain.js";
 
-/**
- * Native bridge ports with engine-reported bounds and explicit velocity units.
- *
- * @category Types
- * @since 1.0.0
- */
 export type { Native, Helper, Host as NativeHost } from "./Internal/PhysicsNative.js";
 
 /**

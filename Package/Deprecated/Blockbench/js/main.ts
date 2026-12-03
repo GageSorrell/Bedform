@@ -10,10 +10,10 @@
  */
 
 import "./lib/libs"
-import "./lib/jquery-ui.min"
-import "./lib/VuePrismEditor.min"
+import "./lib/jquery-ui.min.Generated"
+import "./lib/VuePrismEditor.min.Generated"
 import "./lib/molang-prism-syntax"
-import "./lib/lzutf8"
+import "./lib/lzutf8.Generated"
 import "./lib/spectrum.js"
 import "./lib/GLTFExporter"
 import "./lib/CanvasFrame"

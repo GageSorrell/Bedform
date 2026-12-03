@@ -26,12 +26,6 @@ import type {
 } from "../Canvas/Surface.js";
 import { Kind } from "./Internal/ComponentKind.js";
 
-/**
- * Pointer value contracts shared with component props and reactive color callbacks.
- *
- * @category Model
- * @since 1.0.0
- */
 export type {
     PointerColorContext as ColorContext,
     PointerDenial as Denial,

@@ -13,7 +13,7 @@
 /* eslint-disable @typescript-eslint/typedef */
 
 import { Builtin } from "../../../Package/Bedform/Source/Spatial/Intent.js";
-import { BuiltinImages } from "../Public/IntentArt.generated.js";
+import { BuiltinImages } from "../Public/IntentArt.Generated.js";
 import { Generate } from "../Tool/IntentArt.mjs";
 import { PNG } from "pngjs";
 import assert from "node:assert/strict";

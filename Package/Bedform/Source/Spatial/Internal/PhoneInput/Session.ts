@@ -31,7 +31,7 @@ import {
     type Timing,
     type TimingName,
     UploadRejection
-} from "./Protocol.generated.js";
+} from "./Protocol.Generated.js";
 import type { NativePlayer, Point } from "./Services.js";
 import { Decode } from "../RasterSource.js";
 import { Sha256 } from "./Sha256.js";

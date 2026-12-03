@@ -25,10 +25,7 @@ const tsParser = require("@typescript-eslint/parser");
 export default defineConfig(
     {
         files: [
-            "Package/Deprecated/BDSIntellisense/Source/Schema/Generated/**/*.ts",
-            "Package/Bedform/Source/Config.ts",
-            "Package/Bedform/Source/Spatial/Internal/React/Vendor/*.generated.ts",
-            "Package/ServerGameTest/Source/AutomationContract.generated.ts",
+            "**/*.Generated.{js,cjs,mjs,jsx,ts,cts,mts,tsx,d.ts,d.cts,d.mts}",
             "Package/Deprecated/Blockbench/types/generated/**/*.ts"
         ],
         linterOptions: { reportUnusedDisableDirectives: "off" }
@@ -783,6 +780,17 @@ export default defineConfig(
                     selector: "variableLike"
                 }
             ]
+        }
+    },
+    {
+        files: [ "**/*.Generated.{js,cjs,mjs,jsx}" ],
+        rules: {
+            // Bundles can retain source headers and inline lint directives.
+            "@typescript-eslint/typedef": "off",
+            "jsdoc/require-file-overview": "off",
+            "no-multiple-empty-lines": [ "error", { max: 1,
+                maxBOF: 1,
+                maxEOF: 1 } ]
         }
     }
 );

@@ -34,10 +34,10 @@
 		"native_apis_web",
 		"util/util",
 		"lib/fik",
-		"lib/gif",
+		"lib/gif.Generated",
 		"lib/fik",
-		"lib/lzutf8",
+		"lib/lzutf8.Generated",
 		"lib/VuePrismEditor",
-		"lib/VuePrismEditor.min"
+		"lib/VuePrismEditor.min.Generated"
 	]
 }

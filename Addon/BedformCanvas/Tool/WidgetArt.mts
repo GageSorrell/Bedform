@@ -789,7 +789,7 @@ export function GenerateWidgets(check: boolean = false, root: string = Root): Re
         `/**\n * Generated ${name} resource contract.\n *\n` +
         ` * @category Constant\n * @since ${Since}\n */\n` +
         `export const ${name} = Object.freeze(${JSON.stringify(value, null, 4)} as const);\n`;
-    text("Public/Widget.generated.ts", Header("Widget.generated.ts",
+    text("Public/Widget.Generated.ts", Header("Widget.Generated.ts",
         "Widget artwork, reference metadata and inert presentation actor identities.") +
         record("WidgetImages", descriptors) + "\n" + record("WidgetEntity", entityTypes) + "\n" +
         record("WidgetStyle", { Callout: { Light: { Note: "#0969DA",

@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import * as Wire from "./AutomationContract.generated.js";
+import * as Wire from "./AutomationContract.Generated.js";
 
 /**
  * Use the held item or interact with the target.

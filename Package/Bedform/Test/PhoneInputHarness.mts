@@ -23,7 +23,7 @@ import type {
     Point,
     Signal
 } from "../Source/Spatial/Internal/PhoneInput/Services.js";
-import { Ceiling } from "../Source/Spatial/Internal/PhoneInput/Protocol.generated.js";
+import { Ceiling } from "../Source/Spatial/Internal/PhoneInput/Protocol.Generated.js";
 import { Runtime } from "../Source/Spatial/Internal/PhoneInput/Runtime.js";
 
 /**

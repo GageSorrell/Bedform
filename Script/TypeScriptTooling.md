@@ -18,15 +18,7 @@ from Bedrock runtime compiler settings. ESLint loads TypeScript configs through 
 
 ## Directory names
 
-Source and support directories use singular PascalCase names: `Script`, `Tool`, `Test`,
-`GameTest`, `Catalog`, `Documentation`, `Example`, `Public`, `Preview` and `Fixture`.
-Nested source directories follow the same convention, including `Runtime`, `Domain`,
-`Bedrock` and `Data`. Packages that already use `Source` retain that name.
-
-Bedrock's directory contracts retain their required spelling: `behavior_packs`,
-`resource_packs`, pack contents such as `items` and `textures`, and the generated
-`scripts/main.js` entry point. Reference snapshots, dependency directories, generated
-outputs and application metadata directories also retain their existing layout.
+Directory and file naming rules are in [CodeStyle.md](../CodeStyle.md#2-files-encoding-and-names-on-disk).
 
 Node subprocesses that execute source TypeScript outside a workspace use an absolute
 `tsx` preload URL resolved with `import.meta.resolve("tsx")`. Python snapshot wrappers

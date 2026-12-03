@@ -15,7 +15,7 @@ import type * as Types from "./Types.js";
 import { type Context, ImageSession, KeyboardSession, type Link, type Session } from "./Session.js";
 import type { Host, NativeWorld } from "./Services.js";
 import { Connection } from "./Connection.js";
-import { TerminationReason } from "./Protocol.generated.js";
+import { TerminationReason } from "./Protocol.Generated.js";
 
 /**
  * Sessions, connections and event subscriptions for one configured host.

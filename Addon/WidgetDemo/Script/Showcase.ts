@@ -14,7 +14,7 @@ import * as React from "../../../Package/Bedform/Source/Spatial/React/index.js";
 import { Floor, Panel, PixelsPerBlock, Strip, Toolbar, ToolbarLayerDepth } from "./Scene.js";
 import { Item } from "./Keys.js";
 import type { ReactElement } from "../../../Package/Bedform/Source/Spatial/React/index.js";
-import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages } from "../../BedformCanvas/Public/Widget.Generated.js";
 
 const h = React.createElement;
 const Dimension = "minecraft:overworld";

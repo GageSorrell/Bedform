@@ -16,7 +16,7 @@ import { readFile, stat } from "node:fs/promises";
 import * as Path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
-import { BedformConfig } from "../Config.js";
+import { BedformConfig } from "../Config.Generated.js";
 import { BedformConfigSchema, BedformJsonConfigSchema } from "../ConfigSchema.js";
 
 /**

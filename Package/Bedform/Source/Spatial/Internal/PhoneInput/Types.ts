@@ -10,7 +10,7 @@
  * @license   MIT
  */
 
-import type { ImageMediaType, TerminationReason, Timing } from "./Protocol.generated.js";
+import type { ImageMediaType, TerminationReason, Timing } from "./Protocol.Generated.js";
 import type { NativeDimension, NativeEntity, NativePlayer, Point } from "./Services.js";
 import type { ReactElement } from "react";
 

@@ -16,7 +16,7 @@
  * @license   MIT
  */
 import { CellGlyphEnd } from "./LegacyComputing.js";
-import { MinecraftTenAdvances } from "./MinecraftTenWidths.js";
+import { MinecraftTenAdvances } from "./MinecraftTenWidths.Generated.js";
 
 /**
  * The first code point of the Minecraft Ten stand-ins: right after the cell

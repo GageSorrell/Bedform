@@ -10,7 +10,7 @@
  */
 
 import * as InputAction from "./InputAction.js";
-import * as Wire from "./AutomationContract.generated.js";
+import * as Wire from "./AutomationContract.Generated.js";
 
 /**
  * Identifies inputs created by this module.

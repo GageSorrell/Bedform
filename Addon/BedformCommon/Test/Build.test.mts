@@ -46,7 +46,7 @@ test("standalone builds preserve linked manifests, fixed identities and archive 
                     "entities/diagetic_lever.json", "entities/diagetic_release_target.json",
                     "entities/diagetic_slider.json",
                     "entities/diagetic_wheel.json", "entities/player.json", "manifest.json",
-                    "scripts/main.js" ]
+                    "scripts/main.Generated.js" ]
                 : [ "License.Mojang.txt", "animations/bedform_diagetic.animation.json",
                     "entity/diagetic_lever.entity.json", "entity/diagetic_release_target.entity.json",
                     "entity/diagetic_slider.entity.json",
@@ -66,7 +66,7 @@ test("standalone builds preserve linked manifests, fixed identities and archive 
             assert.deepEqual(manifest.header.min_engine_version, [ 1, 26, 60 ]);
             assert.deepEqual(manifest.modules, [ { type,
                 uuid: module,
-                version: version }, ...type === "data" ? [ { entry: "scripts/main.js",
+                version: version }, ...type === "data" ? [ { entry: "scripts/main.Generated.js",
                 language: "javascript",
                 type: "script",
                 uuid: "82d1ef5f-59f2-480f-9f04-2e21987e9105",
@@ -99,7 +99,7 @@ test("standalone builds preserve linked manifests, fixed identities and archive 
         assert.ok(client.scripts.pre_animation[0].includes(EntityProperty.CameraActive));
         const text = (files: Record<string, Uint8Array>, name: string): string =>
             Buffer.from(files[name]).toString();
-        const script = text(bp, "scripts/main.js");
+        const script = text(bp, "scripts/main.Generated.js");
         assert.deepEqual([ ...script.matchAll(/^import .* from "([^"]+)";$/gmu) ]
             .map((match: RegExpExecArray) => match[1]), [ "@minecraft/server" ]);
         assert.doesNotMatch(script, /node:|require\(/u);

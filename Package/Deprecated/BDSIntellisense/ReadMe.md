@@ -56,7 +56,7 @@ npm run generate --workspace bds-intellisense -- --report
    `server.properties` of each new release to `Data/Pristine/`, reading only that file from the
    official zip with Range requests.
 2. `Tool/generate.mts` types each property from its `Allowed values` comment, or from its default
-   value, applies `Tool/overrides.mts`, and writes `Source/Schema/Generated/Schemas.generated.ts`.
+   value, applies `Tool/overrides.mts`, and writes `Source/Schema/Generated/Schemas.Generated.ts`.
    It refuses to write when a comment matches no rule, or when a release's own default file would
    have diagnostics.  In either case, add a rule or an override.
 3. Commit `Tool/versions.json`, the new files in `Data/Pristine/`, and the generated module.  The

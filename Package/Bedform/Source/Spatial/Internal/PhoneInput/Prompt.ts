@@ -18,7 +18,7 @@ import { ImageSession, type Session } from "./Session.js";
 import type { Activation } from "../../ComponentTypes.js";
 import { Core } from "../React/Core.js";
 import type { ReactElement } from "react";
-import { TerminationReason } from "./Protocol.generated.js";
+import { TerminationReason } from "./Protocol.Generated.js";
 
 /**
  * Modules of quiet zone around the QR code.

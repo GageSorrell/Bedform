@@ -72,9 +72,10 @@ test("demo identities, shapes, alpha and metrics survive normalization", { skip:
     }
 
     assert.ok(compared > 500_000);
-    const widths = await import(pathToFileURL(path.join(Demo, "Source/MinecraftTenWidths.js")).href) as
-        { MinecraftTenAdvances: string };
-    const regions = await import(pathToFileURL(path.join(Demo, "Source/RegionGlyphs.js")).href) as
+    const widths = await import(
+        pathToFileURL(path.join(Demo, "Source/MinecraftTenWidths.Generated.js")).href
+    ) as { MinecraftTenAdvances: string };
+    const regions = await import(pathToFileURL(path.join(Demo, "Source/RegionGlyphs.Generated.js")).href) as
         { RegionOctants: ReadonlyArray<number> };
     const octant = await import(pathToFileURL(path.join(Demo, "Source/Octant.js")).href) as
         { GlyphEnd: number };

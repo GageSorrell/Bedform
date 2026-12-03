@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import * as Wire from "../Source/AutomationContract.generated.js";
+import * as Wire from "../Source/AutomationContract.Generated.js";
 import * as Input from "../Source/Input.js";
 import * as InputAction from "../Source/InputAction.js";
 

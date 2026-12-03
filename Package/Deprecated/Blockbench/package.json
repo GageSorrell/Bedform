@@ -63,7 +63,7 @@
 			"font/",
 			"dist/bundle.js",
 			"dist/bundle.js.map",
-			"lib/gif.worker.js",
+			"lib/gif.worker.Generated.js",
 			"electron/",
 			"index.html",
 			"package.json",

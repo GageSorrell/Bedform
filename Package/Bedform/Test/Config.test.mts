@@ -17,7 +17,7 @@ import Assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import * as Schema from "effect/Schema";
-import { BedformConfig, JsonSchemaUrl, TypeId, stringifyConfig } from "../Distribution/Config.js";
+import { BedformConfig, JsonSchemaUrl, TypeId, stringifyConfig } from "../Distribution/Config.Generated.js";
 import { BedformJsonConfigSchema } from "../Source/ConfigSchema.js";
 
 const Physics: BedformConfig.Physics = {

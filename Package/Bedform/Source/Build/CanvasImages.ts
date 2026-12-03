@@ -11,7 +11,7 @@
 
 import { ParticleDefinition, ParticleVariants } from "./CanvasParticle.js";
 import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import type { BedformConfig } from "../Config.js";
+import type { BedformConfig } from "../Config.Generated.js";
 import type { Catalog } from "./PhysicsStage.js";
 import type { ImageDescriptor } from "../Canvas/Image.js";
 import { PNG } from "pngjs";

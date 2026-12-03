@@ -1,5 +1,5 @@
 import { invertMolang } from '../util/molang';
-import LZUTF8 from '../lib/lzutf8'
+import LZUTF8 from '../lib/lzutf8.Generated'
 import { fs } from '../native_apis';
 import VersionUtil from '../util/version_util';
 

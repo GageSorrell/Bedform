@@ -14,7 +14,7 @@ import * as Surface from "bedform/Canvas/Surface";
 import type { DimensionLocation, MolangVariableMap, Player, System, TextPrimitive, World }
     from "@minecraft/server";
 import { FrameAt, type ImageDescriptor } from "bedform/Canvas/Image";
-import { BuiltinImages } from "../Public/IntentArt.generated.js";
+import { BuiltinImages } from "../Public/IntentArt.Generated.js";
 import { GlyphWidth } from "bedform/Spatial/Measurement";
 import { Lookup } from "../Public/Glyph.js";
 import type { State } from "./IntentTypes.js";

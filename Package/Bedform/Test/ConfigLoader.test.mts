@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
 import { loadProjectConfig } from "../Distribution/Build/ProjectConfig.js";
-import { TypeId } from "../Distribution/Config.js";
+import { TypeId } from "../Distribution/Config.Generated.js";
 
 /**
  * Creates an owned disposable root with spaces and a cleanup guarded by the temp directory.

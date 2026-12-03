@@ -23,7 +23,7 @@ import { Core } from "./Internal/React/Core.js";
 import { PhonePrompt } from "./Internal/PhoneInput/Prompt.js";
 import type { ReactElement } from "react";
 import { Runtime } from "./Internal/PhoneInput/Runtime.js";
-import { TerminationReason } from "./Internal/PhoneInput/Protocol.generated.js";
+import { TerminationReason } from "./Internal/PhoneInput/Protocol.Generated.js";
 
 export type {
     Countdown,
@@ -44,20 +44,8 @@ export type {
     Widget
 } from "./Internal/PhoneInput/Types.js";
 
-/**
- * Stable reasons a session ends, reported on every terminal status and to OnEnd.
- *
- * @category Constant
- * @since 1.0.0
- */
-export { TerminationReason } from "./Internal/PhoneInput/Protocol.generated.js";
+export { TerminationReason } from "./Internal/PhoneInput/Protocol.Generated.js";
 
-/**
- * Plain-language explanations of each termination reason, as the prompt shows them.
- *
- * @category Constant
- * @since 1.0.0
- */
 export { ReasonText } from "./Internal/PhoneInput/Prompt.js";
 
 /**

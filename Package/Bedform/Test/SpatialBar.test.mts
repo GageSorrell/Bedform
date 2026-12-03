@@ -18,7 +18,7 @@ import * as Renderer from "../Source/Spatial/Renderer.js";
 import { Flatten, Tint } from "../Source/Canvas/Surface.js";
 import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "./SpatialRuntimeHarness.mjs";
-import { WidgetImages } from "../../../Addon/BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages } from "../../../Addon/BedformCanvas/Public/Widget.Generated.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 

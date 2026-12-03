@@ -24,12 +24,6 @@ import type {
 } from "@minecraft/server";
 import { Kind } from "./Internal/ComponentKind.js";
 
-/**
- * Interaction value contracts shared with component callback props.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { Activation, CancelReason, LocalPoint } from "./ComponentTypes.js";
 
 /**

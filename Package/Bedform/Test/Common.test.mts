@@ -69,7 +69,7 @@ test("artifact resolution is package-relative and rejects missing, corrupt and i
     };
 
     const withoutScript = { ...behaviorFiles };
-    delete withoutScript["scripts/main.js"];
+    delete withoutScript["scripts/main.Generated.js"];
     for (const invalid of [ Buffer.from("corrupt"), zipSync({}),
         zipSync({ ...outer,
             "unexpected.mcpack": outer["bedform-common-bp.mcpack"] }),

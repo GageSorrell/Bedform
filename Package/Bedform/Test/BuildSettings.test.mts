@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { runInNewContext } from "node:vm";
 import { test, type TestContext } from "node:test";
 import { build } from "esbuild";
-import { BedformConfig } from "../Distribution/Config.js";
+import { BedformConfig } from "../Distribution/Config.Generated.js";
 import { StrictMode } from "../Distribution/Internal/DDUIBuildMode.js";
 import { parseBuildArguments, prepareBuild, resolveBuildSettings } from "../Distribution/Build/Settings.js";
 

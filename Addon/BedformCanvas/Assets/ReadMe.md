@@ -44,7 +44,7 @@ the demo's `CustomGlyph`, `LegacyGlyphs`, `LegacySupplementGlyphs`, `Unifont`,
 | `resource_packs/bedform_canvas/font/glyph_E2.png` … `glyph_EB.png` | TextPrimitive font pages, ink `#4D4D4D` |
 | `resource_packs/bedform_canvas/textures/bedform_canvas/glyph/glyph_e2.png` … `glyph_eb.png` | White `#FFFFFF` particle textures |
 | `resource_packs/bedform_canvas/particles/glyph_e2.json` … (`_oriented` variants) | Particle definitions sampling each white page |
-| `Public/Glyph.generated.ts`, read through `Public/Glyph.ts` | Typed catalogue, lookups and tint contract |
+| `Public/Glyph.Generated.ts`, read through `Public/Glyph.ts` | Typed catalogue, lookups and tint contract |
 | `font/` and `textures/…/glyph/` `LICENSE-Unifont.txt`, `NOTICE-Mojang.txt` | Upstream notices |
 
 Allocation is gapless from U+E200 and matches the demo's current (1.1.79) layout exactly:

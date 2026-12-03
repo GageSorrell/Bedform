@@ -24,7 +24,7 @@ import { FrameAt, IsDescriptor } from "../../../Package/Bedform/Source/Canvas/Im
 import type { Node, Placed, Pose, Rgba, Sprite, TintInput, Variables, Viewer } from
     "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { Sample as SampleSlider, Motion as SliderTiming } from "../../BedformCanvas/Public/SliderMotion.js";
-import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.Generated.js";
 import { FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
 import type { FrameVariant } from "../../../Package/Bedform/Source/Canvas/Frame.js";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";

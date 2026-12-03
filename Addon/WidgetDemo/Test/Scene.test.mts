@@ -41,7 +41,7 @@ import { MiddleAlpha, Palette, TipAlpha } from "../Script/Beam.ts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "../../../Package/Bedform/Test/SpatialRuntimeHarness.mts";
 import { SliderValue } from "../../../Package/Bedform/Source/Spatial/Interaction.js";
-import { WidgetImages } from "../../BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages } from "../../BedformCanvas/Public/Widget.Generated.js";
 import { WidgetTarget } from "../../BedformCanvas/Public/WidgetTarget.js";
 import assert from "node:assert/strict";
 import path from "node:path";

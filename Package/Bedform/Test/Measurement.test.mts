@@ -13,7 +13,7 @@
 /* eslint-disable @typescript-eslint/typedef */
 
 import * as Measurement from "../Source/Spatial/Measurement.js";
-import * as Metrics from "../Source/Spatial/Internal/TextMetrics.generated.js";
+import * as Metrics from "../Source/Spatial/Internal/TextMetrics.Generated.js";
 import { Generate, ReadArchive, ReadLargeFontTable } from "../Tool/TextMetrics.mjs";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -23,7 +23,7 @@ import test from "node:test";
 
 test("captured client tables match every demo advance and retain presence provenance", () =>
 {
-    const source = readFileSync(new URL("../../../Addon/DduiImageDemo/Source/GlyphWidths.js",
+    const source = readFileSync(new URL("../../../Addon/DduiImageDemo/Source/GlyphWidths.Generated.js",
         import.meta.url),
     "utf8");
     for (const name of [ "LargeFontCharacters", "LargeFontWidths", "UnicodeFontWidthTable" ] as const)
@@ -40,7 +40,7 @@ test("captured client tables match every demo advance and retain presence proven
     assert.equal(Metrics.UnicodeFontPresence.length, 16_384);
     assert.match(Metrics.Client, /^\d+\.\d+\.\d+\.\d+$/u);
     assert.match(Metrics.Classification, /alpha above zero/u);
-    const ten = readFileSync(new URL("../../../Addon/DduiImageDemo/Source/MinecraftTenWidths.js",
+    const ten = readFileSync(new URL("../../../Addon/DduiImageDemo/Source/MinecraftTenWidths.Generated.js",
         import.meta.url), "utf8");
     assert.equal(Metrics.TenAdvances, JSON.parse(/MinecraftTenAdvances = (".*");/u.exec(ten)![1]));
 });

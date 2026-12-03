@@ -189,8 +189,8 @@
       "import": "./Distribution/PhysicsWorld.js"
     },
     "./Config": {
-      "types": "./Distribution/Config.d.ts",
-      "import": "./Distribution/Config.js"
+      "types": "./Distribution/Config.Generated.d.ts",
+      "import": "./Distribution/Config.Generated.js"
     },
     "./bedform.config.schema.json": "./bedform.config.schema.json",
     "./Config/Loader": {

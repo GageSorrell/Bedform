@@ -138,8 +138,8 @@ test("independently installed React consumers typecheck and execute both JSX mod
                     export { Sample } from "./${mode}/Consumer.js";
                     export * as Host from
                         "./node_modules/bedform/Distribution/Spatial/Internal/React/Host.js";
-                    export { Module as Reconciler } from "./node_modules/bedform/Distribution/Spatial/Internal/React/Vendor/Reconciler.development.generated.js";
-                    export { Module as ReconcilerConstants } from "./node_modules/bedform/Distribution/Spatial/Internal/React/Vendor/ReconcilerConstants.development.generated.js";
+                    export { Module as Reconciler } from "./node_modules/bedform/Distribution/Spatial/Internal/React/Vendor/Reconciler.development.Generated.js";
+                    export { Module as ReconcilerConstants } from "./node_modules/bedform/Distribution/Spatial/Internal/React/Vendor/ReconcilerConstants.development.Generated.js";
                 `,
                     resolveDir: directory,
                     loader: "js"

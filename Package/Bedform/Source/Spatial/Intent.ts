@@ -14,12 +14,6 @@ import { CheckDefinition } from "./Internal/IntentValue.js";
 import { Client } from "./Internal/IntentClient.js";
 import type { ImageDescriptor } from "../Canvas/Image.js";
 
-/**
- * Shared compiler-produced images, also consumed by other Canvas features.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { ImageDescriptor } from "../Canvas/Image.js";
 
 /**

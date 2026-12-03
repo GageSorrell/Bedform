@@ -20,17 +20,11 @@ import { ManagedHost } from "./Internal/ManagedHost.js";
 import { Clock as ModalClock } from "./Internal/ModalDim.js";
 import { Clock as MotionClock } from "./Internal/PageMotion.js";
 import type { ReactNode } from "./React/index.js";
-import { Module as ReconcilerConstants } from "./Internal/React/Vendor/ReconcilerConstants.development.generated.js";
-import { Module as ReconcilerFactory } from "./Internal/React/Vendor/Reconciler.development.generated.js";
+import { Module as ReconcilerConstants } from "./Internal/React/Vendor/ReconcilerConstants.development.Generated.js";
+import { Module as ReconcilerFactory } from "./Internal/React/Vendor/Reconciler.development.Generated.js";
 import { Scope } from "./Internal/Scope.js";
 import type { Variables } from "../Canvas/Surface.js";
 
-/**
- * Backend contracts shared by particle, display and future cuboid presenters.
- *
- * @category Interface
- * @since 1.0.0
- */
 export type {
     Context as SurfaceContext,
     Factory as SurfaceFactory,

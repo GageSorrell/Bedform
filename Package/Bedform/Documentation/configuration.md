@@ -292,7 +292,7 @@ is not the current published endpoint.
 ## Maintaining generated files
 
 Edit `Source/ConfigSchema.ts`, then run `npm run generate:config --workspace bedform`.
-The generator uses schema descriptions to emit `Source/Config.ts` declarations
+The generator uses schema descriptions to emit `Source/Config.Generated.ts` declarations
 and property TSDoc, as well as `bedform.config.schema.json`. It extracts object
 shapes into interfaces and namespaces and fails on unsupported schema forms.
 `npm run check:config --workspace bedform` detects stale generated artifacts.

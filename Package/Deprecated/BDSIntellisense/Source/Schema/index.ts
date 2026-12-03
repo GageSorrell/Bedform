@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import { BundledReleases, GeneratedSchemas } from "./Generated/Schemas.generated.js";
+import { BundledReleases, GeneratedSchemas } from "./Generated/Schemas.Generated.js";
 import { CreateSchemaCatalog, type SchemaCatalog } from "./Catalog.js";
 import type { BdsVersion } from "../Version.js";
 import type { ServerPropertiesSchema } from "./Types.js";

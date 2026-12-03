@@ -22,37 +22,12 @@ import { MotionValue, PublishPose as Present } from "./Internal/DiageticPose.js"
 import { Pose as PoseSnapshot, ReadControl, WriteControl } from "./Internal/DiageticPersistence.js";
 import type { Definition as CustomDefinition } from "./Diagetic/Custom.js";
 
-/**
- * Pure projection and fixed-step motion, with no native listeners or automatic ticking.
- *
- * @category Exports
- * @since 1.0.0
- */
 export * as Simulation from "./Diagetic/Simulation.js";
 
-/**
- * Public recovery and cooperative ownership identifiers and shared presentation assets.
- *
- * @category Exports
- * @since 1.0.0
- */
 export * as Keys from "./Diagetic/Keys.js";
 
-/**
- * Low-level custom controls with consumer acquisition, look, simulation, persistence, pose
- * publication and release hooks, driven by the same sessions as built-in controls.
- *
- * @category Exports
- * @since 1.0.0
- */
 export * as Custom from "./Diagetic/Custom.js";
 
-/**
- * Item capabilities and generic local transform targets with an explicit discovery lifetime.
- *
- * @category Exports
- * @since 1.0.0
- */
 export * as Gizmo from "./Diagetic/Gizmo.js";
 
 /**

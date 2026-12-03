@@ -9,7 +9,7 @@
  * @license   MIT
  */
 
-import { Canvas } from "./TextMetrics.generated.js";
+import { Canvas } from "./TextMetrics.Generated.js";
 import { DefaultTint } from "../../Canvas/Surface.js";
 import { GlyphWidth } from "../Measurement.js";
 import type { Grid } from "./RasterGrid.js";

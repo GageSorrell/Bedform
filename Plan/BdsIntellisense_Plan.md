@@ -33,7 +33,7 @@ Scripts: `build`, `typecheck`, `lint`, `test` (`node --import tsx --test Test/*.
 - `Version.ts`: `BdsVersion` (2–4 numeric parts) with `Parse`, `Compare`, `Format` and `Latest`.
 - `Parser.ts`: turns document text into entries. Each entry has a line, the key and value text with their character ranges, a commented-out flag and the comment block attached to it. Lines ending in `\` are not continuations: BDS reads only one line per entry.
 - `Schema/Types.ts`: `PropertySchema` (key, description, default, `Type`, `Optional`, `Repeatable` for `server-udp-ports`) and `PropertyType`, a discriminated union of `Boolean`, `Integer {Minimum?, Maximum?}`, `Enum {Values}` and `String {Pattern?, Forbidden?}`. Any object-typed members go in namespaces, as CLAUDE.md requires.
-- `Schema/Generated/Schemas.generated.ts`: generated and tracked. Identical property definitions are shared across versions. The file holds one entry per *distinct* schema, keyed by the first BDS version that shipped it.
+- `Schema/Generated/Schemas.Generated.ts`: generated and tracked. Identical property definitions are shared across versions. The file holds one entry per *distinct* schema, keyed by the first BDS version that shipped it.
 - `Tool/overrides.mts` (implemented there rather than in `Source/`, because only the generator uses it): hand-written corrections, keyed by property and an optional version range, for any `Allowed values` text the heuristics can't type.
 - `Schema/index.ts`: `KnownSchemaVersions`, `LatestSchemaVersion` and `SchemaFor(version)`. `SchemaFor` returns the greatest schema whose version ≤ the given version, and the oldest schema when the version is older than all of them.
 - `Detection.ts`: `DetectServerVersion(propertiesPath)` returns `{ Version, Source: "Executable" | "VanillaPacks" }` or `undefined`. It checks in this order:
@@ -84,7 +84,7 @@ Both stages are split so that regeneration works offline.
   - `Integers in the range [a, b]` → Integer with that range
   - `Any string without semicolon` → String with `;` forbidden
 
-  It then removes duplicate schemas and writes `Schemas.generated.ts`. Schemas are keyed by their first release's three-part version (for example `1.26.60`), so that pack-folder detection, which yields three parts, selects the same schema as the executable. Every default file must validate under its own schema, and `--check` reports a stale module. That file starts with the exact header from CLAUDE.md: note `Tool/generate.mts`, `@module bds-intellisense/Source/Schema/Generated/Schemas.generated`, `@file Schemas.generated.ts`, then `/* eslint-disable */`.
+  It then removes duplicate schemas and writes `Schemas.Generated.ts`. Schemas are keyed by their first release's three-part version (for example `1.26.60`), so that pack-folder detection, which yields three parts, selects the same schema as the executable. Every default file must validate under its own schema, and `--check` reports a stale module. That file starts with the exact header from CLAUDE.md: note `Tool/generate.mts`, `@module bds-intellisense/Source/Schema/Generated/Schemas.Generated`, `@file Schemas.Generated.ts`, then `/* eslint-disable */`.
 - Add `Package/BDSIntellisense/Source/Schema/Generated/**/*.ts` to the first block of root `eslint.config.ts` (`reportUnusedDisableDirectives: "off"`).
 
 ## 2. `Package/BDSIntellisenseCodeExtension`

@@ -12,12 +12,6 @@
 import type * as ReactTypes from "react";
 import { Core } from "../Internal/React/Core.js";
 
-/**
- * Upstream public component, element, context, hook and JSX types.
- *
- * @category Model
- * @since 1.0.0
- */
 export type {
     ReactNode,
     ReactElement,

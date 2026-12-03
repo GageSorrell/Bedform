@@ -183,7 +183,7 @@ async function Bundled(flavor: Flavor): Promise<string>
                     }
 
                     const buildFlavor = flavor === "public" ? "development" : flavor;
-                    return `export { Module as ${name} } from "./Vendor/${name}.${buildFlavor}.generated.ts";`;
+                    return `export { Module as ${name} } from "./Vendor/${name}.${buildFlavor}.Generated.ts";`;
                 })
             ].join("\n"),
             resolveDir: Directory,

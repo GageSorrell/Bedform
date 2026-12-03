@@ -173,7 +173,7 @@ Read [Rendering text with `TextPrimitive`](../Documentation/TextPrimitive.md) be
 
 **Measurement data**
 
-- Port the demo's `Source/Layout.js`, `Source/GlyphWidths.js` and `Source/MinecraftTenWidths.js` to typed Bedform modules. They provide:
+- Port the demo's `Source/Layout.js`, `Source/GlyphWidths.Generated.js` and `Source/MinecraftTenWidths.Generated.js` to typed Bedform modules. They provide:
   - the advance of every Basic Multilingual Plane character in both fonts;
   - the 438-character large-font set;
   - Ten advances;

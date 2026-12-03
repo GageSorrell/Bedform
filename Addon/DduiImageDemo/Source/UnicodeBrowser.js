@@ -22,7 +22,7 @@ import {
     ScriptRuns,
     UnicodeVersion,
     UppercaseMappings
-} from "./UnicodeData.js";
+} from "./UnicodeData.Generated.js";
 
 /**
  * Characters per page row.

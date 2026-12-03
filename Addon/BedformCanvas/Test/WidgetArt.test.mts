@@ -16,7 +16,7 @@ import { EntityProperty, Inventory, InventoryAsset } from
     "../../../Package/Bedform/Source/Spatial/Internal/InventoryAssets.js";
 import { FrameArtOf, FrameMinimum, FrameSprites } from "../../../Package/Bedform/Source/Canvas/Frame.js";
 import { GenerateWidgets, RecipeTab, Sources, SubtleTab } from "../Tool/WidgetArt.mjs";
-import { WidgetEntity, WidgetImages, WidgetStyle } from "../Public/Widget.generated.js";
+import { WidgetEntity, WidgetImages, WidgetStyle } from "../Public/Widget.Generated.js";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { Build } from "../Tool/Build.mjs";
 import { PNG } from "pngjs";
@@ -360,7 +360,7 @@ test("every generated asset and notice ships byte-for-byte; catalogue imports st
 
         const notice = Buffer.from(rp["textures/bedform_canvas/widget/NOTICE-Mojang.txt"]).toString();
         assert.match(notice, /outside MIT/u);
-        const result = await build({ entryPoints: [ path.join(Root, "Public/Widget.generated.ts") ],
+        const result = await build({ entryPoints: [ path.join(Root, "Public/Widget.Generated.ts") ],
             bundle: true,
             platform: "neutral",
             format: "iife",

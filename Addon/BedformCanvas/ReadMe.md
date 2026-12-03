@@ -88,7 +88,7 @@ retained gate logs and artifact hashes across normal, pure and prepack preparati
 ## Intent artwork and presentation
 
 `Tool/IntentArt.mts` generates all nineteen built-in icon textures, camera-facing and
-oriented particle definitions and `Public/IntentArt.generated.ts` descriptors. Ordinary
+oriented particle definitions and `Public/IntentArt.Generated.ts` descriptors. Ordinary
 generation reads checked-in source pixels; only `intent:art:capture` reads a client.
 The existing Canvas Ten glyph source supplies SOS; it allocates no new font cells.
 The renderer composes the scalable gray panel, bevel, lower shadow and pointer from

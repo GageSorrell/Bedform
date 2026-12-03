@@ -12,7 +12,7 @@
 import * as Measurement from "../Measurement.js";
 import type { Line, Run } from "../Layout.js";
 import { TextFont, type TextProps } from "../ComponentTypes.js";
-import { Canvas } from "./TextMetrics.generated.js";
+import { Canvas } from "./TextMetrics.Generated.js";
 import { Tint } from "../../Canvas/Surface.js";
 
 /**

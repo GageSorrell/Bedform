@@ -10,7 +10,7 @@
  */
 
 import type * as Schema from "effect/Schema";
-import { BedformConfig, TypeId } from "../Source/Config.js";
+import { BedformConfig, TypeId } from "../Source/Config.Generated.js";
 import type { BedformConfigSchema } from "../Source/ConfigSchema.js";
 import type { Config as PhysicsConfig } from "../Source/Build/Config.js";
 

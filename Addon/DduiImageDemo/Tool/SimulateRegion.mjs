@@ -15,7 +15,7 @@ import { PNG } from "./ClientFont.mjs";
 import { GlyphOnly, SplitOverlay } from "../Source/GlyphOverlay.js";
 import { LegacyExtraGlyphs } from "../Source/LegacyComputing.js";
 import { RegionDemo, RegionFamilies, RegionText } from "../Source/RegionLayer.js";
-import { RegionOctants } from "../Source/RegionGlyphs.js";
+import { RegionOctants } from "../Source/RegionGlyphs.Generated.js";
 
 const Root = new URL("../", import.meta.url);
 const Sheets = new Map();

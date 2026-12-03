@@ -11,7 +11,7 @@
  * @license   MIT
  */
 
-import { type BdsFrame, Limit, type RelayToBds, TerminationReason } from "./Protocol.generated.js";
+import { type BdsFrame, Limit, type RelayToBds, TerminationReason } from "./Protocol.Generated.js";
 import { Hello, type Link, type Session } from "./Session.js";
 import type { Host, NativeSocket } from "./Services.js";
 import { ParseRelayFrame, Utf8Size } from "./Wire.js";

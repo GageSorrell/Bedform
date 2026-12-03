@@ -827,12 +827,6 @@ export interface TabButtonProps extends ContainerProps {
     readonly Label?: string;
 }
 
-/**
- * The native frame drawn around a framed panel; see `bedform/Canvas/Frame`.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { FrameVariant };
 
 /**

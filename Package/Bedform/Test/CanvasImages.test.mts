@@ -21,7 +21,7 @@ import { test, type TestContext } from "node:test";
 import { PNG } from "pngjs";
 import { strFromU8, unzipSync } from "fflate";
 import { runInNewContext } from "node:vm";
-import { BedformConfig } from "../Distribution/Config.js";
+import { BedformConfig } from "../Distribution/Config.Generated.js";
 import { Compile, Stage, ImageCatalog } from "../Distribution/Build/CanvasImages.js";
 import { prepareBuild } from "../Distribution/Build/Settings.js";
 import { buildAddon } from "../Distribution/Build/Addon.js";

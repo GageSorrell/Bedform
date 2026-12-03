@@ -946,6 +946,6 @@
     "1CEBE": "CHERRY SYMBOL",
     "1CEBF": "STRAWBERRY SYMBOL"
   },
-  "Source": "https://www.unicode.org/Public/UCD/ UnicodeData.txt, via Addon/DduiImageDemo/Source/UnicodeData.js",
+  "Source": "https://www.unicode.org/Public/UCD/ UnicodeData.txt, via Addon/DduiImageDemo/Source/UnicodeData.Generated.js",
   "UnicodeVersion": "18.0.0"
 }

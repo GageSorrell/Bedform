@@ -26,7 +26,6 @@ const currentwindow = electron.getCurrentWindow();
 const dialog = electron.dialog;
 const clipboard = electron.clipboard;
 
-/** @internal */
 export {
 	electron, clipboard, shell, ipcRenderer, webUtils,
 	app, fs, NodeBuffer, zlib, child_process, https, PathModule, os, currentwindow, dialog,

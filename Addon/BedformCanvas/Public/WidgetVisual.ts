@@ -99,7 +99,7 @@ export const SliderMode = Object.freeze({
 } as const);
 
 /**
- * Widget art preloaded by the skin actor, keyed by its Widget.generated name. Index selects the
+ * Widget art preloaded by the skin actor, keyed by its Widget.Generated name. Index selects the
  * texture, and Border gives the nine-slice border in source texels along X and along Y. A zero
  * border stretches the whole image, as a picture does.
  *

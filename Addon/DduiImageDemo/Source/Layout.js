@@ -9,7 +9,7 @@
  * @copyright (c) 2026 Gage Sorrell
  * @license   MIT
  */
-import { LargeFontCharacters, LargeFontWidths, MissingGlyphWidth, UnicodeFontWidthTable } from "./GlyphWidths.js";
+import { LargeFontCharacters, LargeFontWidths, MissingGlyphWidth, UnicodeFontWidthTable } from "./GlyphWidths.Generated.js";
 
 /**
  * Large-font advance widths in half pixels, indexed by code point; 0 marks a

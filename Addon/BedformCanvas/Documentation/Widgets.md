@@ -6,7 +6,7 @@ artwork and presentation actors delivered by `ty2k.6`. It reads checked-in
 Refresh references explicitly with `npm run widget:art:capture`, regenerate with
 `npm run widget:art`, and validate with `npm run check` in `bedform-canvas`.
 
-`Public/Widget.generated.ts` exports the frozen `WidgetImages`, `WidgetEntity`
+`Public/Widget.Generated.ts` exports the frozen `WidgetImages`, `WidgetEntity`
 and `WidgetStyle` records. Each image includes a standard Canvas image descriptor,
 the source texture identity and unmodified source nine-slice metadata where present.
 These are asset contracts, not a second React implementation or a component backend.

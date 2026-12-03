@@ -15,7 +15,7 @@
 import * as Surface from "bedform/Canvas/Surface";
 import type { Dimension, Entity } from "@minecraft/server";
 import { ItemStack, MolangVariableMap, system } from "@minecraft/server";
-import { WidgetEntity, WidgetImages } from "../../Public/Widget.generated.js";
+import { WidgetEntity, WidgetImages } from "../../Public/Widget.Generated.js";
 import type { SimulatedPlayer } from "@minecraft/server-gametest";
 
 /**

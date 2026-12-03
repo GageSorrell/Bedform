@@ -10,14 +10,8 @@
  */
 
 import type * as RuntimeTypes from "react/jsx-dev-runtime";
-import { Module } from "../Internal/React/Vendor/JsxDevRuntime.development.generated.js";
+import { Module } from "../Internal/React/Vendor/JsxDevRuntime.development.Generated.js";
 
-/**
- * Upstream JSX checking contract; host intrinsic elements depend on the chosen renderer.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { JSX } from "react";
 
 /**

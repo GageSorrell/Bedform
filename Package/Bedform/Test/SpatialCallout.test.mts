@@ -16,7 +16,7 @@ import * as Layout from "../Source/Spatial/Layout.js";
 import * as Pointer from "../Source/Spatial/Pointer.js";
 import * as React from "../Source/Spatial/React/index.js";
 import * as Renderer from "../Source/Spatial/Renderer.js";
-import { WidgetImages, WidgetStyle } from "../../../Addon/BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages, WidgetStyle } from "../../../Addon/BedformCanvas/Public/Widget.Generated.js";
 import { Kind } from "../Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "./SpatialRuntimeHarness.mjs";
 import type { TintInput } from "../Source/Canvas/Color.js";

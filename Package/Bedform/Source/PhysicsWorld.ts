@@ -504,18 +504,6 @@ export const step = (self: PhysicsWorld, metrics?: (sample: StepMetrics) => void
  */
 export interface StepMetrics extends Profile.Metrics {}
 
-/**
- * Ordered contact, failure and public validation contracts.
- *
- * @category Types
- * @since 1.0.0
- */
 export type { ContactPair, Event, Diagnostic } from "./Internal/PhysicsSolver.js";
 
-/**
- * Typed world construction/update failures.
- *
- * @category Errors
- * @since 1.0.0
- */
 export type { PhysicsError } from "./Internal/PhysicsMath.js";

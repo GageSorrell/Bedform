@@ -13,22 +13,10 @@
  */
 
 import { OrientedSuffix, ParticleVariable, type Rgba, Tint, type TintInput } from "bedform/Canvas/Surface";
-import { GlyphData } from "./Glyph.generated.js";
+import { GlyphData } from "./Glyph.Generated.js";
 
-/**
- * The shared surface particle contract: Molang variable keys, oriented suffix and tint.
- *
- * @category Constant
- * @since 1.0.0
- */
 export { DefaultTint, OrientedSuffix, ParticleVariable, Tint } from "bedform/Canvas/Surface";
 
-/**
- * Shared tint types.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { Rgba, TintInput } from "bedform/Canvas/Surface";
 
 /**

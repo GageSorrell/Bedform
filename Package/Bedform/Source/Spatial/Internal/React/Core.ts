@@ -10,7 +10,7 @@
  */
 
 import type * as React from "react";
-import { Module } from "./Vendor/React.development.generated.js";
+import { Module } from "./Vendor/React.development.Generated.js";
 
 /**
  * Pinned React client exports. Renderer internals must use this same singleton.

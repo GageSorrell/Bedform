@@ -12,12 +12,6 @@
 
 import type { AccessPolicy } from "./ComponentTypes.js";
 
-/**
- * The access policy contract accepted by the Access prop of widgets, controls and InputScope.
- *
- * @category Model
- * @since 1.0.0
- */
 export type { AccessPolicy as Policy } from "./ComponentTypes.js";
 
 /**

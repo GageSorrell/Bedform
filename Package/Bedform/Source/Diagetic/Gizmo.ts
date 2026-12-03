@@ -16,12 +16,6 @@ import { CreateDefinition, CreateRuntime, SnapshotTransform } from "../Internal/
 import type { Player, Vector3 } from "@minecraft/server";
 import type { Coordinates as Quat } from "../Quat.js";
 
-/**
- * Shared local handle geometry, focus selection and pure captured drag projection.
- *
- * @category Exports
- * @since 1.0.0
- */
 export * as Geometry from "./Gizmo/Geometry.js";
 
 /**

@@ -159,7 +159,7 @@ const Extras = new Set(Object.values(LegacyExtraGlyphs));
 /**
  * The first of the 26 octant completers, right after the supplement's last
  * glyph: the octant patterns Unicode does not encode, drawn by
- * Tool/CustomGlyph.mjs and listed in Source/RegionGlyphs.js.
+ * Tool/CustomGlyph.mjs and listed in Source/RegionGlyphs.Generated.js.
  *
  * @category Constant
  * @since 1.1.79

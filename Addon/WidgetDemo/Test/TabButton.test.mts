@@ -21,7 +21,7 @@ import * as Renderer from "../../../Package/Bedform/Source/Spatial/Renderer.js";
 import * as Showcase from "../Script/Showcase.ts";
 import { Depths, Tint } from "../../../Package/Bedform/Source/Canvas/Surface.js";
 import { LabelColor, Paint, PoseOf, SkinParts, TabFace } from "../Script/Backend.ts";
-import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.generated.js";
+import { WidgetImages, WidgetStyle } from "../../BedformCanvas/Public/Widget.Generated.js";
 import type { Hover } from "../Script/Backend.ts";
 import { Kind } from "../../../Package/Bedform/Source/Spatial/Internal/ComponentKind.js";
 import { Scene } from "../../../Package/Bedform/Test/SpatialRuntimeHarness.mts";

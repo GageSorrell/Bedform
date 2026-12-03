@@ -759,18 +759,6 @@ export const publish = async (compilation: Compilation, output: string): Promise
         Object.fromEntries(Object.entries(compilation.files).map(([ path, contents ]) => [ path, fingerprint(contents) ])) }, null, 2)}\n`);
 };
 
-/**
- * Host build registration types with exclusive mass/density defaults.
- *
- * @category Types
- * @since 1.0.0
- */
 export type { Config, Registration, Collision, PhysicalDefaults } from "./Config.js";
 
-/**
- * Typed host diagnostics and explicit compilation budgets.
- *
- * @category Exports
- * @since 1.0.0
- */
 export { Limits, SolidError } from "./Solid.js";

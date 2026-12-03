@@ -9,16 +9,10 @@
  * @license   MIT
  */
 
-import * as Metrics from "./Internal/TextMetrics.generated.js";
+import * as Metrics from "./Internal/TextMetrics.Generated.js";
 
-/**
- * Bundled font provenance and native glyph classification.
- *
- * @category Constant
- * @since 1.0.0
- */
 export { Client, Classification, MissingGlyphWidth, UnicodeFontPages } from
-    "./Internal/TextMetrics.generated.js";
+    "./Internal/TextMetrics.Generated.js";
 
 /**
  * Auto follows the client's per-line choice; Mojangles forces native fine metrics, Legacy uses large

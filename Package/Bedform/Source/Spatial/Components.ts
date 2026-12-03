@@ -29,20 +29,8 @@ import type { TextStyle } from "./Internal/ComponentRules.js";
 import { Tint } from "../Canvas/Surface.js";
 import type { TintInput } from "../Canvas/Color.js";
 
-/**
- * Public prop contracts without a second JSX or React implementation.
- *
- * @category Model
- * @since 1.0.0
- */
 export type * from "./ComponentTypes.js";
 
-/**
- * Fonts selectable by Text.
- *
- * @category Constant
- * @since 1.0.0
- */
 export { TextFont };
 
 /**

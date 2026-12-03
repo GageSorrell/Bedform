@@ -9,10 +9,4 @@
  * @license   MIT
  */
 
-/**
- * Random names built from Minecraft vocabulary.
- *
- * @category Naming
- * @since 1.0.0
- */
 export * as Name from "./Name.js";

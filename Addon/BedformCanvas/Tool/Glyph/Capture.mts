@@ -421,7 +421,7 @@ async function CaptureNames(): Promise<UnicodeNames>
 {
     const browser = await import(pathToFileURL(path.join(DemoRoot, "Source/UnicodeBrowser.js")).href) as
         { CharacterName: (codePoint: number) => string | undefined };
-    const data = await import(pathToFileURL(path.join(DemoRoot, "Source/UnicodeData.js")).href) as
+    const data = await import(pathToFileURL(path.join(DemoRoot, "Source/UnicodeData.Generated.js")).href) as
         { UnicodeVersion: string };
     const names: Record<string, string> = {};
     for (const block of NamedBlocks)
@@ -438,7 +438,7 @@ async function CaptureNames(): Promise<UnicodeNames>
 
     return { Names: names,
         Source: "https://www.unicode.org/Public/UCD/ UnicodeData.txt, via " +
-            "Addon/DduiImageDemo/Source/UnicodeData.js",
+            "Addon/DduiImageDemo/Source/UnicodeData.Generated.js",
         UnicodeVersion: data.UnicodeVersion };
 }
 

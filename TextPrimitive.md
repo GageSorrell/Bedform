@@ -222,7 +222,7 @@ outline then can't be seen. The demo's overlays do this (`SmallFont` in
 
 ### 7.2 Widths *(Measured from the font sheets; the in-game measurement has not been run)*
 
-`Tool/GlyphWidths.mjs` generates `Source/GlyphWidths.js`, the advance of every
+`Tool/GlyphWidths.mjs` generates `Source/GlyphWidths.Generated.js`, the advance of every
 Basic Multilingual Plane character in both fonts. `GlyphWidth`, `LineWidth`
 and `UsesLargeFont` in `Source/Layout.js` measure a line in the font the client
 will pick for it. Widths are in large pixels, including the gap after the

@@ -23,7 +23,7 @@ import {
     TerminationReason,
     type TimingName,
     UploadRejection
-} from "./Protocol.generated.js";
+} from "./Protocol.Generated.js";
 
 /**
  * One field check: the predicate and whether the field is required.

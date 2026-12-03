@@ -10,7 +10,7 @@
  */
 
 import stripJsonComments from 'strip-json-comments';
-import LZUTF8 from '../lib/lzutf8';
+import LZUTF8 from '../lib/lzutf8.Generated';
 import { shell } from '../native_apis';
 
 export class oneLiner {

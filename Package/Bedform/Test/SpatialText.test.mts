@@ -22,7 +22,7 @@ import { Decode, Download } from "../Source/Spatial/Internal/RasterSource.js";
 import { Estimate, MaxResolution, Rasterize } from "../Source/Spatial/Internal/RasterGrid.js";
 import { GlyphWidth, Utf8Bytes } from "../Source/Spatial/Measurement.js";
 import { InternalProp, Kind } from "../Source/Spatial/Internal/ComponentKind.js";
-import { Canvas } from "../Source/Spatial/Internal/TextMetrics.generated.js";
+import { Canvas } from "../Source/Spatial/Internal/TextMetrics.Generated.js";
 import { GifWriter } from "omggif";
 import Jpeg from "jpeg-js";
 import type { Node } from "../Source/Spatial/Internal/Surface.js";

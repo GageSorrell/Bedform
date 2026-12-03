@@ -439,7 +439,7 @@ function Near(actual: number, expected: number, epsilon = 1e-6): void
 
 test("the proxy type matches the Canvas interaction proxy entity", () =>
 {
-    const file = new URL("../../../Addon/BedformCanvas/Public/Widget.generated.ts", import.meta.url);
+    const file = new URL("../../../Addon/BedformCanvas/Public/Widget.Generated.ts", import.meta.url);
     const catalog = readFileSync(file, "utf8");
     assert.match(catalog, new RegExp(`"InteractionProxy": "${Interaction.ProxyType}"`, "u"));
 });

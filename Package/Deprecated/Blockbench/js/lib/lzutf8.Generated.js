@@ -1,3 +1,6 @@
+
+/* eslint-disable */
+
 /*!
  LZ-UTF8 v0.5.5
 
