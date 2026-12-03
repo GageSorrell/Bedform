@@ -64,13 +64,13 @@ export function HeroActions({ installers }: { readonly installers: Readonly<Reco
         {primary}
         <a className="ore-button" data-color="secondary" data-petal-surface="" href={Repository}>
           <GitHubIcon />
-          View source
+          Developer Quick-start
         </a>
       </div>
       {mobile ? (
         <a className="landing-subtle-link" href={CompanionPath}>
           <QuestionIcon />
-          Learn about the Bedform Launcher
+          Learn about the Bedform Launcher <span className="landing-subtle-arrow" aria-hidden="true">→</span>
         </a>
       ) : (
         <a className="landing-subtle-link" href={DownloadsPath}>

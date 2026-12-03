@@ -3,11 +3,25 @@
  * its 24-pixel grid in the surrounding text's color.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
-function PixelIcon({ children }: { readonly children: ReactNode }) {
+/** The drawn pixels of an icon within its 24-pixel grid, as left, top, width and height. */
+type Crop = readonly [ number, number, number, number ];
+
+/**
+ * An icon. A crop trims the grid to the icon's drawn pixels, so that the icon, not its blank rows and
+ * columns, is what sits centered beside a label; the icon keeps the scale of the full grid.
+ */
+function PixelIcon({ children, crop = [ 0, 0, 24, 24 ] }: { readonly children: ReactNode; readonly crop?: Crop }) {
+  const [ left, top, width, height ] = crop;
   return (
-    <svg className="landing-pixel-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg
+      className="landing-pixel-icon"
+      viewBox={`${left} ${top} ${width} ${height}`}
+      style={{ "--landing-icon-columns": width, "--landing-icon-rows": height } as CSSProperties}
+      aria-hidden="true"
+      focusable="false"
+    >
       {children}
     </svg>
   );
@@ -32,7 +46,7 @@ export function DownloadIcon() {
 
 export function AppleIcon() {
   return (
-    <PixelIcon>
+    <PixelIcon crop={[ 3, 1, 18, 22 ]}>
       <polygon points="15 1 15 4 14 4 14 5 13 5 13 6 11 6 11 3 12 3 12 2 13 2 13 1 15 1" />
       <polygon points="21 17 21 18 20 18 20 20 19 20 19 21 18 21 18 22 17 22 17 23 15 23 15 22 10 22 10 23 8 23 8 22 7 22 7 21 6 21 6 20 5 20 5 19 4 19 4 17 3 17 3 10 4 10 4 8 5 8 5 7 7 7 7 6 10 6 10 7 14 7 14 6 17 6 17 7 19 7 19 8 20 8 20 9 19 9 19 10 18 10 18 15 19 15 19 16 20 16 20 17 21 17" />
     </PixelIcon>
@@ -41,7 +55,7 @@ export function AppleIcon() {
 
 export function AndroidIcon() {
   return (
-    <PixelIcon>
+    <PixelIcon crop={[ 1, 10, 22, 13 ]}>
       <rect x="5" y="10" width="1" height="2" />
       <rect x="18" y="10" width="1" height="2" />
       <path d="m22,20v-2h-1v-1h-1v-1h-1v-1h-1v-3h-1v2h-2v-1h-6v1h-2v-2h-1v3h-1v1h-1v1h-1v1h-1v2h-1v3h22v-3h-1Zm-14-2v2h-2v-2h2Zm8,0h2v2h-2v-2Z" />

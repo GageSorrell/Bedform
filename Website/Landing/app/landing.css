@@ -389,18 +389,21 @@ main.landing-main {
   --ore-button-font-size: 1.25rem;
 }
 
+/* --landing-icon-pixel is the size of one pixel of an icon's 24-pixel grid. */
 .landing-pixel-icon {
+  --landing-icon-pixel: calc(1.125em / 24);
+
   flex: none;
-  width: 1.125em;
-  height: 1.125em;
+  width: calc(var(--landing-icon-pixel) * var(--landing-icon-columns, 24));
+  height: calc(var(--landing-icon-pixel) * var(--landing-icon-rows, 24));
   margin-inline-end: 0.5rem;
   fill: currentColor;
   shape-rendering: crispEdges;
 }
 
+/* One icon pixel per 1/20 em texel of the label, so the icon is as crisp as the text. */
 .landing-actions .landing-primary-action .landing-pixel-icon {
-  width: 1.2em;
-  height: 1.2em;
+  --landing-icon-pixel: 0.05em;
 }
 
 /* A quiet text link under the hero's buttons. */
