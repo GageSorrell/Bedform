@@ -20,10 +20,10 @@ export default function TermsPage() {
 
       <h2>Attributions</h2>
       <p>
-        The GitHub icon is from the{" "}
+        The GitHub, download, Apple, Android and question-mark icons are from the{" "}
         <a href="https://github.com/hackernoon/pixel-icon-library">Pixel Icon Library</a> by{" "}
         <a href="https://hackernoon.com">HackerNoon</a>, licensed under{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. It is recolored to match the
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. They are recolored to match the
         surrounding text.
       </p>
       <p>

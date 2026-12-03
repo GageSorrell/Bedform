@@ -191,7 +191,19 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
     Measure();
     Draw();
   });
-  resize.observe(Hero);
+  // The buttons change size apart from the hero, as fonts load and once the hero's actions know
+  // the visitor's platform, which can replace them; the surfaces are watched afresh on every change.
+  function Watch(): void {
+    resize.disconnect();
+    resize.observe(Hero);
+    for (const element of Hero.querySelectorAll<HTMLElement>(`${SurfaceSelector}, ${FocusSelector}`)) {
+      resize.observe(element);
+    }
+  }
+
+  Watch();
+  const changes: MutationObserver = new MutationObserver(Watch);
+  changes.observe(Hero, { childList: true, subtree: true });
   const viewport: IntersectionObserver = new IntersectionObserver((Entries) => {
     visible = Entries.some((Entry) => Entry.isIntersecting);
     Schedule();
@@ -213,6 +225,7 @@ function StartEngine(Hero: HTMLElement, Back: HTMLCanvasElement, Front: HTMLCanv
     running = false;
     Schedule();
     resize.disconnect();
+    changes.disconnect();
     viewport.disconnect();
     unfollow();
   };
