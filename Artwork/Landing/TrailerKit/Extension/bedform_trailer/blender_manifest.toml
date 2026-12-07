@@ -1,0 +1,29 @@
+schema_version = "1.0.0"
+
+id = "bedform_trailer"
+version = "1.0.0"
+name = "Bedform Trailer Kit"
+tagline = "Minecraft Bedrock scenes in the look of Mojang's trailers"
+maintainer = "Gage Sorrell"
+type = "add-on"
+
+blender_version_min = "5.0.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+copyright = [
+  "2026 Gage Sorrell",
+]
+
+tags = ["Animation", "Render", "Scene"]
+
+[permissions]
+files = "Reads the Bedrock client, resource packs and the BPS player rig"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/*.zip",
+]

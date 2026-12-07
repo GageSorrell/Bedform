@@ -1,0 +1,17 @@
+{
+    "mcpServers": {
+        "Blender": {
+            "args": [
+                "--from",
+                "git+https://projects.blender.org/lab/blender_mcp.git#subdirectory=mcp",
+                "blender-mcp"
+            ],
+            "command": "uvx",
+            "env": {
+                "BLENDER_MCP_HOST": "localhost",
+                "BLENDER_MCP_PORT": "9876"
+            },
+            "type": "stdio"
+        }
+    }
+}

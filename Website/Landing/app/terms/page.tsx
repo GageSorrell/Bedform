@@ -27,19 +27,6 @@ export default function TermsPage() {
         surrounding text.
       </p>
       <p>
-        The Bedform Docs package menu uses block textures from{" "}
-        <a href="https://github.com/Athemis/PixelPerfectionCE">Pixel Perfection</a> by XSSheep and
-        contributors, licensed under{" "}
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
-      </p>
-      <p>
-        The phone input page&apos;s background tiles the dirt texture from{" "}
-        <a href="https://github.com/Athemis/PixelPerfectionCE">Pixel Perfection Community Edition</a>, based on
-        Pixel Perfection by XSSheep, by the Pixel Perfection CE contributors, licensed under{" "}
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The texture is unmodified
-        and is darkened on the page by an overlay.
-      </p>
-      <p>
         The phone input page checks images on your device with{" "}
         <a href="https://github.com/infinitered/nsfwjs">NSFWJS</a> by{" "}
         <a href="https://infinite.red">Infinite Red</a> and its MobileNetV2Mid model, both licensed under the{" "}

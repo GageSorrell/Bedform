@@ -1,2 +1,13 @@
 [features]
 hooks = true
+
+# Blender Lab's official MCP server. It talks to the "MCP" add-on from the lab.blender.org
+# extensions repository over a raw TCP socket. The add-on needs no auth or headers.
+# The key `blender` shadows the user-level `mcp-for-blender` entry, which speaks a different protocol.
+[mcp_servers.blender]
+command = "uvx"
+args = ["--from", "git+https://projects.blender.org/lab/blender_mcp.git#subdirectory=mcp", "blender-mcp"]
+
+[mcp_servers.blender.env]
+BLENDER_MCP_HOST = "localhost"
+BLENDER_MCP_PORT = "9876"

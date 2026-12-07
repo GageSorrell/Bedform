@@ -9,6 +9,12 @@
   /* Deprecated alias of --ore-font-label, kept for upstream Ore UI styles. */
   --ore-font-body: var(--ore-font-label);
   --ore-font-monospace: "Monocraft", "Cascadia Mono", Consolas, monospace;
+  /* One texel of each pixel font: Minecraft Regular draws on a 0.1 em grid, Cinnangles Ten on 0.05 em. */
+  --ore-font-label-pixel: 0.1em;
+  --ore-font-display-pixel: 0.05em;
+  /* How far each font's text shadow falls, down and right: one texel, or two for Cinnangles Ten. */
+  --ore-font-label-shadow-offset: var(--ore-font-label-pixel);
+  --ore-font-display-shadow-offset: calc(var(--ore-font-display-pixel) * 2);
   --ore-font-size-body: 1rem;
   --ore-line-height-body: 1.25;
 
@@ -84,6 +90,7 @@
   --ore-color-purple-50: #7345e5;
   --ore-color-purple-60: #5d2cc6;
   --ore-color-purple-70: #4a1cac;
+  --ore-color-purple-80: #270e6b;
   --ore-color-purple-100: #050029;
 
   --ore-color-legends-10: #c4f5fe;
@@ -209,6 +216,7 @@
   --ore-color-realms-background-pressed: var(--ore-color-purple-60);
   --ore-color-realms-highlight: var(--ore-color-purple-40);
   --ore-color-realms-shadow: var(--ore-color-purple-70);
+  --ore-color-realms-border-pressed: var(--ore-color-purple-80);
 
   --ore-color-neutral-background: var(--ore-color-gray-70);
   --ore-color-neutral-background-hover: var(--ore-color-gray-60);

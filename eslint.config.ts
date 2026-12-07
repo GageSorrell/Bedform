@@ -24,7 +24,8 @@ const tsParser = require("@typescript-eslint/parser");
 
 export default defineConfig(
     {
-        files: [
+        files:
+        [
             "**/*.Generated.{js,cjs,mjs,jsx,ts,cts,mts,tsx,d.ts,d.cts,d.mts}",
             "Package/Deprecated/Blockbench/types/generated/**/*.ts"
         ],

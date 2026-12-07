@@ -1,7 +1,8 @@
 :where(.ore-button, .ore-tab-button) {
   --ore-button-unit: var(--ore-size-unit);
   --ore-button-background-default: var(--ore-color-primary-background);
-  --ore-button-background-hover: var(--ore-color-primary-background-hover);
+  /* Green and gray buttons darken on hover, to the same body as when pressed. */
+  --ore-button-background-hover: var(--ore-color-primary-background-pressed);
   --ore-button-background-pressed: var(--ore-color-primary-background-pressed);
   --ore-button-highlight-default: var(--ore-color-primary-highlight);
   --ore-button-highlight-hover: var(--ore-color-primary-highlight-hover);
@@ -9,10 +10,14 @@
   --ore-button-background: var(--ore-button-background-default);
   --ore-button-highlight: var(--ore-button-highlight-default);
   --ore-button-border: var(--ore-color-border);
+  --ore-button-border-hover: var(--ore-color-border);
+  --ore-button-border-pressed: var(--ore-color-border);
   --ore-button-shadow: var(--ore-color-primary-shadow);
   --ore-button-foreground: var(--ore-color-foreground);
   --ore-button-font-family: var(--ore-font-label);
   --ore-button-font-size: calc(var(--ore-button-unit) * 7);
+  /* The label font's text shadow offset; set it with --ore-button-font-family. */
+  --ore-button-text-shadow-offset: var(--ore-font-label-shadow-offset);
   --ore-button-text-shadow: none;
   --ore-button-face-offset: 0px;
 
@@ -162,14 +167,27 @@
 
 :where(.ore-button[data-variant="hero"]) {
   --ore-button-font-family: var(--ore-font-display);
+  --ore-button-text-shadow-offset: var(--ore-font-display-shadow-offset);
   --ore-button-font-size: calc(var(--ore-button-unit) * 9);
   --ore-button-text-shadow: var(--ore-button-unit) var(--ore-button-unit)
     var(--ore-color-text-shadow);
 }
 
+/*
+ * Green labels cast a shadow down and right, in the body's color at 70% brightness, so the shadow
+ * darkens with the body on hover and press.
+ */
+:where(.ore-button:not([data-color]), .ore-button[data-color="primary"]) {
+  --ore-button-text-shadow:
+    var(--ore-button-text-shadow-offset) var(--ore-button-text-shadow-offset)
+    color-mix(in srgb, var(--ore-button-background), var(--ore-color-black) 30%);
+}
+
 :where(.ore-button[data-color="secondary"]) {
   --ore-button-background-default: var(--ore-color-secondary-background);
-  --ore-button-background-hover: var(--ore-color-secondary-background-hover);
+  --ore-button-background-hover: var(
+    --ore-color-secondary-background-pressed
+  );
   --ore-button-background-pressed: var(
     --ore-color-secondary-background-pressed
   );
@@ -234,11 +252,14 @@
 
 :where(.ore-button[data-color="realms"]) {
   --ore-button-background-default: var(--ore-color-realms-background);
-  --ore-button-background-hover: var(--ore-color-realms-background-hover);
+  /* Hovered and pressed, the face is one flat, darker purple inside a purple border. */
+  --ore-button-background-hover: var(--ore-color-realms-background-pressed);
   --ore-button-background-pressed: var(--ore-color-realms-background-pressed);
   --ore-button-highlight-default: var(--ore-color-realms-highlight);
-  --ore-button-highlight-hover: var(--ore-color-realms-highlight);
-  --ore-button-highlight-pressed: var(--ore-color-realms-highlight);
+  --ore-button-highlight-hover: var(--ore-color-realms-background-pressed);
+  --ore-button-highlight-pressed: var(--ore-color-realms-background-pressed);
+  --ore-button-border-hover: var(--ore-color-realms-border-pressed);
+  --ore-button-border-pressed: var(--ore-color-realms-border-pressed);
   --ore-button-shadow: var(--ore-color-realms-shadow);
   --ore-button-foreground: var(--ore-color-white);
 }
@@ -251,12 +272,14 @@
     ) {
     --ore-button-background: var(--ore-button-background-hover);
     --ore-button-highlight: var(--ore-button-highlight-hover);
+    --ore-button-border: var(--ore-button-border-hover);
   }
 }
 
 :where(.ore-button).preview-hover:not([disabled], [data-loading]) {
   --ore-button-background: var(--ore-button-background-hover);
   --ore-button-highlight: var(--ore-button-highlight-hover);
+  --ore-button-border: var(--ore-button-border-hover);
 }
 
 :where(
@@ -279,6 +302,7 @@
 ) {
   --ore-button-background: var(--ore-button-background-pressed);
   --ore-button-highlight: var(--ore-button-highlight-pressed);
+  --ore-button-border: var(--ore-button-border-pressed);
   --ore-button-shadow: transparent;
   --ore-button-face-offset: calc(var(--ore-button-unit) * 2);
 
@@ -289,6 +313,7 @@
 :where(.ore-button).preview-pressed:not([disabled], [data-loading]) {
   --ore-button-background: var(--ore-button-background-pressed);
   --ore-button-highlight: var(--ore-button-highlight-pressed);
+  --ore-button-border: var(--ore-button-border-pressed);
   --ore-button-shadow: transparent;
   --ore-button-face-offset: calc(var(--ore-button-unit) * 2);
 

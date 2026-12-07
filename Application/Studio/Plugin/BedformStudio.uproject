@@ -1,0 +1,236 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "{90879A73-4B69-8A04-C89B-BD9D3246C853}",
+    "Category": "",
+    "Description": "Development project for the Bedform Studio Unreal plugin.",
+    "Modules": [
+        {
+            "Name": "BedformStudioHost",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "AndroidDeviceProfileSelector",
+            "Enabled": false
+        },
+        {
+            "Name": "AndroidFileServer",
+            "Enabled": false
+        },
+        {
+            "Name": "AndroidMedia",
+            "Enabled": false
+        },
+        {
+            "Name": "AndroidMoviePlayer",
+            "Enabled": false
+        },
+        {
+            "Name": "AndroidPermission",
+            "Enabled": false
+        },
+        {
+            "Name": "AnimationAssistantToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "AppleImageUtils",
+            "Enabled": false
+        },
+        {
+            "Name": "AppleMoviePlayer",
+            "Enabled": false
+        },
+        {
+            "Name": "ArchVisCharacter",
+            "Enabled": false
+        },
+        {
+            "Name": "AutomationTestToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "AvfMedia",
+            "Enabled": false
+        },
+        {
+            "Name": "BedformStudio",
+            "Enabled": true
+        },
+        {
+            "Name": "Bridge",
+            "Enabled": false
+        },
+        {
+            "Name": "ChunkDownloader",
+            "Enabled": false
+        },
+        {
+            "Name": "CLionSourceCodeAccess",
+            "Enabled": false
+        },
+        {
+            "Name": "CodeLiteSourceCodeAccess",
+            "Enabled": false
+        },
+        {
+            "Name": "ConfigSettingsToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "DataValidation",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "EditorToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "GoogleCloudMessaging",
+            "Enabled": false
+        },
+        {
+            "Name": "GooglePAD",
+            "Enabled": false
+        },
+        {
+            "Name": "IOSDeviceProfileSelector",
+            "Enabled": false
+        },
+        {
+            "Name": "KDevelopSourceCodeAccess",
+            "Enabled": false
+        },
+        {
+            "Name": "LauncherChunkInstaller",
+            "Enabled": false
+        },
+        {
+            "Name": "LevelSequenceEditor",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "LinuxDeviceProfileSelector",
+            "Enabled": false
+        },
+        {
+            "Name": "LiveCodingToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "MacGraphicsSwitching",
+            "Enabled": false
+        },
+        {
+            "Name": "MCPClientToolset",
+            "Enabled": true
+        },
+        {
+            "Name": "MobileLauncherProfileWizard",
+            "Enabled": false
+        },
+        {
+            "Name": "MobilePatchingUtils",
+            "Enabled": false
+        },
+        {
+            "Name": "ModelContextProtocol",
+            "Enabled": true
+        },
+        {
+            "Name": "N10XSourceCodeAccess",
+            "Enabled": false
+        },
+        {
+            "Name": "NiagaraToolsets",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "OnlineSubsystemGooglePlay",
+            "Enabled": false
+        },
+        {
+            "Name": "OnlineSubsystemIOS",
+            "Enabled": false
+        },
+        {
+            "Name": "PCGToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "PluginToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "SequencerScripting",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "SlateInspectorToolset",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "ToolsetRegistry",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "UMGToolSet",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "UMGWidgetPreview",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "XCodeSourceCodeAccess",
+            "Enabled": false
+        }
+    ]
+}

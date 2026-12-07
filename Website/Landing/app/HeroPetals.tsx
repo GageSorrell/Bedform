@@ -18,7 +18,8 @@ import { BuildSprites } from "./_petals/Sprites";
 import { Wind } from "./_petals/Wind";
 
 /** Properties of the petal layers. */
-export interface HeroPetalsProps {
+export interface HeroPetalsProps
+{
   /** Petals move only while this is true, so pausing the background pauses them too. */
   readonly Running: boolean;
   /** Fades the layers in once the background has started. */
@@ -26,7 +27,8 @@ export interface HeroPetalsProps {
 }
 
 /** Controls the running simulation from React. */
-interface PetalEngine {
+interface PetalEngine
+{
   SetRunning(Value: boolean): void;
 }
 

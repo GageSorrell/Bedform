@@ -1,0 +1,50 @@
+[
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Plugins\\BedformStudio\\Source\\BedformStudioEditor\\Private\\BedformStudioEditor.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformStudioEditor.1.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	},
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Plugins\\BedformStudio\\Source\\BedformStudio\\Private\\BedformStudio.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformStudio.2.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	},
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Plugins\\BedformStudio\\Source\\BedformTheme\\Private\\BedformSlateStyle.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformTheme.0.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	},
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Plugins\\BedformStudio\\Source\\BedformTheme\\Private\\BedformSplash.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformTheme.0.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	},
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Plugins\\BedformStudio\\Source\\BedformTheme\\Private\\BedformTheme.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformTheme.0.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	},
+	{
+		"file": "E:\\Bedform\\Application\\Studio\\Plugin\\Source\\BedformStudioHost\\Private\\BedformStudioHost.cpp",
+		"arguments": [
+			"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.50.35717\\bin\\Hostx64\\x64\\cl.exe",
+			"@E:\\Bedform\\Application\\Studio\\Plugin\\.vscode\\compileCommands_BedformStudio\\BedformStudioHost.3.rsp"
+		],
+		"directory": "E:\\UE_5.8.4\\Engine\\Source"
+	}
+]

@@ -29,10 +29,10 @@ interface ColumnStyle {
   texture: string;
 }
 
-const textureDirectory = "/textures/pixel-perfection";
+const textureDirectory = "/textures/trailers-vision-rewired";
 
 // Each column gets its own hue for the accent rule, heading and card hover, in both themes,
-// and a matching Pixel Perfection block texture behind its cards.
+// and a matching Trailers Vision: Rewired block texture behind its cards.
 const columnColors: Record<MenuColor, ColumnStyle> = {
   green: {
     column: "border-t-emerald-500 bg-emerald-500/5",
@@ -56,7 +56,7 @@ const columnColors: Record<MenuColor, ColumnStyle> = {
     column: "border-t-amber-500 bg-amber-500/5",
     heading: "text-amber-700 dark:text-amber-400",
     card: "hover:border-amber-500/60 focus-visible:outline-amber-500",
-    texture: `${textureDirectory}/honeycomb_block.png`,
+    texture: `${textureDirectory}/honeycomb.png`,
   },
 };
 

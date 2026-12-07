@@ -1,9 +1,7 @@
+import { AudienceTabs } from "./AudienceTabs";
 import { DefaultInstaller } from "./_launcher/Downloads";
 import { HeroActions } from "./HeroActions";
 import { HeroMotion } from "./HeroMotion";
-import { Repository } from "./Repository";
-
-const FrameworkDocs = `${Repository}/blob/Master/Package/Bedform/Documentation`;
 
 export default function HomePage() {
   return (
@@ -21,38 +19,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="landing-shell landing-toolkit" id="toolkit" aria-labelledby="toolkit-title">
-        <h2 id="toolkit-title">From source to world</h2>
-        <div className="landing-feature-grid">
-          <article className="landing-card">
-            <div className="landing-card-example landing-command">
-              <code>npx bedform build</code>
-            </div>
-            <h3>TypeScript add-on builds</h3>
-            <p>Type-check and bundle your scripts, then package behavior and resource packs into an importable <code>.mcaddon</code>.</p>
-            <a href={`${FrameworkDocs}/configuration.md#script-add-on-builds`}>Build configuration</a>
-          </article>
-          <article className="landing-card">
-            <div className="landing-card-example landing-widget-example" aria-hidden="true">
-              <span /><span /><span />
-            </div>
-            <h3>In-world React interfaces</h3>
-            <p>Compose spatial widgets with JSX, and put interactive levers, sliders, and wheels directly in a world.</p>
-            <div className="landing-card-links">
-              <a href={`${Repository}/blob/Master/Addon/WidgetDemo/ReadMe.md`}>Widget demo</a>
-              <a href={`${Repository}/blob/Master/Addon/DiageticDemo/ReadMe.md`}>Controls demo</a>
-            </div>
-          </article>
-          <article className="landing-card">
-            <div className="landing-card-example landing-geometry-example" aria-hidden="true">
-              <span /><span /><span />
-            </div>
-            <h3>Custom physics and geometry</h3>
-            <p>Compile Bedrock cuboid models into rigid-body assets and use collision shapes and ray queries in your scripts.</p>
-            <a href={`${FrameworkDocs}/configuration.md#physics-compilation-and-migration`}>Physics configuration</a>
-          </article>
-        </div>
-      </section>
+      <AudienceTabs />
     </>
   );
 }

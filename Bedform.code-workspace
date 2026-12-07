@@ -21,6 +21,7 @@
 			"summonable"
 		],
 		"git.ignoreLimitWarning": true,
-		"js/ts.tsdk.path": "node_modules\\typescript\\lib"
+        "js/ts.tsdk.path": "node_modules\\typescript\\lib",
+        "chat.disableAIFeatures": true
 	}
 }

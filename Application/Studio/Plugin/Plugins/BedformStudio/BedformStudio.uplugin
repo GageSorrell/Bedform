@@ -1,0 +1,49 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "0.1.0",
+    "FriendlyName": "Bedform Studio",
+    "Description": "Viewer, editor, and renderer for Bedform Studio documents.",
+    "Category": "Bedform",
+    "CreatedBy": "Gage Sorrell",
+    "SupportURL": "mailto:gage@bedform.dev",
+    "CanContainContent": true,
+    "Modules": [
+        {
+            "Name": "BedformStudio",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        },
+        {
+            "Name": "BedformStudioEditor",
+            "Type": "Editor",
+            "LoadingPhase": "Default"
+        },
+        {
+            "Name": "BedformTheme",
+            "Type": "Editor",
+            "LoadingPhase": "EarliestPossible"
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "ControlRig",
+            "Enabled": true
+        },
+        {
+            "Name": "InterchangeEditor",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "MovieRenderPipeline",
+            "Enabled": true
+        },
+        {
+            "Name": "Niagara",
+            "Enabled": true
+        }
+    ]
+}

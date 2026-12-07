@@ -1,0 +1,18 @@
+# This is an Asset Catalog Definition file for Blender.
+#
+# Empty lines and lines starting with `#` will be ignored.
+# The first non-ignored line should be the version indicator.
+# Other lines are of the format "UUID:catalog/path/for/assets:simple catalog name"
+
+VERSION 1
+
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0001:Cast:Cast
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0002:Cast/Players:Cast-Players
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0003:Cast/Mobs:Cast-Mobs
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0004:Cast/Props:Cast-Props
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0010:Poses:Poses
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0011:Poses/Player:Poses-Player
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0012:Poses/Camel:Poses-Camel
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0013:Poses/Sniffer:Poses-Sniffer
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0020:Looks:Looks
+2f0c2d1e-5b8a-4a43-9a3e-1c7f6d1a0021:Looks/Worlds:Looks-Worlds

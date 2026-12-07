@@ -14,3 +14,5 @@ Tasks.md
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+Scratch

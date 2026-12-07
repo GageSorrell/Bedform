@@ -1,0 +1,10 @@
+.vs/
+*.sln
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Plugins/*/Binaries/
+/Plugins/*/Intermediate/
+/Content/Slate/Themes/Bedform Dark.json
+/Content/Slate/Themes/Bedform Light.json

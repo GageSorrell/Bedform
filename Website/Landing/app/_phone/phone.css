@@ -14,10 +14,10 @@
   margin-bottom: calc(-1 * clamp(3rem, 7vw, 6rem));
   padding-bottom: calc(6rem + var(--phone-keyboard-inset, 0px));
   background-color: #2b1e14;
-  /* Pixel Perfection CE dirt, CC BY-SA 4.0; see /terms. Darkened so text stays readable. */
+  /* Trailers Vision: Rewired dirt, darkened so text stays readable. */
   background-image:
     linear-gradient(rgb(10 8 6 / 62%), rgb(10 8 6 / 62%)),
-    url("/textures/pixel-perfection/dirt.png");
+    url("/textures/trailers-vision-rewired/dirt.png");
   background-size: auto, 4rem 4rem;
   image-rendering: pixelated;
   -webkit-user-select: none;
